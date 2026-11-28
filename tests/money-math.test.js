@@ -2649,6 +2649,37 @@ console.log('\nZ. Linked Labor moves no money');
   });
 }
 
+// == AA. WORK READINESS (0124) MOVES NO MONEY ===========================
+// Work Readiness decides what may be bought now; it never counts a peso. No
+// Spent / Earned / Profit function mentions it, and 0124 reads no peso column
+// outside the BOQ-percentage calculation (wr_boq_scopes), comments stripped.
+// The verbatim copies of pur_cover_lines / pur_shopping_list and the wr_pur_*
+// wrappers contain none of the listed words, so nothing else needs excluding.
+console.log('\nAA. Work Readiness moves no money');
+{
+  const body = (src, name) => { const i = src.indexOf('function ' + name + '('); ok(i !== -1, name + ' not found'); return src.slice(i, src.indexOf('\n}\n', i) + 3); };
+  for (const fn of ['_projSpent', '_projEarned', '_projMargin', '_recognisedProfit']) {
+    test(fn + ' mentions no Work Readiness symbol', () => {
+      ok(!/\bwr_|\bWR\./.test(body(portalSrc, fn)), fn + ' mentions Work Readiness');
+    });
+  }
+  test('0124 reads no peso column outside the BOQ % calculation', () => {
+    let mig = read('supabase/migrations/0124_work_readiness.sql').replace(/\r\n/g, '\n');
+    // cut one whole function: from its own "create or replace function <name>(" to its closing $$;
+    const cut = (src, name) => {
+      const i = src.indexOf('create or replace function ' + name + '(');
+      ok(i !== -1, 'SLICE NOT FOUND: function ' + name + ' in 0124');
+      const j = src.indexOf('\n$$;', i);
+      ok(j !== -1, 'SLICE NOT FOUND: end of ' + name + ' in 0124');
+      return src.slice(0, i) + src.slice(j + 4);
+    };
+    mig = cut(mig, 'wr_boq_scopes');
+    mig = mig.replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+    const hit = mig.match(/\b(amount|receipt_total|unit_price|materialRate|laborRate)\b/);
+    ok(!hit, '0124 reads a peso column outside the BOQ % calculation: ' + (hit && hit[0]));
+  });
+}
+
 // ════════════════════════════════════════════════════════════════════
 // §N above is ASYNC — it drives the merge through a recording fake db — so the
 // tally is a function §N calls once its assertions have run. Every other section
