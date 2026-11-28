@@ -2657,10 +2657,26 @@ console.log('\nZ. Linked Labor moves no money');
 // wrappers contain none of the listed words, so nothing else needs excluding.
 console.log('\nAA. Work Readiness moves no money');
 {
-  const body = (src, name) => { const i = src.indexOf('function ' + name + '('); ok(i !== -1, name + ' not found'); return src.slice(i, src.indexOf('\n}\n', i) + 3); };
-  for (const fn of ['_projSpent', '_projEarned', '_projMargin', '_recognisedProfit']) {
+  // One function's own source: a one-line function ends at its line end, a block
+  // function at the first "\n}\n". Loud SLICE NOT FOUND if either end is missing.
+  const body = (src, name) => {
+    const i = src.indexOf('function ' + name + '(');
+    if (i === -1) throw new Error('SLICE NOT FOUND: function ' + name + ' in js/portal-app.compiled.js');
+    let eol = src.indexOf('\n', i); if (eol === -1) eol = src.length;
+    let end;
+    if (/\}\s*$/.test(src.slice(i, eol))) end = eol;                       // one-liner
+    else { const j = src.indexOf('\n}\n', i); if (j === -1) throw new Error('SLICE NOT FOUND: end of ' + name + ' in js/portal-app.compiled.js'); end = j + 2; }
+    const out = src.slice(i, end);
+    if (out.length <= 20) throw new Error('SLICE NOT FOUND: ' + name + ' slice is trivially short');
+    return out;
+  };
+  const FOUR = ['_projSpent', '_projEarned', '_projMargin', '_recognisedProfit'];
+  for (const fn of FOUR) {
     test(fn + ' mentions no Work Readiness symbol', () => {
-      ok(!/\bwr_|\bWR\./.test(body(portalSrc, fn)), fn + ' mentions Work Readiness');
+      const s = body(portalSrc, fn);
+      ok(s.startsWith('function ' + fn + '('), fn + ' slice does not start at its own declaration');
+      ok((s.match(/\bfunction\s+[A-Za-z_$][\w$]*\s*\(/g) || []).length === 1, fn + ' slice contains another function declaration');
+      ok(!/\bwr_|\bWR\./.test(s), fn + ' mentions Work Readiness');
     });
   }
   test('0124 reads no peso column outside the BOQ % calculation', () => {
