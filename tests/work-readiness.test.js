@@ -182,6 +182,46 @@ test('S3: buildSetup shapes teams, positions, contract links (single job = empty
   eq(out.started, ['s1'], 'started');
 });
 
+console.log('\nWR-D: the request pop-up shows each material line\'s scope');
+function loadDetail() {
+  const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const sandbox = { console, Promise, setTimeout, clearTimeout };
+  sandbox.window = sandbox; sandbox.globalThis = sandbox;
+  sandbox.RequestsAdmin = { esc, rpc: async () => ({}) };
+  sandbox.SplitView = { esc, seq: () => ({ next: () => 0, isLatest: () => true }),
+    lbtn: (label, attrs) => '<button class="sv-lbtn" ' + (attrs || '') + '>' + esc(label) + '</button>',
+    pills: (l) => l.filter(p => p && p.text).map(p => '<span class="pill-' + p.tone + '">' + esc(p.text) + '</span>').join('') };
+  vm.createContext(sandbox);
+  vm.runInContext(read(path.join(JS_DIR, 'work-readiness.js')), sandbox, { filename: 'work-readiness.js' });
+  vm.runInContext(read(path.join(JS_DIR, 'requests-admin-detail.js')), sandbox, { filename: 'requests-admin-detail.js' });
+  return sandbox.RequestsAdmin;
+}
+test('D1: the detail calls WR.lineStates once per request, never per line', () => {
+  const src = read(path.join(JS_DIR, 'requests-admin-detail.js'));
+  eq((src.match(/WR\.lineStates\(/g) || []).length, 1, 'call count');
+  ok(!/\.(map|forEach)\([^)]*WR\.lineStates/.test(src), 'lineStates inside a loop');
+});
+test('D2: no wr_ text in requests-admin-detail.js', () => {
+  ok(!/wr_/.test(read(path.join(JS_DIR, 'requests-admin-detail.js'))), 'wr_ text');
+});
+test('D3: scope html per reason; tools and off/no_boq show nothing; server text is escaped', () => {
+  const RA = loadDetail();
+  const mat = { id: 'L1', kind: 'material' };
+  const started = RA.scopeHtml(mat, { state: 'now', why: 'started', scope_name: 'Ceil <b>' });
+  ok(/Scope: Ceil &lt;b&gt;/.test(started) && /data-act="scope"/.test(started) && /Change/.test(started), 'started');
+  ok(!/On hold/.test(started), 'started has no hold chip');
+  const hold = RA.scopeHtml(mat, { state: 'hold', why: 'not_started', scope_name: 'Ceiling Works' });
+  ok(/Scope: Ceiling Works/.test(hold) && /On hold · Ceiling Works/.test(hold) && /Change/.test(hold), 'not_started');
+  ['needs_scope:Needs a scope', 'pick_scope:Pick a scope', 'gone:Scope no longer in the BOQ'].forEach(x => {
+    const [why, text] = x.split(':');
+    const h = RA.scopeHtml(mat, { state: 'hold', why });
+    ok(h.indexOf(text) >= 0 && /Change/.test(h) && !/Scope: /.test(h), why);
+  });
+  ['off', 'no_boq', 'tool'].forEach(why => eq(RA.scopeHtml(mat, { state: 'now', why }), '', why));
+  eq(RA.scopeHtml(mat, undefined), '', 'no state');
+  eq(RA.scopeHtml({ id: 'T', kind: 'tool' }, { state: 'hold', why: 'needs_scope' }), '', 'tool');
+});
+
 console.log('\n──────────────────────────────────────');
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) {

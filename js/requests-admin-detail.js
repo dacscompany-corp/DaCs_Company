@@ -91,7 +91,31 @@
         return out;
     }
 
-    function lineCard(line, photos) {
+    // Work Readiness: "Scope: Ceiling Works · Change" under a material line, and
+    // the On hold chip when it is. Nothing (an empty string) when the line has no
+    // state to show (off / no BOQ), is a tool, or Work Readiness did not answer.
+    function scopeHtml(line, st) {
+        const WR = root.WR;
+        if (!WR || !line || line.kind === 'tool' || !st) return '';
+        const chip = WR.chip(st);
+        if (!chip) return '';
+        const change = SV.lbtn('Change', 'data-act="scope" data-line="' + esc(line.id) + '"');
+        const named = st.why === 'started' || st.why === 'not_started';
+        const label = named ? '<span class="req-muted">Scope: ' + esc(st.scope_name || '') + '</span> ' : '';
+        const pill = st.why === 'started' ? '' : SV.pills([chip]) + ' ';
+        return '<div class="req-line-scope" data-scope-line="' + esc(line.id) + '">' + label + pill + change + '</div>';
+    }
+    RA.scopeHtml = scopeHtml;
+
+    // One call for the whole request. Fails quietly: the Queue must work without it.
+    async function loadScopes(req) {
+        const ids = (req.lines || []).filter(l => l.kind !== 'tool').map(l => l.id);
+        if (!root.WR || !ids.length) return {};
+        try { return (await root.WR.lineStates(ids)) || {}; }
+        catch (e) { return {}; }
+    }
+
+    function lineCard(line, photos, scopes) {
         const st = RA.lineState(line);
         const open = line.status === 'open';
         const catalog = line.catalog_item_id
@@ -127,6 +151,7 @@
               (line.urgent ? fact('Why urgent', esc(line.urgent_reason)) : '') +
               (line.notes ? fact('Notes', esc(line.notes)) : '') +
             '</dl>' +
+            scopeHtml(line, (scopes || {})[line.id]) +
             (linePhotos.length ? '<div class="req-photos">' + linePhotos.map(photoImg).join('') + '</div>' : '') +
             '<div class="req-line-acts">' + acts.join('') + '</div>' +
             '</div>' +
@@ -341,7 +366,7 @@
 
     const STATE_TONE = { conflict: 'red', reduction: 'red', cancelled: 'none', unarranged: 'gold', partly: 'gold', arranged: 'done' };
 
-    function draw(panel, req, hooks) {
+    function draw(panel, req, hooks, scopes) {
         const photos = req.photos || [];
         const requestPhotos = photos.filter(ph => !ph.line_id);
 
@@ -407,7 +432,7 @@
         ])));
         if (req.note) sections.push(SV.section('Note from the worker', '<p class="sv-text">' + esc(req.note) + '</p>'));
         sections.push(SV.section('Items (' + lines.length + ')',
-            '<div class="req-lines">' + lines.map(l => lineCard(l, photos)).join('') + '</div>'));
+            '<div class="req-lines">' + lines.map(l => lineCard(l, photos, scopes)).join('') + '</div>'));
         sections.push(SV.section('Facts', SV.facts([
             ['Requested by', '<strong>' + esc(req.requester_name) + '</strong>'],
             ['Project', esc(req.project_name)],
@@ -431,7 +456,7 @@
 
         // stillShowing: this element is still the open pop-up's panel (not
         // closed, not replaced by another item's fresh panel) and shows this request.
-        const ctx = { back: () => draw(panel, req, hooks), done: hooks.onChanged, stillShowing: () => panel.isConnected && panel.dataset.svId === req.id };
+        const ctx = { back: () => draw(panel, req, hooks, scopes), done: hooks.onChanged, stillShowing: () => panel.isConnected && panel.dataset.svId === req.id };
         // One handler per panel (assigned, not added), so redrawing the same
         // request never stacks a second copy.
         panel.onclick = async (e) => {
@@ -453,6 +478,15 @@
             else if (act === 'qty' && line) qtyForm(panel, line, ctx);
             else if (act === 'cancel' && line) cancelForm(panel, line, ctx);
             else if (act === 'match' && line) matchForm(panel, line, ctx);
+            else if (act === 'scope' && line && root.WR) {
+                b.disabled = true;
+                let next = null;
+                try { next = await root.WR.pickScope(line.id); } catch (err) { next = null; }
+                if (next && scopes) scopes[line.id] = next;
+                const slot = ctx.stillShowing() ? panel.querySelector('[data-scope-line="' + line.id + '"]') : null;
+                if (slot && next) slot.outerHTML = scopeHtml(line, next);
+                else b.disabled = false;
+            }
             else if (act === 'conflict') {
                 const owner = (req.lines || []).find(l => (l.open_conflicts || []).some(k => k.id === b.dataset.conflict));
                 if (owner) conflictForm(panel, owner, b.dataset.conflict, b.dataset.apply === '1', ctx);
@@ -486,7 +520,9 @@
         // The pop-up was closed, or another item opened, while this loaded.
         if (!panel.isConnected || panel.dataset.svId !== id) return;
         if (!req) { SV.error(panel, RA.errorMessage({ message: 'NOT_FOUND' })); return; }
-        draw(panel, req, hooks);
+        const scopes = await loadScopes(req);
+        if (!panelLoads.isLatest(mine) || !panel.isConnected || panel.dataset.svId !== id) return;
+        draw(panel, req, hooks, scopes);
     }
 
     RA.renderRequestPanel = renderRequestPanel;
