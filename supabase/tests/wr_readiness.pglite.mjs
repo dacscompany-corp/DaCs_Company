@@ -649,5 +649,299 @@ await test('W43 the new functions: office grants only (authenticated), never ano
 });
 await test('W44 (plan W17 again) boq_documents byte-identical after the office switches and tags', async () => eq(await boqRows(), boqSnap3));
 
+// ════ Task 4: Purchasing — Shopping list state, early buys, reasons (W45 …) ════
+const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g;
+async function period(d, folderId, budget = 100000) {
+  const id = (await one(d, `insert into projects (owner_id, folder_id, month, year, funding_type, billing_number)
+                            values ($1, $2, 'October', 2026, 'progress', 1) returning id`, [OWNER, folderId])).id;
+  await d.query(`insert into project_budgets values ($1, $2, $3)`, [id, OWNER, budget]);
+  return id;
+}
+function pbody(lines, extra = {}) {
+  const total = extra.receipt_total ?? lines.reduce((s, l) => s + l.amount, 0);
+  return { source: 'purchasing', purchase_date: '2026-10-14', date_time: '2026-10-14T09:30', supplier: 'Wilcon', notes: '', payment_method: 'CASH', docs: {},
+           ...extra, receipt_total: Math.round(total * 100) / 100, lines: lines.map(l => ({ destination: 'project', category: 'Materials', unit: 'bag', ...l })) };
+}
+const callIn = async (d, uid, sql, params = []) => { await as(d, uid); return (await one(d, sql, params)).r; };
+const plainRecord = (d, uid, b, opId = op()) => callIn(d, uid, `select pur_record($1, $2::jsonb) r`, [opId, J(b)]);
+const wrRecord = (d, uid, b, reasons, opId = op()) => callIn(d, uid, `select wr_pur_record($1, $2::jsonb, $3::jsonb) r`, [opId, J(b), J(reasons)]);
+const wrCorrect = (d, uid, pid, b, reasons) => callIn(d, uid, `select wr_pur_correct($1, $2, $3::jsonb, 'fix', $4::jsonb) r`, [op(), pid, J(b), J(reasons)]);
+const wrReplace = (d, uid, pid, b, reasons) => callIn(d, uid, `select wr_pur_replace($1, $2, $3::jsonb, 'redo', $4::jsonb) r`, [op(), pid, J(b), J(reasons)]);
+const earlyRows = (d, pid) => all(d, `select * from wr_early_buys where purchase_id = $1 order by request_line_id`, [pid]);
+const earlyFor = (d, pid, line) => one(d, `select * from wr_early_buys where purchase_id = $1 and request_line_id = $2`, [pid, line]);
+const lineBody = (f, line, q, extra = {}) => ({ folder_id: f, item_name: 'Cement', quantity: q, amount: q * 250, request_line_id: line, ...extra });
+const boughtOf = async (d, line) => num((await one(d, `select pr_line_bought($1) n`, [line])).n);
+
+// Project T: Wall Works NOT started, Floor Works started; both buyers hold the Buyer switch
+const T = await folder(db, 'Project T');
+await period(db, T);
+await setBoq(db, T, boqItems([['t-wall', 'Wall Works'], ['t-floor', 'Floor Works']]));
+await turnOn(OWNER, op(), T, { assign: [], contracts: [], started: [] });
+await seedScope(db, T, 't-wall', 'Wall Works', 'not_started'); await seedScope(db, T, 't-floor', 'Floor Works', 'started');
+const mkLine = async (sid, desc) => { const l = (await request(db, T, { requester: WORKER, description: desc, quantity: 10 })).line; await tag(db, l, T, sid); return l; };
+const tWallA = await mkLine('t-wall', 'Cement'), tWallB = await mkLine('t-wall', 'Sand'), tWallC = await mkLine('t-wall', 'Gravel');
+const tWallP = await mkLine('t-wall', 'Hollow blocks'), tWallD = await mkLine('t-wall', 'Rebar'), tFloor = await mkLine('t-floor', 'Tile adhesive');
+await as(db, OWNER);
+await db.query(`select pur_set_buyer($1, true)`, [BUYER]);
+await db.query(`select pur_set_buyer($1, true)`, [BUYER2]);
+const boqSnap4 = await boqRows();   // Project T's BOQ is in; nothing below may change a BOQ
+
+const shop = await callIn(db, BUYER, `select pur_shopping_list(null, $1, 'open') r`, [T]);
+const shopLine = (id) => shop.find(x => x.line_id === id);
+await test('W45 (plan W23) Shopping list returns each line\'s state', async () => {
+  const w = shopLine(tWallA).scope, f = shopLine(tFloor).scope;
+  assert(w.state === 'hold' && w.why === 'not_started' && w.scope_name === 'Wall Works' && w.sub_item_id === 't-wall', J(w));
+  assert(f.state === 'now' && f.why === 'started', J(f));
+  eq(shopLine(tWallA).scope, await lineState(db, tWallA), 'the one rule, one place');
+  await refused(callIn(db, STAFF, `select pur_shopping_list(null, $1, 'open') r`, [T]), 'BUYER_REQUIRED');
+});
+
+// W46: the same purchase flow with 0097's pur_cover_lines (no Work Readiness) and with 0124's: not one cover or expense row differs
+async function scenario(original) {
+  const d = await fresh();
+  if (original) await d.exec(fnText(M97, 'pur_cover_lines'));   // 0124's replacement swapped back out
+  const f = await folder(d, 'Project X'); await period(d, f);
+  await setBoq(d, f, boqItems([['x-wall', 'Wall Works']]));
+  await d.query(`insert into wr_folders (work_folder_id, owner_id, enabled) values ($1, $2, true)`, [f, OWNER]);
+  await seedScope(d, f, 'x-wall', 'Wall Works', 'not_started');
+  const mk = async (desc) => { const l = (await request(d, f, { description: desc, quantity: 10 })).line; await tag(d, l, f, 'x-wall'); return l; };
+  const a = await mk('Cement'), b = await mk('Sand');
+  await as(d, OWNER); await d.query(`select pur_set_buyer($1, true)`, [BUYER]);
+  const snap = async () => J({
+    covers: await all(d, `select pu.status, l.line_no, l.item_name, c.quantity::text q from purchase_line_covers c join purchase_lines l on l.id = c.line_id
+                           join purchases pu on pu.id = l.purchase_id order by pu.status, l.line_no, c.quantity`),
+    lines: await all(d, `select pu.status, l.line_no, l.quantity::text, l.covered_qty::text, l.extra_qty::text from purchase_lines l join purchases pu on pu.id = l.purchase_id order by pu.status, l.line_no`),
+    expenses: await all(d, `select e.expense_name, e.category, e.quantity::text, e.amount::text, e.cover_expense from expenses e join projects p on p.id = e.project_id
+                             where p.folder_id = $1 order by e.expense_name, e.amount, e.quantity`, [f]),
+    bought: [await boughtOf(d, a), await boughtOf(d, b)] });
+  const out = [];
+  const r1 = await plainRecord(d, BUYER, pbody([lineBody(f, a, 4), { folder_id: f, item_name: 'Nails', quantity: 1, amount: 50, unplanned_reason: 'site ran out' }]));
+  out.push(J(r1).replace(UUID_RE, '<id>'), await snap());
+  const early1 = await earlyRows(d, r1.purchase_id);
+  await callIn(d, BUYER, `select pur_correct($1, $2, $3::jsonb, 'qty') r`, [op(), r1.purchase_id, J(pbody([lineBody(f, a, 6), { folder_id: f, item_name: 'Nails', quantity: 1, amount: 50, unplanned_reason: 'site ran out' }]))]);
+  out.push(await snap());
+  const r2 = await callIn(d, BUYER, `select pur_replace($1, $2, $3::jsonb, 'redo') r`, [op(), r1.purchase_id, J(pbody([lineBody(f, a, 6), lineBody(f, b, 3)]))]);
+  out.push(J(r2).replace(UUID_RE, '<id>'), await snap());
+  return { out, early1, r1, r2, d, a, b, earlyEnd: await earlyRows(d, r2.purchase_id) };
+}
+const base = await scenario(true), onRun = await scenario(false);
+await test('W46 (plan W24) Work Readiness changes no cover or expense row (record, correct, replace)', async () => {
+  eq(onRun.out, base.out, 'covers / purchase lines / expense rows / results differ');
+  assert(base.out.length === 5 && base.out[1].includes('"Cement"') && base.out[4].includes('"void"') && base.out[4].includes('"recorded"'), 'the scenario did not cover what it should');
+});
+await test('W47 (plan W25) a purchase made without reasons is recorded: Reason missing', async () => {
+  assert(base.early1.length === 0, 'baseline (no Work Readiness code) wrote early rows');
+  assert(onRun.early1.length === 1 && onRun.early1[0].request_line_id === onRun.a && onRun.early1[0].reason === null, J(onRun.early1));
+  assert(onRun.early1[0].via === 'office' && onRun.early1[0].scope_label === 'Wall Works' && onRun.early1[0].sub_item_id === 'x-wall' && onRun.early1[0].recorded_by === BUYER, J(onRun.early1[0]));
+  // the replacement took that row and added Sand's; the old (voided) purchase keeps none
+  eq(onRun.earlyEnd.map(x => x.request_line_id).sort(), [onRun.a, onRun.b].sort());
+  eq((await earlyRows(onRun.d, onRun.r1.purchase_id)).length, 0);
+});
+
+// W48: the office reason is stored (trimmed), per covered line
+const rec26 = await wrRecord(db, BUYER, pbody([lineBody(T, tWallA, 2)]), { [tWallA]: '  Supplier sale ends Saturday ' });
+await test('W48 (plan W26) the office reason is stored', async () => {
+  const e = await earlyFor(db, rec26.purchase_id, tWallA);
+  assert(e.reason === 'Supplier sale ends Saturday' && e.via === 'office' && e.scope_label === 'Wall Works' && e.sub_item_id === 't-wall' && e.recorded_by === BUYER, J(e));
+  assert(e.reason_by === null && e.reason_at === null, 'a reason given at recording is not an "added" reason');
+  eq((await earlyRows(db, rec26.purchase_id)).length, 1);
+  assert(!(await one(db, `select current_setting('dacs.wr_reasons', true) s`)).s, 'the setting was not cleared');
+});
+
+// W49: a correction never adds an early-buy row for a line the purchase already covered
+await callAs(OWNER, `select wr_set_scope($1, $2, 't-wall', true) r`, [op(), T]);
+const early0 = await wrRecord(db, BUYER, pbody([lineBody(T, tWallB, 2)]), {});   // bought while Wall Works was Started: no row
+await callAs(OWNER, `select wr_set_scope($1, $2, 't-wall', false) r`, [op(), T]);
+await wrCorrect(db, BUYER, early0.purchase_id, pbody([lineBody(T, tWallB, 3)]), {});   // switched back, then corrected
+await test('W49 (plan W27) a correction never adds an early-buy row for a line the purchase already covered', async () => {
+  eq((await earlyRows(db, early0.purchase_id)).length, 0);
+  eq((await earlyRows(db, rec26.purchase_id)).length, 1);
+  assert(await boughtOf(db, tWallB) === 3, 'the correction did not apply');
+  // a correction that NEWLY covers a hold line does add one
+  const rebar = { folder_id: T, item_name: 'Cement', quantity: 1, amount: 250, unplanned_reason: 'site ran out' };   // not linked to a request yet
+  const mixed = await wrRecord(db, BUYER, pbody([lineBody(T, tFloor, 1), rebar]), {});
+  eq((await earlyRows(db, mixed.purchase_id)).length, 0);   // floor works started, the other line unlinked: nothing early
+  await wrCorrect(db, BUYER, mixed.purchase_id, pbody([lineBody(T, tFloor, 1), lineBody(T, tWallD, 1)]), { [tWallD]: 'Cheaper now' });   // the correction links it
+  const e = await earlyFor(db, mixed.purchase_id, tWallD);
+  assert(e && e.reason === 'Cheaper now' && (await earlyRows(db, mixed.purchase_id)).length === 1, J(e));
+});
+
+// W50: a replacement takes its early-buy rows along
+const repl = await wrReplace(db, BUYER, rec26.purchase_id, pbody([lineBody(T, tWallA, 2), lineBody(T, tWallC, 3)]), { [tWallC]: 'New wall order' });
+await test('W50 (plan W28) a replacement takes its early-buy rows along', async () => {
+  const rows = await earlyRows(db, repl.purchase_id);
+  eq(rows.map(x => x.request_line_id).sort(), [tWallA, tWallC].sort());
+  assert(rows.find(x => x.request_line_id === tWallA).reason === 'Supplier sale ends Saturday' && rows.find(x => x.request_line_id === tWallC).reason === 'New wall order', J(rows));
+  eq((await earlyRows(db, rec26.purchase_id)).length, 0);
+  assert((await one(db, `select status from purchases where id = $1`, [rec26.purchase_id])).status === 'void', 'old purchase not void');
+});
+
+// W54: a phone purchase is via 'phone'; a purchase without a reason shows Reason missing
+const phoneBody = { ...pbody([lineBody(T, tWallP, 2)]), source: 'workmate', docs: { po_image_url: 'https://example.test/receipt.jpg' } };
+const phoneRec = await plainRecord(db, BUYER, phoneBody);   // today's app: plain pur_record, no reasons
+const tWallE = await mkLine('t-wall', 'Paint');
+const e2Rec = await wrRecord(db, BUYER2, pbody([lineBody(T, tWallE, 1)]), {});
+const phoneEarly = await earlyFor(db, phoneRec.purchase_id, tWallP);
+await test('W54 a phone purchase (no reasons, plain pur_record) is recorded as via phone, reason missing', async () => {
+  assert(phoneEarly.via === 'phone' && phoneEarly.reason === null && phoneEarly.scope_label === 'Wall Works', J(phoneEarly));
+  assert((await one(db, `select source from purchases where id = $1`, [phoneRec.purchase_id])).source === 'workmate', 'source');
+});
+
+// W51: a reason is added once, by the recorder or an owner account
+const addReason = (uid, early, text, opId = op()) => callIn(db, uid, `select wr_add_reason($1, $2, $3) r`, [opId, early, text]);
+const reasonEvents = async (early) => num((await one(db, `select count(*) n from wr_reason_events where early_id = $1`, [early])).n);
+const longText = 'x'.repeat(301);
+await test('W51 (plan W29) reason added once, by the recorder or an owner; logged; same op replays', async () => {
+  await refused(addReason(BUYER2, phoneEarly.id, 'Not mine'), 'NOT_ALLOWED');
+  await refused(addReason(STAFF, phoneEarly.id, 'Not mine'), 'NOT_ALLOWED');
+  await refused(addReason(OTHER, phoneEarly.id, 'Other company'), 'NOT_FOUND');
+  await refused(addReason(BUYER, phoneEarly.id, '   '), 'BAD_REASON');
+  await refused(addReason(BUYER, phoneEarly.id, longText), 'BAD_REASON');
+  eq(await reasonEvents(phoneEarly.id), 0);
+  const first = op();
+  const r = await addReason(BUYER, phoneEarly.id, '  Delivery was free today  ', first);
+  assert(r.reason === 'Delivery was free today' && r.id === phoneEarly.id, J(r));
+  const row = await one(db, `select * from wr_early_buys where id = $1`, [phoneEarly.id]);
+  assert(row.reason === 'Delivery was free today' && row.reason_by === BUYER && row.reason_at, J(row));
+  eq(await reasonEvents(phoneEarly.id), 1);
+  const ev = await one(db, `select * from wr_reason_events where early_id = $1`, [phoneEarly.id]);
+  assert(ev.actor_id === BUYER && ev.owner_id === OWNER && ev.created_at, J(ev));
+  eq(await addReason(BUYER, phoneEarly.id, 'a different text entirely', first), r, 'op replay');
+  assert((await one(db, `select reason from wr_early_buys where id = $1`, [phoneEarly.id])).reason === 'Delivery was free today', 'replay rewrote the reason');
+  await refused(addReason(BUYER, phoneEarly.id, 'again'), 'REASON_SET');
+  await refused(addReason(OWNER, phoneEarly.id, 'again'), 'REASON_SET');
+  eq(await reasonEvents(phoneEarly.id), 1);
+  // an owner account may add it to another buyer's purchase
+  const e2 = await earlyFor(db, e2Rec.purchase_id, tWallE);
+  const ro = await addReason(OWNER, e2.id, 'Owner agreed');
+  assert(ro.reason === 'Owner agreed' && (await one(db, `select reason_by from wr_early_buys where id = $1`, [e2.id])).reason_by === OWNER, J(ro));
+  await refused(addReason(OWNER, '00000000-0000-0000-0000-0000000000ff', 'x'), 'NOT_FOUND');
+});
+
+await test('W55 wr_bought_early: owner accounts and buyers only, recorded purchases only, company scoped, no amounts', async () => {
+  const rows = await callIn(db, BUYER, `select wr_bought_early($1) r`, [T]);
+  assert(Array.isArray(rows) && rows.length >= 4, J(rows));
+  eq(Object.keys(rows[0]).sort(), ['can_add_reason', 'description', 'id', 'purchase_date', 'purchase_id', 'reason', 'reason_by_name', 'recorded_at',
+                                   'recorded_by_name', 'request_line_id', 'scope_label', 'supplier', 'via']);
+  const allKeys = [...new Set(rows.flatMap(x => Object.keys(x)))];
+  assert(!allKeys.some(k => /amount|price|total|cost|gross|salary|peso|paid|balance/i.test(k)), 'a money-looking field: ' + allKeys);
+  const pe = rows.find(x => x.id === phoneEarly.id);
+  assert(pe.via === 'phone' && pe.description === 'Hollow blocks' && pe.scope_label === 'Wall Works' && pe.supplier === 'Wilcon' && pe.purchase_date === '2026-10-14', J(pe));
+  assert(pe.reason === 'Delivery was free today' && pe.reason_by_name === 'Juan' && pe.recorded_by_name === 'Juan' && pe.can_add_reason === false, J(pe));
+  assert(rows.find(x => x.request_line_id === tWallD).reason === 'Cheaper now', 'reason shown');
+  // recorded only: the replaced (void) purchase has no rows; a voided purchase's rows drop out
+  assert(!rows.some(x => x.purchase_id === rec26.purchase_id), 'a void purchase listed');
+  assert(rows.some(x => x.purchase_id === e2Rec.purchase_id), 'e2 listed before the void');
+  await callIn(db, BUYER2, `select pur_void($1, $2, 'duplicate') r`, [op(), e2Rec.purchase_id]);
+  assert(!(await callIn(db, BUYER, `select wr_bought_early($1) r`, [T])).some(x => x.purchase_id === e2Rec.purchase_id), 'a voided purchase listed');
+  // filters and the Add-reason flag
+  eq((await callIn(db, OWNER, `select wr_bought_early(null, $1) r`, [phoneRec.purchase_id])).map(x => x.id), [phoneEarly.id]);
+  const mine = await callIn(db, BUYER2, `select wr_bought_early($1) r`, [T]);
+  assert(mine.filter(x => x.recorded_by_name === 'Pedro').every(x => x.can_add_reason === (x.reason === null)) && mine.filter(x => x.recorded_by_name !== 'Pedro').every(x => x.can_add_reason === false), 'can_add_reason is for the recorder');
+  const ownerView = await callIn(db, OWNER, `select wr_bought_early() r`);
+  assert(ownerView.length >= rows.length - 1 && ownerView.every(x => x.can_add_reason === (x.reason === null)), 'an owner may add every missing reason');
+  for (const uid of [STAFF, WORKER, LEADER]) await refused(callIn(db, uid, `select wr_bought_early() r`), 'BUYER_OR_OWNER');
+  eq(await callIn(db, OTHER, `select wr_bought_early() r`), [], 'another company');
+});
+
+await test('W56 the wrappers return the pur_* result unchanged, refuse only a malformed reason, and clear the setting', async () => {
+  const f = await folder(db, 'Project U'); await period(db, f);
+  const idem = op(), b = pbody([{ folder_id: f, item_name: 'Nails', quantity: 1, amount: 50, unplanned_reason: 'site ran out' }]);
+  const viaWr = await wrRecord(db, BUYER, b, { [tWallA]: 'ignored: not this purchase\'s line' }, idem);
+  const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [c]) => a < c ? -1 : 1));
+  eq(sorted(await plainRecord(db, BUYER, b, idem)), sorted({ ...viaWr, replayed: true }), 'same op through pur_record returns the very same answer (a replay says so)');
+  assert(viaWr.replayed === undefined && viaWr.purchase_id, 'the wrapper added or dropped a key');
+  for (const bad of [{ [tWallA]: '   ' }, { [tWallA]: longText }, { [tWallA]: 5 }, [1, 2], 'text', { [tWallA]: null }]) {
+    await refused(wrRecord(db, BUYER, b, bad), 'BAD_REASON');
+  }
+  eq(Object.keys(await wrRecord(db, BUYER, b, null)).sort(), Object.keys(viaWr).sort(), 'null reasons: same shape');
+  // pur_* refusals pass through untouched
+  await refused(wrRecord(db, BUYER, pbody([{ folder_id: f, item_name: 'Nails', quantity: 1, amount: 50, unplanned_reason: 'site ran out' }], { receipt_total: -1 }), {}), 'BAD_AMOUNT');
+  await refused(wrCorrect(db, BUYER, rec26.purchase_id, b, {}), 'BAD_STATE');
+  assert(!(await one(db, `select current_setting('dacs.wr_reasons', true) s`)).s, 'the reasons setting was left behind');
+});
+
+await test('W57 a failure inside wr_note_early never refuses a purchase; a malformed setting is ignored', async () => {
+  const tWallF = await mkLine('t-wall', 'Wire'), tWallG = await mkLine('t-wall', 'Pipe');
+  // malformed reasons setting (a caller bypassing the wrapper): the row is still written, without a reason
+  await db.exec(`select set_config('dacs.wr_reasons', 'not json at all', false)`);
+  const p1 = await plainRecord(db, BUYER, pbody([lineBody(T, tWallF, 1)]));
+  await db.exec(`select set_config('dacs.wr_reasons', '', false)`);
+  const e = await earlyFor(db, p1.purchase_id, tWallF);
+  assert(e && e.reason === null, J(e));
+  // a real failure inside (the insert is refused): the purchase is still recorded, covers intact
+  await db.exec(`alter table wr_early_buys add constraint wr_boom check (false) not valid`);
+  try {
+    const p2 = await plainRecord(db, BUYER, pbody([lineBody(T, tWallG, 1)]));
+    assert(p2.purchase_id && (await earlyRows(db, p2.purchase_id)).length === 0, 'no early row expected');
+    assert(await boughtOf(db, tWallG) === 1, 'the cover was not written');
+  } finally { await db.exec(`alter table wr_early_buys drop constraint wr_boom`); }
+});
+
+// (carried from Task 3's review) replays of wr_start_all and wr_tag_line: the same op id answers the same and writes nothing
+await test('W58 (carried) wr_start_all and wr_tag_line replay: same op id, same answer, no new event', async () => {
+  const evS = async () => num((await one(db, `select count(*) n from wr_scope_events where work_folder_id = $1`, [S])).n);
+  const evL = async (l) => num((await one(db, `select count(*) n from wr_line_scope_events where line_id = $1`, [l])).n);
+  const o1 = op();
+  const a1 = await callAs(OWNER, `select wr_start_all($1, $2, 'ci-str') r`, [o1, S]);   // starts s-c1
+  eq(a1, { started: 1 });
+  const n1 = await evS();
+  eq(await callAs(OWNER, `select wr_start_all($1, $2, 'ci-str') r`, [o1, S]), a1, 'same op, same call');
+  eq(await callAs(OWNER, `select wr_start_all($1, $2, 'ci-arch') r`, [o1, S]), a1, 'same op wins over different arguments (a real second call would answer 0)');
+  assert(await evS() === n1, 'a replay wrote an event');
+  const o2 = op();
+  const t1 = await callAs(STAFF, `select wr_tag_line($1, $2, 's-a1') r`, [o2, sNone2]);
+  assert(t1.sub_item_id === 's-a1', J(t1));
+  const n2 = await evL(sNone2);
+  eq(await callAs(STAFF, `select wr_tag_line($1, $2, 's-a1') r`, [o2, sNone2]), t1, 'same op, same call');
+  eq(await callAs(STAFF, `select wr_tag_line($1, $2, 's-c1') r`, [o2, sNone2]), t1, 'same op wins over different arguments');
+  assert(await evL(sNone2) === n2 && (await tagOf(sNone2)).sub_item_id === 's-a1', 'a replay changed the tag');
+});
+
+await test('W59 the new tables and functions: RLS, no policies, no direct grants; grants as intended; boq_documents untouched', async () => {
+  for (const t of ['wr_reason_events', 'wr_early_buys']) {
+    const r = await one(db, `select relrowsecurity rls, (select count(*) from pg_policies where tablename = $1) n,
+      has_table_privilege('authenticated', $1, 'select') a, has_table_privilege('anon', $1, 'select') b,
+      has_table_privilege('authenticated', $1, 'update') c, has_table_privilege('authenticated', $1, 'delete') d from pg_class where relname = $1`, [t]);
+    eq([t, r.rls, num(r.n), r.a, r.b, r.c, r.d], [t, true, 0, false, false, false, false]);
+  }
+  for (const f of ['wr_pur_record(uuid,jsonb,jsonb)', 'wr_pur_correct(uuid,uuid,jsonb,text,jsonb)', 'wr_pur_replace(uuid,uuid,jsonb,text,jsonb)', 'wr_bought_early(uuid,uuid)', 'wr_add_reason(uuid,uuid,text)']) {
+    const r = await one(db, `select has_function_privilege('authenticated', $1, 'execute') a, has_function_privilege('anon', $1, 'execute') b`, [f]);
+    eq([f, r.a, r.b], [f, true, false]);
+  }
+  for (const f of ['wr_note_early(uuid,uuid,jsonb)', 'wr_follow_replace()', 'pur_cover_lines(uuid,uuid,jsonb)']) {
+    const r = await one(db, `select has_function_privilege('authenticated', $1, 'execute') a, has_function_privilege('anon', $1, 'execute') b`, [f]);
+    eq([f, r.a, r.b], [f, false, false]);
+  }
+  const sl = await one(db, `select has_function_privilege('authenticated', 'pur_shopping_list(uuid,uuid,text)', 'execute') a, has_function_privilege('anon', 'pur_shopping_list(uuid,uuid,text)', 'execute') b`);
+  eq([sl.a, sl.b], [true, false]);
+  eq(await boqRows(), boqSnap4, 'a BOQ changed');
+});
+
+// W52 / W53: the two replaced purchasing functions are 0097's / 0104's text plus exactly one line
+const fnBody = (name, src) => {
+  const m = src.match(new RegExp('create or replace function ' + name + '\\s*\\([\\s\\S]*?\\n\\$\\$;', 'i'));
+  if (!m) throw new Error(name + ' not found');
+  return m[0];
+};
+const dropLine = (text, re) => {
+  const ls = text.split('\n'); const at = ls.findIndex(l => re.test(l));
+  if (at < 0) throw new Error('line not found');
+  return { text: ls.filter((_, k) => k !== at).join('\n'), n: ls.filter(l => re.test(l)).length, at, ls };
+};
+await test('W52 (plan W30) pur_cover_lines in 0124 is 0097\'s text plus exactly one line, just before the final return', () => {
+  const mine = fnBody('pur_cover_lines', M124), orig = fnBody('pur_cover_lines', M97);
+  const d = dropLine(mine, /^\s*perform wr_note_early\(p_purchase, p_actor, v_hist\);\s*$/);
+  assert(d.n === 1, 'the line must appear once');
+  assert(d.text === orig, '0124\'s function differs from 0097\'s by more than that one line');
+  assert(/^\s*return v_out;\s*$/.test(d.ls[d.at + 1]) && /^\s*end;\s*$/.test(d.ls[d.at + 2]), 'the line is not just before the final return');
+});
+await test('W53 pur_shopping_list in 0124 is 0104\'s text plus exactly one key', () => {
+  const mine = fnBody('pur_shopping_list', M124), orig = fnBody('pur_shopping_list', M104);
+  const d = dropLine(mine, /^\s*'scope', wr_line_state\(l\.id\),\s*$/);
+  assert(d.n === 1, 'the key must appear once');
+  assert(d.text === orig, '0124\'s function differs from 0104\'s by more than that one key');
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('\nFAILURES:\n  ' + failures.join('\n  ')); process.exit(1); }

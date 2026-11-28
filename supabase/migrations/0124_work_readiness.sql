@@ -1066,3 +1066,557 @@ grant execute on function wr_scope_detail(uuid, text)                   to authe
 grant execute on function wr_lines_state(uuid[])                        to authenticated;
 grant execute on function wr_line_options(uuid)                         to authenticated;
 grant execute on function wr_counts()                                   to authenticated;
+
+-- ════ 6. Purchasing: the Shopping list's state, early buys, reasons ═══
+-- Spec §6.4; the link page's §5 wins: the server NEVER refuses a purchase
+-- because of Work Readiness. A purchase that newly covers an on-hold line is
+-- recorded as usual; one extra row (wr_early_buys) notes that it was bought
+-- early, with the office's reason when it came with one ("Reason missing"
+-- otherwise — the phone sends none). Cost, covers, op ids, Cover / funding are
+-- exactly what they were: pur_record / pur_correct / pur_replace are NOT
+-- touched, and pur_cover_lines is 0097's text plus ONE line. No peso anywhere.
+
+-- Each reason added later is one append-only row (RLS on, no policies).
+create table if not exists wr_reason_events (
+  id         uuid primary key default gen_random_uuid(),
+  owner_id   uuid not null references profiles(id),
+  early_id   uuid not null references wr_early_buys(id),
+  actor_id   uuid references profiles(id),
+  created_at timestamptz not null default now()
+);
+alter table wr_reason_events enable row level security;
+revoke all on table wr_reason_events from anon, authenticated;
+
+-- Called by pur_cover_lines once the covers are rebuilt. For each request line
+-- this purchase now covers that its history did not already have, and that is
+-- On hold, notes the early buy. The wrappers below pass the office's reasons
+-- in the transaction-local setting dacs.wr_reasons ({request_line_id: reason}).
+-- Nothing in here may refuse a purchase: a failure is logged and the purchase
+-- goes through without the note.
+create or replace function wr_note_early(p_purchase uuid, p_actor uuid, p_hist jsonb) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  pu purchases;
+  v_hist jsonb := case when jsonb_typeof(p_hist) = 'array' then p_hist else '[]'::jsonb end;
+  v_reasons jsonb;
+  v_line uuid;
+  v_state jsonb;
+  v_reason text;
+begin
+  begin
+    select * into pu from purchases where id = p_purchase;
+    if not found or pu.status <> 'recorded' then
+      return;
+    end if;
+    begin
+      v_reasons := nullif(current_setting('dacs.wr_reasons', true), '')::jsonb;
+    exception when others then
+      v_reasons := null;   -- a malformed setting only means "no reasons"
+    end;
+    if v_reasons is null or jsonb_typeof(v_reasons) <> 'object' then
+      v_reasons := '{}'::jsonb;
+    end if;
+    for v_line in
+      select distinct c.request_line_id
+        from purchase_line_covers c join purchase_lines l on l.id = c.line_id
+       where l.purchase_id = p_purchase and c.request_line_id is not null
+       order by 1
+    loop
+      continue when exists (select 1 from jsonb_array_elements(v_hist) h where h ->> 'request_line_id' = v_line::text);
+      v_state := wr_line_state(v_line);
+      continue when v_state is null or v_state ->> 'state' <> 'hold';
+      v_reason := case when jsonb_typeof(v_reasons -> v_line::text) = 'string' then nullif(btrim(v_reasons ->> v_line::text), '') else null end;
+      if v_reason is not null and char_length(v_reason) > 300 then
+        v_reason := null;
+      end if;
+      insert into wr_early_buys (owner_id, purchase_id, request_line_id, sub_item_id, scope_label, reason, via, recorded_by)
+      values (pu.owner_id, p_purchase, v_line, v_state ->> 'sub_item_id', coalesce(v_state ->> 'scope_name', ''), v_reason,
+              case when pu.source = 'workmate' then 'phone' else 'office' end, coalesce(p_actor, pu.recorded_by))
+      on conflict (purchase_id, request_line_id) do nothing;
+    end loop;
+  exception when others then
+    raise warning 'wr_note_early: purchase % not noted: %', p_purchase, sqlerrm;
+  end;
+end;
+$$;
+
+-- A replaced purchase's early-buy rows move to its replacement (pur_replace
+-- voids the old purchase, inserts the new one, then sets replaced_by on the old).
+create or replace function wr_follow_replace() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  begin
+    if new.replaced_by is not null and new.replaced_by is distinct from old.replaced_by then
+      update wr_early_buys e set purchase_id = new.replaced_by
+       where e.purchase_id = new.id
+         and not exists (select 1 from wr_early_buys x where x.purchase_id = new.replaced_by and x.request_line_id = e.request_line_id);
+    end if;
+  exception when others then
+    raise warning 'wr_follow_replace: purchase % not followed: %', new.id, sqlerrm;
+  end;
+  return new;
+end;
+$$;
+drop trigger if exists wr_follow_replace on purchases;
+create trigger wr_follow_replace after update of replaced_by on purchases
+  for each row execute function wr_follow_replace();
+
+-- 0097's pur_cover_lines, UNCHANGED, plus one line before the final return.
+create or replace function pur_cover_lines(p_purchase uuid, p_actor uuid, p_history jsonb default null) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare
+  v_hist jsonb := coalesce(p_history, pur_cover_history(p_purchase));
+  pu purchases;
+  v_buyer uuid;
+  v_owner_caller boolean := coalesce(is_owner(), false);
+  v_may_buy boolean := pur_buyer();
+  v_may_assign boolean;
+  v_line record;
+  v_req record;
+  v_h jsonb;
+  v_pick jsonb;
+  v_p record;
+  v_direct boolean;
+  v_picked boolean;
+  v_repicked boolean;
+  v_had uuid[];
+  v_target numeric;
+  v_left numeric;
+  v_auto numeric;
+  v_cap numeric;
+  v_take numeric;
+  v_extra numeric;
+  v_out jsonb := '[]'::jsonb;
+begin
+  select * into pu from purchases where id = p_purchase;
+  v_buyer := coalesce(pu.bought_by, pu.recorded_by);
+  v_may_assign := v_may_buy and pur_can_buy(v_buyer, pu.owner_id);
+  delete from purchase_line_covers c using purchase_lines l where l.id = c.line_id and l.purchase_id = p_purchase;
+  if pu.status <> 'recorded' then
+    return v_out;
+  end if;
+
+  for v_line in select * from purchase_lines where purchase_id = p_purchase and request_line_id is not null order by line_no loop
+    select ln.id, ln.unit, ln.request_id, ln.owner_id, ln.status as line_status, rq.status as request_status into v_req
+      from pr_lines ln join pr_requests rq on rq.id = ln.request_id
+     where ln.id = v_line.request_line_id for update of ln;
+    -- This line's history: its request, and its place among this purchase's
+    -- lines for that request (1st line for X ↔ 1st history entry for X), so
+    -- a line inserted ahead of it changes nothing.
+    v_h := (select e.h from (select h, row_number() over (order by (h ->> 'line_no')::int) rn
+                               from jsonb_array_elements(v_hist) h
+                              where h ->> 'request_line_id' = v_line.request_line_id::text) e
+             where e.rn = (select count(*) from purchase_lines x
+                            where x.purchase_id = p_purchase and x.request_line_id = v_line.request_line_id
+                              and x.line_no <= v_line.line_no));
+    -- A NEW link to a cancelled line or request is refused; a line that was
+    -- bought before it was cancelled keeps working (it has history).
+    if v_h is null and (v_req.line_status <> 'open' or v_req.request_status <> 'submitted') then
+      raise exception 'LINE_CLOSED' using errcode = 'P0001',
+        hint = 'Line ' || v_line.line_no || ': that request line was cancelled.';
+    end if;
+    if not v_may_buy and (v_h is null or v_line.portion_picks is distinct from v_h -> 'picks') then
+      raise exception 'BUYER_REQUIRED' using errcode = 'P0001',
+        hint = 'Line ' || v_line.line_no || ': linking a purchase to a request needs the Buyer switch.';
+    end if;
+    v_direct := lower(btrim(v_line.unit)) = lower(btrim(v_req.unit)) and not v_line.substitute;
+    v_picked := jsonb_array_length(v_line.portion_picks) > 0;
+    -- Picks made in THIS change: none before, or different from before.
+    v_repicked := v_picked and (v_h is null or v_line.portion_picks is distinct from v_h -> 'picks');
+    -- The portions this line covered before. Any other portion is a new
+    -- choice, and another buyer's is the owner's alone to give.
+    v_had := coalesce((select array_agg((c ->> 'portion_id')::uuid) from jsonb_array_elements(v_h -> 'covers') c), '{}');
+    v_target := case when v_direct then v_line.quantity
+                     when v_line.unit_check = 'confirmed' then coalesce(v_line.unit_covers, 0)
+                     else 0 end;
+    v_left := v_target;
+    v_auto := case when v_repicked then 0
+                   when v_h is null then v_target
+                   else greatest(0, v_target - (v_h ->> 'target')::numeric) end;
+
+    if v_repicked then
+      -- The portions picked on the form, in the order given — and only those.
+      for v_pick in select value from jsonb_array_elements(v_line.portion_picks) loop
+        exit when v_left <= 0;
+        select * into v_p from pr_line_portions
+         where id = (v_pick ->> 'portion_id')::uuid and line_id = v_line.request_line_id for update;
+        if v_p.id is null then
+          continue when (v_pick ->> 'portion_id')::uuid = any (v_had);   -- covered before, removed since
+          raise exception 'BAD_PORTION' using errcode = 'P0001';
+        end if;
+        if not (v_p.id = any (v_had)) and not v_owner_caller and v_p.buyer_id is not null and v_p.buyer_id <> v_buyer then
+          raise exception 'ASSIGNED_TO_OTHER' using errcode = 'P0001';
+        end if;
+        v_cap := greatest(0, v_p.quantity - v_p.pending_reduction - pr_portion_bought(v_p.id));
+        v_take := least(v_left, (v_pick ->> 'quantity')::numeric, v_cap);
+        continue when v_take <= 0;
+        insert into purchase_line_covers (owner_id, line_id, request_line_id, portion_id, buyer_id, quantity)
+        values (v_line.owner_id, v_line.id, v_line.request_line_id, v_p.id, v_buyer, v_take);
+        v_left := v_left - v_take;
+        if v_p.buyer_id is null and v_may_assign then
+          update pr_line_portions set buyer_id = v_buyer, assigned_by = p_actor, assigned_at = now() where id = v_p.id;
+          insert into pr_events (owner_id, request_id, line_id, actor_id, kind, detail)
+          values (v_req.owner_id, v_req.request_id, v_req.id, p_actor, 'portion_claimed',
+                  jsonb_build_object('portion_id', v_p.id, 'quantity', v_p.quantity, 'to_buyer', pur_person_name(v_buyer),
+                                     'by_purchase', p_purchase));
+        end if;
+      end loop;
+    else
+      if v_h is not null then
+        -- What this line covered before: the same portions, in their old
+        -- order, and at most the SAME quantity of each — room freed since
+        -- (another purchase voided) never pulls coverage from one week to
+        -- another. Nothing is taken over: they were this purchase's already.
+        for v_pick in select value from jsonb_array_elements(v_h -> 'covers') loop
+          exit when v_left <= 0;
+          select * into v_p from pr_line_portions
+           where id = (v_pick ->> 'portion_id')::uuid and line_id = v_line.request_line_id for update;
+          continue when v_p.id is null;
+          v_cap := greatest(0, v_p.quantity - v_p.pending_reduction - pr_portion_bought(v_p.id));
+          v_take := least(v_left, (v_pick ->> 'quantity')::numeric, v_cap);
+          continue when v_take <= 0;
+          insert into purchase_line_covers (owner_id, line_id, request_line_id, portion_id, buyer_id, quantity)
+          values (v_line.owner_id, v_line.id, v_line.request_line_id, v_p.id, v_buyer, v_take);
+          v_left := v_left - v_take;
+        end loop;
+      end if;
+
+      -- Quantity the change ADDS, on a line whose picks are unchanged: more
+      -- of the picked portions only, up to each pick.
+      if v_left > 0 and v_auto > 0 and v_picked then
+        for v_pick in select value from jsonb_array_elements(v_line.portion_picks) loop
+          exit when v_left <= 0 or v_auto <= 0;
+          select * into v_p from pr_line_portions
+           where id = (v_pick ->> 'portion_id')::uuid and line_id = v_line.request_line_id for update;
+          continue when v_p.id is null;
+          if not (v_p.id = any (v_had)) and not v_owner_caller and v_p.buyer_id is not null and v_p.buyer_id <> v_buyer then
+            raise exception 'ASSIGNED_TO_OTHER' using errcode = 'P0001';
+          end if;
+          v_cap := greatest(0, v_p.quantity - v_p.pending_reduction - pr_portion_bought(v_p.id));
+          v_take := least(v_left, v_auto, v_cap,
+                          (v_pick ->> 'quantity')::numeric - (select coalesce(sum(c.quantity), 0) from purchase_line_covers c
+                                                               where c.line_id = v_line.id and c.portion_id = v_p.id));
+          continue when v_take <= 0;
+          insert into purchase_line_covers (owner_id, line_id, request_line_id, portion_id, buyer_id, quantity)
+          values (v_line.owner_id, v_line.id, v_line.request_line_id, v_p.id, v_buyer, v_take);
+          v_left := v_left - v_take;
+          v_auto := v_auto - v_take;
+          if v_p.buyer_id is null and v_may_assign then
+            update pr_line_portions set buyer_id = v_buyer, assigned_by = p_actor, assigned_at = now() where id = v_p.id;
+            insert into pr_events (owner_id, request_id, line_id, actor_id, kind, detail)
+            values (v_req.owner_id, v_req.request_id, v_req.id, p_actor, 'portion_claimed',
+                    jsonb_build_object('portion_id', v_p.id, 'quantity', v_p.quantity, 'to_buyer', pur_person_name(v_buyer),
+                                       'by_purchase', p_purchase));
+          end if;
+        end loop;
+      end if;
+    end if;
+
+    -- Then automatically (a line without picks), up to v_auto: own,
+    -- unassigned, (owner only) others'.
+    if v_left > 0 and v_auto > 0 and not v_picked then
+      for v_p in
+        select p.* from pr_line_portions p join pr_batches b on b.id = p.batch_id
+         where p.line_id = v_line.request_line_id
+           and (p.buyer_id = v_buyer
+                or (p.buyer_id is null and v_may_assign)
+                or (p.buyer_id is not null and v_owner_caller))
+         order by case when p.buyer_id = v_buyer then 0 when p.buyer_id is null then 1 else 2 end,
+                  b.cutoff_at, p.created_at, p.id
+         for update of p
+      loop
+        exit when v_left <= 0 or v_auto <= 0;
+        v_cap := greatest(0, v_p.quantity - v_p.pending_reduction - pr_portion_bought(v_p.id));
+        v_take := least(v_left, v_auto, v_cap);
+        continue when v_take <= 0;
+        insert into purchase_line_covers (owner_id, line_id, request_line_id, portion_id, buyer_id, quantity)
+        values (v_line.owner_id, v_line.id, v_line.request_line_id, v_p.id, v_buyer, v_take);
+        v_left := v_left - v_take;
+        v_auto := v_auto - v_take;
+        if v_p.buyer_id is null then
+          update pr_line_portions set buyer_id = v_buyer, assigned_by = p_actor, assigned_at = now() where id = v_p.id;
+          insert into pr_events (owner_id, request_id, line_id, actor_id, kind, detail)
+          values (v_req.owner_id, v_req.request_id, v_req.id, p_actor, 'portion_claimed',
+                  jsonb_build_object('portion_id', v_p.id, 'quantity', v_p.quantity, 'to_buyer', pur_person_name(v_buyer),
+                                     'by_purchase', p_purchase));
+        end if;
+      end loop;
+    end if;
+    v_extra := case when v_direct then v_line.quantity - (v_target - v_left) else 0 end;
+    -- The line's target did not rise since its history: the extra comes from
+    -- the request shrinking after buying — say so, never ask the person
+    -- fixing a price for a buying reason they never had.
+    if v_extra > 0 and v_h is not null and v_target <= (v_h ->> 'target')::numeric and btrim(v_line.extra_reason) = '' then
+      update purchase_lines set extra_reason = 'The request was reduced after this was bought',
+                                extra_location = coalesce(extra_location, 'project')
+       where id = v_line.id
+      returning * into v_line;
+    end if;
+    if v_extra > 0 and (btrim(v_line.extra_reason) = '' or v_line.extra_location is null) then
+      raise exception 'EXTRA_REASON_REQUIRED' using errcode = 'P0001',
+        hint = 'Line ' || v_line.line_no || ': ' || v_extra || ' more than ' || case when v_picked then 'the portions picked' else 'Still to buy' end || '.';
+    end if;
+    update purchase_lines
+       set covered_qty = v_target - v_left,
+           extra_qty = v_extra,
+           unit_check = case when v_direct then 'none' when unit_check = 'confirmed' then 'confirmed' else 'pending' end
+     where id = v_line.id;
+    v_out := v_out || jsonb_build_object('line', v_line.line_no, 'covered', v_target - v_left, 'extra', v_extra,
+                                         'unit_check', case when v_direct then 'none' when v_line.unit_check = 'confirmed' then 'confirmed' else 'pending' end);
+  end loop;
+  perform wr_note_early(p_purchase, p_actor, v_hist);
+  return v_out;
+end;
+$$;
+
+-- 0104's pur_shopping_list, UNCHANGED, plus one key in the line: the line's state.
+create or replace function pur_shopping_list(p_batch uuid default null, p_folder uuid default null, p_scope text default 'open')
+returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  v_owner uuid;
+  v_on boolean;
+  v_wh uuid;
+begin
+  if not pur_buyer() then
+    raise exception 'BUYER_REQUIRED' using errcode = 'P0001';
+  end if;
+  v_owner := data_owner_id();
+  v_on := stk_on(v_owner);
+  v_wh := (select id from stk_locations where owner_id = v_owner and kind = 'warehouse');
+  return (
+    select coalesce(jsonb_agg(x.doc order by x.urgent desc, x.needed_by nulls last, x.first_cutoff nulls last, x.project_name, x.received_at, x.position), '[]'::jsonb)
+      from (
+        select l.urgent, l.needed_by, l.position, r.received_at, f.name as project_name,
+               (select min(b.cutoff_at) from pr_line_portions p join pr_batches b on b.id = p.batch_id
+                 where p.line_id = l.id and (p_batch is null or p.batch_id = p_batch)) as first_cutoff,
+               jsonb_build_object(
+                 'line_id', l.id, 'request_id', r.id, 'kind', l.kind,
+                 'description', l.description, 'spec', l.spec, 'unit', l.unit, 'category', l.category,
+                 'catalog_item_id', l.catalog_item_id, 'catalog_name', c.name,
+                 'urgent', l.urgent, 'urgent_reason', l.urgent_reason, 'needed_by', l.needed_by, 'notes', l.notes,
+                 'project_id', r.folder_id, 'project_name', f.name, 'work_id', r.work_folder_id,
+                 'work_name', case when r.work_folder_id = r.folder_id then 'Main Contract' else w.name end,
+                 'requester_name', pr_person_name(r.requester_id),
+                 'scope', wr_line_state(l.id),
+                 'needed', (select coalesce(sum(p.quantity - p.pending_reduction), 0) from pr_line_portions p where p.line_id = l.id),
+                 'bought', pr_line_purchased(l.id),
+                 'from_stock', pr_line_from_stock(l.id),
+                 'in_warehouse', case when v_on and v_wh is not null and l.catalog_item_id is not null
+                                      then stk_item_balance(v_owner, l.catalog_item_id, v_wh) else 0 end,
+                 'in_warehouse_unit', c.unit,
+                 'still_to_buy', (select coalesce(sum(greatest(0, p.quantity - p.pending_reduction - pr_portion_bought(p.id))), 0)
+                                    from pr_line_portions p where p.line_id = l.id),
+                 'extra', (select coalesce(sum(pl.extra_qty), 0) from purchase_lines pl join purchases pu on pu.id = pl.purchase_id
+                            where pl.request_line_id = l.id and pu.status = 'recorded'),
+                 'unit_checks', (select count(*) from purchase_lines pl join purchases pu on pu.id = pl.purchase_id
+                                  where pl.request_line_id = l.id and pu.status = 'recorded' and pl.unit_check = 'pending'),
+                 'portions', (
+                   select coalesce(jsonb_agg(jsonb_build_object(
+                            'id', p.id, 'batch_id', p.batch_id, 'cutoff_at', b.cutoff_at, 'purchase_on', b.purchase_on,
+                            'delivery_on', b.delivery_on, 'quantity', p.quantity, 'pending_reduction', p.pending_reduction,
+                            'bought', pr_portion_purchased(p.id),
+                            'from_stock', pr_portion_from_stock(p.id),
+                            'still_to_buy', greatest(0, p.quantity - p.pending_reduction - pr_portion_bought(p.id)),
+                            'arranged', p.arranged_at is not null,
+                            'buyer_id', p.buyer_id, 'buyer_name', case when p.buyer_id is null then null else pur_person_name(p.buyer_id) end,
+                            'mine', p.buyer_id = auth.uid(), 'assigned_at', p.assigned_at,
+                            'changed', p.assigned_at is not null and exists (
+                               select 1 from pr_events e
+                                where e.line_id = l.id and e.created_at > p.assigned_at
+                                  and e.kind in ('quantity_changed', 'office_quantity_changed', 'conflict_resolved',
+                                                 'line_cancelled', 'office_line_cancelled', 'reduction_resolved')))
+                          order by b.cutoff_at, p.created_at), '[]'::jsonb)
+                     from pr_line_portions p join pr_batches b on b.id = p.batch_id
+                    where p.line_id = l.id and (p_batch is null or p.batch_id = p_batch))
+               ) as doc
+          from pr_lines l
+          join pr_requests r on r.id = l.request_id
+          join folders f on f.id = r.folder_id
+          join folders w on w.id = r.work_folder_id
+          left join pr_catalog_items c on c.id = l.catalog_item_id
+         where l.owner_id = v_owner
+           and (p_folder is null or r.folder_id = p_folder)
+           and (p_batch is null or exists (select 1 from pr_line_portions p where p.line_id = l.id and p.batch_id = p_batch))
+           and (coalesce(p_scope, 'open') = 'all'
+                or (l.status = 'open' and r.status = 'submitted'
+                    and exists (select 1 from pr_line_portions p
+                                 where p.line_id = l.id and (p_batch is null or p.batch_id = p_batch)
+                                   and p.quantity - p.pending_reduction - pr_portion_bought(p.id) > 0))
+                or exists (select 1 from purchase_lines pl join purchases pu on pu.id = pl.purchase_id
+                            where pl.request_line_id = l.id and pu.status = 'recorded' and pl.unit_check = 'pending'))
+         order by l.urgent desc, l.needed_by nulls last, first_cutoff nulls last, f.name, r.received_at, l.position
+         limit 500
+      ) x);
+end;
+$$;
+
+-- A reasons object from a caller: {request_line_id: reason}; each reason a
+-- string of 1-300 characters once trimmed, else BAD_REASON. Null / none = {}.
+create or replace function wr_clean_reasons(p_reasons jsonb) returns jsonb
+language plpgsql immutable set search_path = public, pg_temp as $$
+declare
+  v_out jsonb := '{}'::jsonb;
+  k text;
+  v jsonb;
+  t text;
+begin
+  if p_reasons is null or jsonb_typeof(p_reasons) = 'null' then
+    return v_out;
+  end if;
+  if jsonb_typeof(p_reasons) <> 'object' then
+    raise exception 'BAD_REASON' using errcode = 'P0001';
+  end if;
+  for k, v in select * from jsonb_each(p_reasons) loop
+    if jsonb_typeof(v) <> 'string' then
+      raise exception 'BAD_REASON' using errcode = 'P0001';
+    end if;
+    t := btrim(v #>> '{}');
+    if char_length(t) not between 1 and 300 then
+      raise exception 'BAD_REASON' using errcode = 'P0001';
+    end if;
+    v_out := v_out || jsonb_build_object(k, t);
+  end loop;
+  return v_out;
+end;
+$$;
+
+-- The three recording paths, with the office's reasons. Each sets
+-- dacs.wr_reasons for this transaction only, returns the pur_* answer
+-- UNCHANGED and clears the setting. Only a malformed reason is refused here;
+-- every other answer (and refusal) is pur_*'s own.
+create or replace function wr_pur_record(p_op uuid, p_body jsonb, p_reasons jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_res jsonb;
+begin
+  perform set_config('dacs.wr_reasons', wr_clean_reasons(p_reasons)::text, true);
+  v_res := pur_record(p_op, p_body);
+  perform set_config('dacs.wr_reasons', '', true);
+  return v_res;
+end;
+$$;
+
+create or replace function wr_pur_correct(p_op uuid, p_purchase uuid, p_body jsonb, p_reason text, p_reasons jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_res jsonb;
+begin
+  perform set_config('dacs.wr_reasons', wr_clean_reasons(p_reasons)::text, true);
+  v_res := pur_correct(p_op, p_purchase, p_body, p_reason);
+  perform set_config('dacs.wr_reasons', '', true);
+  return v_res;
+end;
+$$;
+
+create or replace function wr_pur_replace(p_op uuid, p_purchase uuid, p_body jsonb, p_reason text, p_reasons jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare v_res jsonb;
+begin
+  perform set_config('dacs.wr_reasons', wr_clean_reasons(p_reasons)::text, true);
+  v_res := pur_replace(p_op, p_purchase, p_body, p_reason);
+  perform set_config('dacs.wr_reasons', '', true);
+  return v_res;
+end;
+$$;
+
+-- The Bought early list: purchases (recorded ones only) that newly covered an
+-- on-hold line. Owner accounts and buyers only. NO amounts of any kind.
+create or replace function wr_bought_early(p_folder uuid default null, p_purchase uuid default null) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_owner uuid;
+  v_owner_acct boolean;
+begin
+  if auth.uid() is null then
+    raise exception 'BUYER_OR_OWNER' using errcode = 'P0001';
+  end if;
+  v_owner_acct := coalesce(is_owner(), false);
+  if not (v_owner_acct or coalesce(pur_buyer(), false)) then
+    raise exception 'BUYER_OR_OWNER' using errcode = 'P0001';
+  end if;
+  v_owner := data_owner_id();
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'id', e.id, 'purchase_id', e.purchase_id, 'purchase_date', pu.purchase_date, 'supplier', pu.supplier,
+             'request_line_id', e.request_line_id, 'description', pl.description, 'scope_label', e.scope_label,
+             'reason', e.reason, 'via', e.via,
+             'recorded_by_name', pur_person_name(e.recorded_by), 'recorded_at', e.recorded_at,
+             'reason_by_name', case when e.reason_by is null then null else pur_person_name(e.reason_by) end,
+             'can_add_reason', e.reason is null and (v_owner_acct or pu.recorded_by = auth.uid()))
+           order by e.recorded_at desc, e.id), '[]'::jsonb)
+      from wr_early_buys e
+      join purchases pu on pu.id = e.purchase_id
+      join pr_lines pl on pl.id = e.request_line_id
+      join pr_requests r on r.id = pl.request_id
+     where e.owner_id = v_owner
+       and pu.status = 'recorded'
+       and (p_folder is null or r.work_folder_id = p_folder)
+       and (p_purchase is null or e.purchase_id = p_purchase));
+end;
+$$;
+
+-- The reason is added ONCE, later, by the buyer who recorded the purchase or
+-- an owner account; the step is logged (wr_reason_events, append-only).
+create or replace function wr_add_reason(p_op uuid, p_early uuid, p_reason text) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_owner uuid;
+  v_prev jsonb;
+  e wr_early_buys;
+  pu purchases;
+  v_reason text := btrim(coalesce(p_reason, ''));
+  v_res jsonb;
+begin
+  if auth.uid() is null then
+    raise exception 'NOT_ALLOWED' using errcode = 'P0001';
+  end if;
+  if p_op is null then
+    raise exception 'BAD_OPERATION' using errcode = 'P0001';
+  end if;
+  v_owner := data_owner_id();
+  perform pg_advisory_xact_lock(hashtext('wr_op:' || p_op::text));
+  select o.result into v_prev from wr_ops o where o.op_id = p_op and o.owner_id = v_owner;
+  if found then return v_prev; end if;
+  select * into e from wr_early_buys where id = p_early and owner_id = v_owner for update;
+  if not found then
+    raise exception 'NOT_FOUND' using errcode = 'P0001';
+  end if;
+  select * into pu from purchases where id = e.purchase_id;
+  if pu.status <> 'recorded' then
+    raise exception 'NOT_FOUND' using errcode = 'P0001';
+  end if;
+  if not (coalesce(is_owner(), false) or pu.recorded_by = auth.uid()) then
+    raise exception 'NOT_ALLOWED' using errcode = 'P0001';
+  end if;
+  if e.reason is not null then
+    raise exception 'REASON_SET' using errcode = 'P0001';
+  end if;
+  if char_length(v_reason) not between 1 and 300 then
+    raise exception 'BAD_REASON' using errcode = 'P0001';
+  end if;
+  update wr_early_buys set reason = v_reason, reason_by = auth.uid(), reason_at = now() where id = p_early;
+  insert into wr_reason_events (owner_id, early_id, actor_id) values (v_owner, p_early, auth.uid());
+  v_res := jsonb_build_object('id', p_early, 'reason', v_reason, 'reason_by_name', pur_person_name(auth.uid()),
+                              'reason_at', (select reason_at from wr_early_buys where id = p_early), 'can_add_reason', false);
+  insert into wr_ops (op_id, owner_id, actor_id, kind, result) values (p_op, v_owner, auth.uid(), 'add_reason', v_res);
+  return v_res;
+end;
+$$;
+
+-- Who may call what. (create or replace keeps the two replaced functions'
+-- permissions; restated so they can never drift.)
+revoke all on function wr_note_early(uuid, uuid, jsonb)     from public, anon, authenticated;
+revoke all on function wr_follow_replace()                  from public, anon, authenticated;
+revoke all on function wr_clean_reasons(jsonb)              from public, anon, authenticated;
+revoke all on function pur_cover_lines(uuid, uuid, jsonb)   from public, anon, authenticated;
+revoke all on function pur_shopping_list(uuid, uuid, text)  from public, anon;
+grant execute on function pur_shopping_list(uuid, uuid, text) to authenticated;
+revoke all on function wr_pur_record(uuid, jsonb, jsonb)                      from public, anon;
+revoke all on function wr_pur_correct(uuid, uuid, jsonb, text, jsonb)         from public, anon;
+revoke all on function wr_pur_replace(uuid, uuid, jsonb, text, jsonb)         from public, anon;
+revoke all on function wr_bought_early(uuid, uuid)                            from public, anon;
+revoke all on function wr_add_reason(uuid, uuid, text)                        from public, anon;
+grant execute on function wr_pur_record(uuid, jsonb, jsonb)                   to authenticated;
+grant execute on function wr_pur_correct(uuid, uuid, jsonb, text, jsonb)      to authenticated;
+grant execute on function wr_pur_replace(uuid, uuid, jsonb, text, jsonb)      to authenticated;
+grant execute on function wr_bought_early(uuid, uuid)                         to authenticated;
+grant execute on function wr_add_reason(uuid, uuid, text)                     to authenticated;
