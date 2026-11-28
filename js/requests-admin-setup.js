@@ -865,6 +865,16 @@
                         '</div>';
                     body.querySelector('[data-folder]').addEventListener('click', e => flip('requests', p, e.currentTarget));
                     body.querySelector('[data-history]').addEventListener('click', e => flip('history', p, e.currentTarget));
+                    // Work readiness (0124): its own section, drawn and wired by js/work-readiness-setup.js.
+                    if (root.WR && root.WR.setupSection) {
+                        const wr = root.WR.setupSection(p, { panel: panel, onChange: () => { projUi.refresh = true; renderProjects(host); } });
+                        const slot = document.createElement('div');
+                        slot.className = 'req-pswitches';
+                        slot.innerHTML = wr.html;
+                        body.appendChild(slot);
+                        slot.addEventListener('click', e => wr.onClick(e.target));
+                        wr.mount();
+                    }
                     RA.icons();
                 },
                 onClose: () => { projUi.sel = null; },

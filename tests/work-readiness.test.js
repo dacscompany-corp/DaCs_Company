@@ -147,6 +147,41 @@ test('N3: _visibleNav shows Scopes to staff with Requests, never to a worker or 
   ok(!run('teamLeader').includes('reqScopes'), 'teamLeader');
 });
 
+console.log('\nWR-S1..S3: turning it on, per project');
+function loadSetup() {
+  const sandbox = { window: {} };
+  sandbox.window.window = sandbox.window;
+  vm.createContext(sandbox);
+  vm.runInContext(read(path.join(JS_DIR, 'work-readiness.js')), sandbox, { filename: 'work-readiness.js' });
+  vm.runInContext(read(path.join(JS_DIR, 'work-readiness-setup.js')), sandbox, { filename: 'work-readiness-setup.js' });
+  return sandbox.window.WR;
+}
+test('S1: requests-admin-setup.js calls WR.setupSection and has no wr_ text; admin.html loads the setup script after the screen', () => {
+  const src = read(path.join(JS_DIR, 'requests-admin-setup.js'));
+  ok(/WR\.setupSection\(/.test(src), 'no WR.setupSection call');
+  ok(!/wr_/.test(src), 'wr_ text in requests-admin-setup.js');
+  const html = read(path.join(ROOT, 'admin.html'));
+  ok(html.indexOf('js/work-readiness-setup.js?v=') > html.indexOf('js/work-readiness-screen.js?v='), 'setup script tag order');
+});
+test('S2: the setup script sends wr_turn_on with exactly {assign, contracts, started}, the object the preview counted', () => {
+  const src = read(path.join(JS_DIR, 'work-readiness-setup.js'));
+  ok(/'wr_turn_on', \{ p_op: sv\.op, p_folder: f\.work_folder_id, p_setup: sent \}/.test(src), 'turn on call');
+  ok(/'wr_setup_preview', \{ p_folder: f\.work_folder_id, p_setup: sent \}/.test(src), 'preview call');
+  const WR = loadSetup();
+  eq(Object.keys(WR.buildSetup({ teams: {}, positions: {}, links: {}, started: {} })), ['assign', 'contracts', 'started'], 'keys');
+});
+test('S3: buildSetup shapes teams, positions, contract links (single job = empty work name) and started', () => {
+  const WR = loadSetup();
+  const out = WR.buildSetup({
+    teams: { s1: ['t1', 't2'] }, positions: { s2: ['Mason'] },
+    links: { c1: { '': 's1' }, c2: { 'Plumbing': 's2', 'Civil': '' } },
+    started: { s1: true, s2: false },
+  });
+  eq(out.assign, [{ sub_item_id: 's1', team_id: 't1' }, { sub_item_id: 's1', team_id: 't2' }, { sub_item_id: 's2', position: 'Mason' }], 'assign');
+  eq(out.contracts, [{ labor_contract_id: 'c1', work_name: '', sub_item_id: 's1' }, { labor_contract_id: 'c2', work_name: 'Plumbing', sub_item_id: 's2' }], 'contracts');
+  eq(out.started, ['s1'], 'started');
+});
+
 console.log('\n──────────────────────────────────────');
 console.log(passed + ' passed, ' + failed + ' failed');
 if (failed) {
