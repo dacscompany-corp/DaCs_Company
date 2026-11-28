@@ -1116,6 +1116,9 @@ begin
     if v_reasons is null or jsonb_typeof(v_reasons) <> 'object' then
       v_reasons := '{}'::jsonb;
     end if;
+    -- keys matched as uuids, so an upper-case or padded key still finds its line
+    select coalesce(jsonb_object_agg(wr_try_uuid(btrim(j.key))::text, j.value), '{}'::jsonb) into v_reasons
+      from jsonb_each(v_reasons) j where wr_try_uuid(btrim(j.key)) is not null;
     for v_line in
       select distinct c.request_line_id
         from purchase_line_covers c join purchase_lines l on l.id = c.line_id
@@ -1135,7 +1138,7 @@ begin
       end if;
       insert into wr_early_buys (owner_id, purchase_id, request_line_id, sub_item_id, scope_label, reason, via, recorded_by)
       values (pu.owner_id, p_purchase, v_line, v_state ->> 'sub_item_id', coalesce(v_state ->> 'scope_name', ''), v_reason,
-              case when pu.source = 'workmate' then 'phone' else 'office' end, coalesce(p_actor, pu.recorded_by))
+              case when pu.source = 'workmate' then 'phone' else 'office' end, coalesce(pu.bought_by, pu.recorded_by))
       on conflict (purchase_id, request_line_id) do nothing;
     end loop;
   exception when others then
@@ -1153,9 +1156,9 @@ begin
     if new.replaced_by is not null and new.replaced_by is distinct from old.replaced_by then
       update wr_early_buys e set purchase_id = new.replaced_by
        where e.purchase_id = new.id
-         -- only the lines the replacement covers; a dropped line's row stays on the old (void) purchase
-         and exists (select 1 from purchase_line_covers c join purchase_lines pl on pl.id = c.line_id
-                      where pl.purchase_id = new.replaced_by and c.request_line_id = e.request_line_id)
+         -- only the lines the replacement still links; a dropped line's row stays on the old (void) purchase
+         and exists (select 1 from purchase_lines pl
+                      where pl.purchase_id = new.replaced_by and pl.request_line_id = e.request_line_id)
          and not exists (select 1 from wr_early_buys x where x.purchase_id = new.replaced_by and x.request_line_id = e.request_line_id);
     end if;
   exception when others then
@@ -1485,7 +1488,7 @@ begin
     if t = '' then
       continue;   -- a blank reason is no reason: the line is recorded as "Reason missing"
     end if;
-    v_out := v_out || jsonb_build_object(k, t);
+    v_out := v_out || jsonb_build_object(coalesce(wr_try_uuid(btrim(k))::text, btrim(k)), t);
   end loop;
   return v_out;
 end;
@@ -1551,7 +1554,7 @@ begin
              'reason', e.reason, 'via', e.via,
              'recorded_by_name', pur_person_name(e.recorded_by), 'recorded_at', e.recorded_at,
              'reason_by_name', case when e.reason_by is null then null else pur_person_name(e.reason_by) end,
-             'can_add_reason', e.reason is null and (v_owner_acct or pu.recorded_by = auth.uid()))
+             'can_add_reason', coalesce(e.reason is null and (v_owner_acct or e.recorded_by = auth.uid() or pu.recorded_by = auth.uid()), false))
            order by e.recorded_at desc, e.id), '[]'::jsonb)
       from wr_early_buys e
       join purchases pu on pu.id = e.purchase_id
@@ -1559,6 +1562,8 @@ begin
       join pr_requests r on r.id = pl.request_id
      where e.owner_id = v_owner
        and pu.status = 'recorded'
+       -- only while the purchase still links the line (a shrunk request stays listed)
+       and exists (select 1 from purchase_lines x where x.purchase_id = e.purchase_id and x.request_line_id = e.request_line_id)
        and (p_folder is null or r.work_folder_id = p_folder)
        and (p_purchase is null or e.purchase_id = p_purchase));
 end;
@@ -1594,7 +1599,7 @@ begin
   if pu.status <> 'recorded' then
     raise exception 'NOT_FOUND' using errcode = 'P0001';
   end if;
-  if not (coalesce(is_owner(), false) or pu.recorded_by = auth.uid()) then
+  if not (coalesce(is_owner(), false) or e.recorded_by = auth.uid() or pu.recorded_by = auth.uid()) then
     raise exception 'NOT_ALLOWED' using errcode = 'P0001';
   end if;
   if e.reason is not null then

@@ -935,7 +935,7 @@ await test('W61 (ruling 1) a replacement drops an early-bought line: its row sta
   const list = await callIn(db, BUYER, `select wr_bought_early($1) r`, [T]);
   assert(list.some(x => x.request_line_id === kept && x.purchase_id === r2.purchase_id) && !list.some(x => x.request_line_id === dropped), 'Bought early lists the dropped line');
 });
-await test('W62 (ruling 2) a history entry that covered nothing counts as "not covered before" (history built directly: no realistic 0097 path leaves a linked line at 0 covers that later covers)', async () => {
+await test('W62 (ruling 2) wr_note_early: a history entry that covered nothing counts as "not covered before" (history built directly here; the real path is W63)', async () => {
   const l = await mkLine('t-wall', 'Washers'), other = await mkLine('t-wall', 'Screws');
   const r = await plainRecord(db, BUYER, pbody([lineBody(T, l, 1)]));
   const redo = async (hist) => { await db.query(`delete from wr_early_buys where purchase_id = $1`, [r.purchase_id]);
@@ -945,6 +945,56 @@ await test('W62 (ruling 2) a history entry that covered nothing counts as "not c
   eq(await redo([{ line_no: 1, request_line_id: l, covers: [{ portion_id: '00000000-0000-0000-0000-000000000001', quantity: 0 }] }]), 1, 'covers total 0');
   eq(await redo([{ line_no: 1, request_line_id: l, covers: [{ portion_id: '00000000-0000-0000-0000-000000000001', quantity: 1 }] }]), 0, 'covered before');
   eq(await redo([{ line_no: 1, request_line_id: other, covers: [] }]), 1, 'another line\'s entry');
+});
+
+await test('W63 a unit check on an on-hold line: one early row, Reason missing, naming the buyer (not the checker); buyer, recorder and owner may add the reason, the checker may not', async () => {
+  const l = await mkLine('t-wall', 'Hinges');
+  // the owner records it for BUYER (bought_by); the unit differs, so nothing is covered yet and nothing is early
+  const r = await plainRecord(db, OWNER, pbody([lineBody(T, l, 1, { unit: 'box' })], { bought_by: BUYER }));
+  eq((await earlyRows(db, r.purchase_id)).length, 0);
+  await callIn(db, BUYER2, `select pur_check_unit($1, $2, 1, 10, 'a box holds 10') r`, [op(), r.purchase_id]);   // BUYER2 is the checker
+  const rows = await earlyRows(db, r.purchase_id);
+  assert(rows.length === 1 && rows[0].request_line_id === l && rows[0].reason === null && rows[0].recorded_by === BUYER, J(rows));
+  const list = await callIn(db, OWNER, `select wr_bought_early(null, $1) r`, [r.purchase_id]);
+  assert(list.length === 1 && list[0].recorded_by_name === 'Juan' && list[0].can_add_reason === true, J(list));   // the owner may add
+  assert((await callIn(db, BUYER2, `select wr_bought_early(null, $1) r`, [r.purchase_id]))[0].can_add_reason === false, 'the checker must not be offered Add reason');
+  assert((await callIn(db, BUYER, `select wr_bought_early(null, $1) r`, [r.purchase_id]))[0].can_add_reason === true, 'the buyer is offered Add reason');
+  await refused(addReason(BUYER2, rows[0].id, 'I only checked the unit'), 'NOT_ALLOWED');
+  // the recorder (here made a different person from the buyer) may add it too
+  await db.query(`update purchases set recorded_by = $2 where id = $1`, [r.purchase_id, BUYER2]);
+  eq((await callIn(db, BUYER2, `select wr_bought_early(null, $1) r`, [r.purchase_id]))[0].can_add_reason, true, 'the recorder');
+  const ok = await addReason(BUYER, rows[0].id, 'Cheaper this week');
+  assert(ok.reason === 'Cheaper this week', J(ok));
+});
+
+await test('W64 Bought early lists a row only while its purchase is recorded AND still links the line; a correction that shrinks keeps it, one that unlinks drops it; a replacement follows the link', async () => {
+  const keep = await mkLine('t-wall', 'Tape'), unlink = await mkLine('t-wall', 'Glue'), shrink = await mkLine('t-wall', 'Putty');
+  const r = await wrRecord(db, BUYER, pbody([lineBody(T, unlink, 1), lineBody(T, shrink, 4), lineBody(T, keep, 1)]), {});
+  const listed = async () => (await callIn(db, BUYER, `select wr_bought_early($1) r`, [T])).map(x => x.request_line_id);
+  for (const l of [keep, unlink, shrink]) assert((await listed()).includes(l), 'listed after recording');
+  await wrCorrect(db, BUYER, r.purchase_id, pbody([{ folder_id: T, item_name: 'Cement', quantity: 1, amount: 250, request_line_id: null, unplanned_reason: 'not for the wall' },
+                                                  lineBody(T, shrink, 2), lineBody(T, keep, 1)]), {});
+  let now = await listed();
+  assert(!now.includes(unlink), 'a line the correction unlinked is still listed');
+  assert(now.includes(shrink) && now.includes(keep), 'a request that shrank after buying must stay listed');
+  // a replacement that drops a line: gone; the one it keeps: moved and listed
+  const r2 = await wrReplace(db, BUYER, r.purchase_id, pbody([lineBody(T, shrink, 2)]), {});
+  now = await listed();
+  assert(now.includes(shrink) && !now.includes(keep) && !now.includes(unlink), J(now));
+  eq((await earlyRows(db, r2.purchase_id)).map(x => x.request_line_id), [shrink]);
+});
+
+await test('W65 reason keys are matched as uuids: an upper-case or padded key still finds its line (wrapper and wr_note_early)', async () => {
+  const a = await mkLine('t-wall', 'Primer'), b = await mkLine('t-wall', 'Thinner');
+  const r = await wrRecord(db, BUYER, pbody([lineBody(T, a, 1), lineBody(T, b, 1)]), { [a.toUpperCase()]: 'upper key', [' ' + b + ' ']: 'padded key' });
+  eq((await earlyFor(db, r.purchase_id, a)).reason, 'upper key');
+  eq((await earlyFor(db, r.purchase_id, b)).reason, 'padded key');
+  // the same through the setting alone (a caller bypassing the wrapper's cleaning)
+  const c = await mkLine('t-wall', 'Sealant');
+  await db.exec(`select set_config('dacs.wr_reasons', '${J({ [c.toUpperCase()]: 'raw setting' })}', false)`);
+  const p = await plainRecord(db, BUYER, pbody([lineBody(T, c, 1)]));
+  await db.exec(`select set_config('dacs.wr_reasons', '', false)`);
+  eq((await earlyFor(db, p.purchase_id, c)).reason, 'raw setting');
 });
 
 // W52 / W53: the two replaced purchasing functions are 0097's / 0104's text plus exactly one line
