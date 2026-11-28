@@ -54,7 +54,8 @@ const WR_TABLES = `
 create table boq_documents (id uuid primary key default gen_random_uuid(), owner_id uuid not null, folder_id uuid references folders(id) on delete cascade,
   cost_items jsonb default '[]'::jsonb, created_at timestamptz default now());
 create table labor_contracts (id uuid primary key default gen_random_uuid(), owner_id uuid not null, folder_id uuid references folders(id) on delete cascade,
-  worker_id uuid, scope text, works jsonb not null default '[]'::jsonb, ended_at timestamptz);
+  worker_id uuid, worker_name text, scope text, works jsonb not null default '[]'::jsonb, ended_at timestamptz);
+alter table profiles add column if not exists position text;
 `;
 
 const BASE = `
@@ -178,8 +179,8 @@ async function folder(db, name, opts = {}) {
 // A request line for a project (Main Contract or work), one portion of NOW's batch.
 async function request(db, folderId, opts = {}) {
   const batch = (await one(db, `select pr_batch_for($1, now()) b`, [OWNER])).b;
-  const req = (await one(db, `insert into pr_requests (owner_id, requester_id, folder_id, work_folder_id)
-                               values ($1, $2, $3, $4) returning id`, [OWNER, WORKER, opts.project || folderId, folderId])).id;
+  const req = (await one(db, `insert into pr_requests (owner_id, requester_id, folder_id, work_folder_id, team_id)
+                               values ($1, $2, $3, $4, $5) returning id`, [OWNER, opts.requester || WORKER, opts.project || folderId, folderId, opts.team || null])).id;
   const line = (await one(db, `insert into pr_lines (owner_id, request_id, description, unit, catalog_item_id)
                                 values ($1, $2, $3, $4, $5) returning id`,
     [OWNER, req, opts.description || 'Cement', opts.unit || 'bag', opts.item || null])).id;
@@ -265,6 +266,196 @@ await test('W9 every wr_ table: RLS on, no policies, nothing for anon/authentica
     eq([f, (await one(db, `select has_function_privilege('authenticated', $1, 'execute') x`, [f])).x], [f, false]);
   }
 });
+
+// ════ Task 2: automatic pick, setup, preview, turn on / off (W10 …) ════
+const J = (o) => JSON.stringify(o);
+const asOwner = () => as(db, OWNER);
+
+// (carried a) the three wr_line_state branches Task 1 left untested (Q is enabled, has a BOQ 'a'/'b', no wr_scopes rows)
+const qPick = (await request(db, Q)).line, qNeeds = (await request(db, Q)).line, qNoScope = (await request(db, Q)).line;
+await db.query(`insert into wr_line_scopes (line_id, owner_id, work_folder_id, sub_item_id, pick_from, source) values
+  ($1, $4, $5, null, '{a,b}', 'none'), ($2, $4, $5, null, '{}', 'none'), ($3, $4, $5, 'a', '{}', 'office')
+  on conflict (line_id) do update set sub_item_id = excluded.sub_item_id, pick_from = excluded.pick_from, source = excluded.source`, [qPick, qNeeds, qNoScope, OWNER, Q]);
+await test('W20 (carried) direct row, no scope, with a pick list → pick_scope', async () => assert((await lineState(db, qPick)).why === 'pick_scope', 'pick_scope'));
+await test('W21 (carried) direct row, no scope, empty list → needs_scope', async () => assert((await lineState(db, qNeeds)).why === 'needs_scope', 'needs_scope'));
+await test('W22 (carried) tagged scope with no wr_scopes row → not_started', async () => {
+  const s = await lineState(db, qNoScope);
+  assert(s.state === 'hold' && s.why === 'not_started' && s.scope_name === 'A', J(s));
+});
+
+// (carried b) a BOQ repeating a sub_item_id returns one row, the first in BOQ order
+const Dup = await folder(db, 'Project Dup');
+await setBoq(db, Dup, [
+  { id: 'c1', label: 'C1', divisionNo: 'I', subItems: [{ id: 's1', label: 'First', lineItems: [] }, { id: 's2', label: 'Two', lineItems: [] }] },
+  { id: 'c2', label: 'C2', divisionNo: 'II', subItems: [{ id: 's1', label: 'Second', lineItems: [] }, { id: 's3', label: 'Three', lineItems: [] }] }]);
+await test('W23 (carried) a repeated sub_item_id gives ONE row, the first in BOQ order', async () => {
+  eq((await boqScopes(db, Dup)).map(x => x.sub_item_id + ':' + x.sub_label), ['s1:First', 's2:Two', 's3:Three']);
+});
+
+// Fixture project R: four scopes, a labor contract, requesters with different positions
+const R = await folder(db, 'Project R');
+const R2 = await folder(db, 'Project R2');
+const NB = await folder(db, 'Project NoBoq');
+await setBoq(db, R, [
+  { id: 'c-a', label: 'A', divisionNo: 'I', subItems: [['s-ceil', 'Ceiling'], ['s-wall', 'Walls']].map(([id, label]) => ({ id, label, lineItems: [lineItem(id)] })) },
+  { id: 'c-b', label: 'B', divisionNo: 'II', subItems: [['s-floor', 'Floors'], ['s-roof', 'Roof']].map(([id, label]) => ({ id, label, lineItems: [lineItem(id)] })) }]);
+// Ruling D: boq_documents is snapshotted here, at the start of the new checks, and compared at the end.
+const boqRows = async () => J(await all(db, `select id, owner_id, folder_id, cost_items, created_at from boq_documents order by id`));
+const boqSnap = await boqRows();
+
+await db.query(`update profiles set position = ' Carpenter ' where id = $1`, [WORKER]);
+await db.query(`update profiles set position = 'Mason' where id = $1`, [LEADER]);
+await db.query(`update profiles set position = 'Plumber' where id = $1`, [BUYER]);
+await db.query(`update profiles set position = 'Electrician' where id = $1`, [STAFF]);
+const TA = (await one(db, `insert into pr_teams (owner_id, name) values ($1, 'Team A') returning id`, [OWNER])).id;
+const TB = (await one(db, `insert into pr_teams (owner_id, name) values ($1, 'Team B') returning id`, [OWNER])).id;
+const lcIns = async (folderId, worker, name, ended) => (await one(db,
+  `insert into labor_contracts (owner_id, folder_id, worker_id, worker_name, works, ended_at) values ($1, $2, $3, $4, '[]', $5) returning id`,
+  [OWNER, folderId, worker, name, ended ? new Date().toISOString() : null])).id;
+const LC = await lcIns(R, WORKER, 'Mark'), LC2 = await lcIns(R2, WORKER, 'Mark'), LCEND = await lcIns(R, LEADER, 'Lito', true);
+
+const lByContract = (await request(db, R, { requester: WORKER, team: TB })).line;   // contract, team and position all fit
+const lByTeam = (await request(db, R, { requester: LEADER, team: TA })).line;       // ended contract ignored; team beats position
+const lByPosition = (await request(db, R, { requester: BUYER })).line;
+const lTwo = (await request(db, R, { requester: STAFF })).line;
+const lNone = (await request(db, R, { requester: BUYER2 })).line;
+const lTool = (await request(db, R, { requester: WORKER })).line;
+await db.query(`update pr_lines set kind = 'tool' where id = $1`, [lTool]);
+
+const SETUP = {
+  assign: [{ sub_item_id: 's-wall', team_id: TA }, { sub_item_id: 's-floor', position: 'carpenter' }, { sub_item_id: 's-roof', position: ' Plumber ' },
+           { sub_item_id: 's-roof', position: 'mason' }, { sub_item_id: 's-wall', position: 'electrician' }, { sub_item_id: 's-floor', position: 'Electrician' },
+           { sub_item_id: 's-floor', team_id: TB }],
+  contracts: [{ labor_contract_id: LC, work_name: '', sub_item_id: 's-ceil' }, { labor_contract_id: LCEND, work_name: '', sub_item_id: 's-wall' }],
+  started: ['s-ceil'] };
+const tagOf = (id) => one(db, `select sub_item_id, source, pick_from from wr_line_scopes where line_id = $1`, [id]);
+const counts = (x) => ({ now: x.now, hold: x.hold, needs: x.needs });
+const dump = async () => J([await all(db, `select * from wr_assignments order by id`), await all(db, `select * from wr_contract_scopes order by id`),
+  await all(db, `select * from wr_scopes order by work_folder_id, sub_item_id`), await all(db, `select * from wr_folders order by work_folder_id`),
+  await all(db, `select * from wr_line_scopes order by line_id`), await all(db, `select count(*) n from wr_ops`)]);
+const turnOn = (uid, opId, f, setup) => (async () => { await as(db, uid); return (await one(db, `select wr_turn_on($1, $2, $3::jsonb) r`, [opId, f, J(setup)])).r; })();
+
+await asOwner();
+const before = await dump();
+const preview = (await one(db, `select wr_setup_preview($1, $2::jsonb) r`, [R, J(SETUP)])).r;
+await test('W24 preview counts as if saved and writes nothing', async () => {
+  eq(counts(preview), { now: 1, hold: 2, needs: 2 });
+  assert(before === await dump(), 'preview changed a row');
+});
+const setupBefore = (await one(db, `select wr_setup($1) r`, [R])).r;
+await test('W25 wr_setup: folder, scopes in BOQ order, teams, positions, contracts, enabled', () => {
+  assert(setupBefore.enabled === false && setupBefore.folder.name === 'Project R' && setupBefore.folder.is_main === true, J(setupBefore.folder));
+  eq(setupBefore.scopes.map(s => s.sub_item_id), ['s-ceil', 's-wall', 's-floor', 's-roof']);
+  assert(setupBefore.scopes[0].cost_label === 'A' && setupBefore.scopes[0].division_no === 'I' && setupBefore.scopes[0].started === false, J(setupBefore.scopes[0]));
+  assert(setupBefore.teams.length === 2 && setupBefore.teams.some(t => t.id === TA && t.name === 'Team A'), J(setupBefore.teams));
+  eq([...setupBefore.positions].sort(), ['Carpenter', 'Mason']);   // workers and team leaders only: staff positions are not offered
+  assert(setupBefore.contracts.length === 2 && setupBefore.contracts.some(c => c.id === LC && c.worker_name === 'Mark'), J(setupBefore.contracts));
+});
+
+const onOp = op();
+const turned = await turnOn(OWNER, onOp, R, SETUP);
+await test('W15 (plan W13) preview equals Turn on counts', () => eq(counts(turned), counts(preview)));
+await test('W10 (plan W8) contract link wins over team and position', async () => {
+  const g = await tagOf(lByContract);
+  assert(g.sub_item_id === 's-ceil' && g.source === 'contract', J(g));
+  assert((await lineState(db, lByContract)).state === 'now', 'a started scope');
+});
+await test('W11 (plan W9) team, then position (ended contract ignored; position trimmed, case-insensitive)', async () => {
+  const a = await tagOf(lByTeam), b = await tagOf(lByPosition);
+  assert(a.sub_item_id === 's-wall' && a.source === 'team', J(a));
+  assert(b.sub_item_id === 's-roof' && b.source === 'position', J(b));
+});
+await test('W12 (plan W10) several fits → Pick a scope, candidates kept', async () => {
+  const g = await tagOf(lTwo);
+  assert((await lineState(db, lTwo)).why === 'pick_scope' && g.sub_item_id === null && g.source === 'none', J(g));
+  eq([...g.pick_from].sort(), ['s-floor', 's-wall']);
+});
+await test('W13 (plan W11) no fit → Needs a scope', async () => {
+  const g = await tagOf(lNone);
+  assert((await lineState(db, lNone)).why === 'needs_scope' && g.source === 'none' && g.pick_from.length === 0, J(g));
+});
+await test('W26 a tool line is never tagged or held', async () => {
+  assert(!(await tagOf(lTool)), 'tool tagged');
+  assert((await lineState(db, lTool)).why === 'tool', 'tool state');
+});
+await test('W27 setup saved: every BOQ sub-item has a scope, only the listed one started, events via setup', async () => {
+  const s = await all(db, `select sub_item_id, state, label, cost_item_id from wr_scopes where work_folder_id = $1 order by sub_item_id`, [R]);
+  eq(s.map(x => x.sub_item_id + ':' + x.state), ['s-ceil:started', 's-floor:not_started', 's-roof:not_started', 's-wall:not_started']);
+  assert(s.every(x => x.label && x.cost_item_id), 'labels / cost items');
+  const e = await all(db, `select sub_item_id, from_state, to_state, via from wr_scope_events where work_folder_id = $1`, [R]);
+  eq(e.map(x => [x.sub_item_id, x.from_state, x.to_state, x.via]), [['s-ceil', 'not_started', 'started', 'setup']]);
+  const f = await one(db, `select enabled, turned_on_by from wr_folders where work_folder_id = $1`, [R]);
+  assert(f.enabled === true && f.turned_on_by === OWNER, J(f));
+  assert(num((await one(db, `select count(*) n from wr_line_scope_events`)).n) >= 5, 'line events');
+});
+const newLine = (await request(db, R, { requester: WORKER })).line;
+await test('W14 (plan W12) a line sent after Turn on is picked by the trigger', async () => {
+  const g = await tagOf(newLine);
+  assert(g && g.sub_item_id === 's-ceil' && g.source === 'contract', J(g));
+});
+await test('W28 the same op id returns the first answer and writes nothing', async () => {
+  const x = await turnOn(OWNER, onOp, R, { assign: [], contracts: [], started: [] });
+  eq(x, turned);
+  assert(num((await one(db, `select count(*) n from wr_assignments where work_folder_id = $1`, [R])).n) === 7, 'replayed op rewrote the setup');
+});
+await test('W29 autopick never overwrites a contract/team/position/picked/office tag', async () => {
+  await db.query(`update wr_line_scopes set sub_item_id = 's-floor', source = 'office' where line_id = $1`, [lByTeam]);
+  await db.query(`select wr_autopick($1, null)`, [lByTeam]);
+  const g = await tagOf(lByTeam);
+  assert(g.sub_item_id === 's-floor' && g.source === 'office', J(g));
+  await db.query(`update wr_line_scopes set sub_item_id = 's-wall', source = 'team' where line_id = $1`, [lByTeam]);
+});
+
+await db.query(`update profiles set position = 'Welder' where id = $1`, [BUYER2]);
+const SETUP2 = { ...SETUP, assign: [...SETUP.assign, { sub_item_id: 's-floor', position: 'welder' }] };
+const oldTags = J([await tagOf(lByContract), await tagOf(lByTeam), await tagOf(lByPosition)]);
+const edited = await turnOn(OWNER, op(), R, SETUP2);
+await test('W30 edited setup (Turn on while on): a none line is picked, real tags stay', async () => {
+  const g = await tagOf(lNone);
+  assert(g.sub_item_id === 's-floor' && g.source === 'position', J(g));
+  eq(J([await tagOf(lByContract), await tagOf(lByTeam), await tagOf(lByPosition)]), oldTags);
+  eq(counts(edited), { now: 2, hold: 3, needs: 1 });
+});
+
+await asOwner();
+await db.query(`select wr_turn_off($1, $2)`, [op(), R]);
+await test('W16 (plan W14) off → everything Can buy now, rows kept', async () => {
+  const ids = (await all(db, `select pl.id from pr_lines pl join pr_requests r on r.id = pl.request_id where r.work_folder_id = $1`, [R])).map(x => x.id);
+  for (const id of ids) assert((await lineState(db, id)).state === 'now', 'line ' + id + ' on hold');
+  const f = await one(db, `select enabled, turned_off_by from wr_folders where work_folder_id = $1`, [R]);
+  assert(f.enabled === false && f.turned_off_by === OWNER, J(f));
+  assert(num((await one(db, `select count(*) n from wr_assignments where work_folder_id = $1`, [R])).n) === 8, 'assignments kept');
+  assert(num((await one(db, `select count(*) n from wr_line_scopes where work_folder_id = $1`, [R])).n) === 6, 'tags kept');
+});
+const again = await turnOn(OWNER, op(), R, { assign: SETUP2.assign, contracts: SETUP2.contracts, started: [] });
+await test('W17 (plan W15) on again keeps switches and tags', async () => {
+  assert((await one(db, `select state from wr_scopes where work_folder_id = $1 and sub_item_id = 's-ceil'`, [R])).state === 'started', 'ceil un-started');
+  const g = await tagOf(lByContract);
+  assert(g.sub_item_id === 's-ceil' && g.source === 'contract', J(g));
+  eq(counts(again), counts(edited));
+});
+
+await test('W18 (plan W16) staff cannot turn it on or off; another company cannot see the folder', async () => {
+  await refused(turnOn(STAFF, op(), R, SETUP), 'OWNER_REQUIRED');
+  await as(db, STAFF);
+  await refused(db.query(`select wr_turn_off($1, $2)`, [op(), R]), 'OWNER_REQUIRED');
+  await refused(turnOn(OTHER, op(), R, SETUP), 'FOLDER_NOT_FOUND');
+  await as(db, WORKER);
+  await refused(db.query(`select wr_setup($1)`, [R]), 'NOT_OFFICE');
+});
+await test('W31 bad setups are refused whole: BAD_SCOPE, BAD_SETUP, NO_BOQ', async () => {
+  const snap = await dump();
+  await refused(turnOn(OWNER, op(), R, { ...SETUP, started: ['s-nope'] }), 'BAD_SCOPE');
+  await refused(turnOn(OWNER, op(), R, { ...SETUP, assign: [{ sub_item_id: 's-nope', position: 'x' }] }), 'BAD_SCOPE');
+  await refused(turnOn(OWNER, op(), R, { ...SETUP, contracts: [{ labor_contract_id: LC, work_name: '', sub_item_id: 's-nope' }] }), 'BAD_SCOPE');
+  await refused(turnOn(OWNER, op(), R, { ...SETUP, contracts: [{ labor_contract_id: LC2, work_name: '', sub_item_id: 's-ceil' }] }), 'BAD_SETUP');
+  await refused(turnOn(OWNER, op(), R, { ...SETUP, assign: [{ sub_item_id: 's-ceil', team_id: OTHER }] }), 'BAD_SETUP');
+  await refused(turnOn(OWNER, op(), NB, SETUP), 'NO_BOQ');
+  await asOwner();
+  await refused(db.query(`select wr_setup_preview($1, $2::jsonb)`, [NB, J(SETUP)]), 'NO_BOQ');
+  assert(snap === await dump(), 'a refused call changed a row');
+});
+await test('W19 (plan W17) boq_documents byte-identical after setup, switches and tags', async () => eq(await boqRows(), boqSnap));
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('\nFAILURES:\n  ' + failures.join('\n  ')); process.exit(1); }

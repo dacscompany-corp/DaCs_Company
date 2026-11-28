@@ -163,14 +163,15 @@ language sql stable security definer set search_path = public, pg_temp as $$
      where b.folder_id = p_folder
      order by case when jsonb_typeof(b.cost_items) = 'array' then jsonb_array_length(b.cost_items) else 0 end desc,
               b.created_at, b.id
-     limit 1)
-  select ci ->> 'id',
-         coalesce(ci ->> 'label', ''),
-         ci ->> 'divisionNo',
-         (cio.n)::int,
-         si ->> 'id',
-         coalesce(si ->> 'label', ''),
-         (sio.n)::int,
+     limit 1),
+  raw as (
+  select ci ->> 'id' as cost_item_id,
+         coalesce(ci ->> 'label', '') as cost_label,
+         ci ->> 'divisionNo' as division_no,
+         (cio.n)::int as cost_pos,
+         si ->> 'id' as sub_item_id,
+         coalesce(si ->> 'label', '') as sub_label,
+         (sio.n)::int as sub_pos,
          (select case when sum(x.t) > 0
                       then round(greatest(0, least(1, sum(x.t * x.pc / 100) / sum(x.t))) * 100, 4) end
             from (select ll_num(l -> 'qty')
@@ -178,14 +179,17 @@ language sql stable security definer set search_path = public, pg_temp as $$
                             + (case when ll_truthy(l -> 'laborOverride') then 0 else ll_num(l -> 'laborRate') end)) as t,
                          ll_num(l -> 'percentCompletion') as pc
                     from jsonb_array_elements(case when jsonb_typeof(si -> 'lineItems') = 'array'
-                                                   then si -> 'lineItems' else '[]'::jsonb end) l) x)
+                                                   then si -> 'lineItems' else '[]'::jsonb end) l) x) as pct
     from doc
     cross join lateral jsonb_array_elements(case when jsonb_typeof(doc.cost_items) = 'array'
                                                  then doc.cost_items else '[]'::jsonb end) with ordinality as cio(ci, n)
     cross join lateral jsonb_array_elements(case when jsonb_typeof(ci -> 'subItems') = 'array'
                                                  then ci -> 'subItems' else '[]'::jsonb end) with ordinality as sio(si, n)
-   where nullif(si ->> 'id', '') is not null
-   order by cio.n, sio.n
+   where nullif(si ->> 'id', '') is not null)
+  -- a BOQ that repeats a sub-item id counts it once: the first in BOQ order
+  select d.cost_item_id, d.cost_label, d.division_no, d.cost_pos, d.sub_item_id, d.sub_label, d.sub_pos, d.pct
+    from (select distinct on (r.sub_item_id) r.* from raw r order by r.sub_item_id, r.cost_pos, r.sub_pos) d
+   order by d.cost_pos, d.sub_pos
 $$;
 
 -- A BOQ with at least one scope.
@@ -258,3 +262,402 @@ revoke all on function wr_boq_scopes(uuid) from public, anon, authenticated;
 revoke all on function wr_has_boq(uuid)    from public, anon, authenticated;
 revoke all on function wr_on(uuid)         from public, anon, authenticated;
 revoke all on function wr_line_state(uuid) from public, anon, authenticated;
+
+-- ════ 4. Automatic scope pick, setup, preview, Turn on / off ═══════
+-- Spec §6.1 (turning it on) and §6.2 (which scope a request line is for).
+-- Still no pesos, no expense rows, never boq_documents.
+
+-- Who may use the office setup: office staff or owner of THIS project's company.
+create or replace function wr_office(p_folder uuid) returns uuid
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_owner uuid;
+begin
+  if auth.uid() is null or not coalesce(pr_is_office(), false) then
+    raise exception 'NOT_OFFICE' using errcode = 'P0001';
+  end if;
+  select f.owner_id into v_owner from folders f where f.id = p_folder;
+  if v_owner is null or v_owner is distinct from data_owner_id() then
+    raise exception 'FOLDER_NOT_FOUND' using errcode = 'P0001';
+  end if;
+  return v_owner;
+end;
+$$;
+
+-- The scopes a request line may belong to, from the FIRST source that gives any,
+-- always in BOQ order and only for scopes still in the BOQ:
+--   1 the requester's linked labor contracts on the line's folder, not ended
+--     (a contract with no named works links with work_name '' and covers the job)
+--   2 the assignments of the request's team
+--   3 the assignments of the requester's position (trimmed, case-insensitive)
+create or replace function wr_fits(p_line uuid) returns table (sub_item_id text, source text)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
+declare
+  v_folder uuid; v_req uuid; v_team uuid; v_pos text;
+begin
+  select r.work_folder_id, r.requester_id, r.team_id into v_folder, v_req, v_team
+    from pr_lines pl join pr_requests r on r.id = pl.request_id where pl.id = p_line;
+  if v_folder is null then return; end if;
+
+  return query
+    select b.sub_item_id, 'contract'::text
+      from wr_boq_scopes(v_folder) b
+     where exists (select 1 from labor_contracts lc join wr_contract_scopes cs on cs.labor_contract_id = lc.id
+                    where lc.folder_id = v_folder and lc.worker_id = v_req and lc.ended_at is null
+                      and cs.sub_item_id = b.sub_item_id)
+     order by b.cost_pos, b.sub_pos;
+  if found then return; end if;
+
+  if v_team is not null then
+    return query
+      select b.sub_item_id, 'team'::text
+        from wr_boq_scopes(v_folder) b
+       where exists (select 1 from wr_assignments a where a.work_folder_id = v_folder
+                        and a.team_id = v_team and a.sub_item_id = b.sub_item_id)
+       order by b.cost_pos, b.sub_pos;
+    if found then return; end if;
+  end if;
+
+  select lower(btrim(p.position)) into v_pos from profiles p where p.id = v_req;
+  if v_pos is not null and v_pos <> '' then
+    return query
+      select b.sub_item_id, 'position'::text
+        from wr_boq_scopes(v_folder) b
+       where exists (select 1 from wr_assignments a where a.work_folder_id = v_folder
+                        and a.position is not null and lower(btrim(a.position)) = v_pos
+                        and a.sub_item_id = b.sub_item_id)
+       order by b.cost_pos, b.sub_pos;
+  end if;
+end;
+$$;
+
+-- Tag one line from wr_fits. One fit sets the scope and its source; several leave
+-- the choice to the office (sub_item_id null, pick_from = the candidates, source
+-- 'none'); none leaves "Needs a scope". Only touches a line with no row yet or
+-- with source 'none': a contract / team / position / picked / office tag stays.
+create or replace function wr_autopick(p_line uuid, p_actor uuid) returns void
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  l record;
+  v_old record;
+  v_ids text[];
+  v_src text;
+  v_sub text;
+  v_from text[];
+  v_source text;
+  v_had boolean;
+begin
+  select pl.owner_id, pl.kind, r.work_folder_id into l
+    from pr_lines pl join pr_requests r on r.id = pl.request_id where pl.id = p_line;
+  if not found or l.kind <> 'material' then return; end if;
+  select * into v_old from wr_line_scopes where line_id = p_line;
+  v_had := found;
+  if v_had and v_old.source <> 'none' then return; end if;
+
+  select array_agg(f.sub_item_id order by b.cost_pos, b.sub_pos), min(f.source)
+    into v_ids, v_src
+    from wr_fits(p_line) f join wr_boq_scopes(l.work_folder_id) b on b.sub_item_id = f.sub_item_id;
+
+  if coalesce(array_length(v_ids, 1), 0) = 1 then
+    v_sub := v_ids[1]; v_from := '{}'; v_source := v_src;
+  elsif coalesce(array_length(v_ids, 1), 0) > 1 then
+    v_sub := null; v_from := v_ids; v_source := 'none';
+  else
+    v_sub := null; v_from := '{}'; v_source := 'none';
+  end if;
+
+  if v_had and v_old.sub_item_id is not distinct from v_sub and v_old.pick_from = v_from then
+    return;   -- nothing new to record
+  end if;
+  insert into wr_line_scopes (line_id, owner_id, work_folder_id, sub_item_id, pick_from, source, set_by, set_at)
+    values (p_line, l.owner_id, l.work_folder_id, v_sub, v_from, v_source, p_actor, now())
+    on conflict (line_id) do update
+      set sub_item_id = excluded.sub_item_id, pick_from = excluded.pick_from, source = excluded.source,
+          set_by = excluded.set_by, set_at = excluded.set_at;
+  insert into wr_line_scope_events (owner_id, line_id, from_sub_item, to_sub_item, source, actor_id)
+    values (l.owner_id, p_line, v_old.sub_item_id, v_sub, v_source, p_actor);
+end;
+$$;
+
+-- A line sent to a project whose Work Readiness is on is picked on arrival, so
+-- today's app works unchanged. A failure here must never refuse a request: the
+-- line then simply reads "Needs a scope".
+create or replace function wr_lines_autopick() returns trigger
+language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.kind = 'material'
+     and wr_on((select r.work_folder_id from pr_requests r where r.id = new.request_id)) then
+    begin
+      perform wr_autopick(new.id, null);
+    exception when others then
+      null;
+    end;
+  end if;
+  return new;
+end;
+$$;
+drop trigger if exists wr_lines_autopick on pr_lines;
+create trigger wr_lines_autopick after insert on pr_lines
+  for each row execute function wr_lines_autopick();
+
+-- Open material lines of a project that still have something to buy
+-- (Still to buy > 0, as Purchasing figures it).
+create or replace function wr_open_lines(p_folder uuid) returns table (line_id uuid, still numeric)
+language sql stable security definer set search_path = public, pg_temp as $$
+  select pl.id,
+         (select coalesce(sum(greatest(0, p.quantity - p.pending_reduction - pr_portion_bought(p.id))), 0)
+            from pr_line_portions p where p.line_id = pl.id)
+    from pr_lines pl join pr_requests r on r.id = pl.request_id
+   where r.work_folder_id = p_folder and r.status = 'submitted' and pl.kind = 'material'
+$$;
+
+-- The ONE counting function: Preview and Turn on both end here.
+-- now = Can buy now; hold = scope known but not started; needs = no scope to
+-- go by (none, several to pick from, or no longer in the BOQ).
+create or replace function wr_counts(p_folder uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  o record; s jsonb;
+  v_now int := 0; v_hold int := 0; v_needs int := 0;
+begin
+  for o in select * from wr_open_lines(p_folder) where still > 0 loop
+    s := wr_line_state(o.line_id);
+    if s ->> 'state' = 'now' then v_now := v_now + 1;
+    elsif s ->> 'why' = 'not_started' then v_hold := v_hold + 1;
+    else v_needs := v_needs + 1;
+    end if;
+  end loop;
+  return jsonb_build_object('now', v_now, 'hold', v_hold, 'needs', v_needs);
+end;
+$$;
+
+-- The setup page's data.
+create or replace function wr_setup(p_folder uuid) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare v_owner uuid := wr_office(p_folder);
+begin
+  return jsonb_build_object(
+    'folder', (select jsonb_build_object('id', f.id, 'name', f.name, 'is_main', f.parent_folder_id is null)
+                 from folders f where f.id = p_folder),
+    'enabled', coalesce((select w.enabled from wr_folders w where w.work_folder_id = p_folder), false),
+    'scopes', coalesce((
+      select jsonb_agg(jsonb_build_object(
+               'cost_item_id', b.cost_item_id, 'cost_label', b.cost_label, 'division_no', b.division_no,
+               'sub_item_id', b.sub_item_id, 'label', b.sub_label, 'pct', b.pct,
+               'open_items', (select count(*) from wr_open_lines(p_folder) o
+                               join wr_line_scopes t on t.line_id = o.line_id
+                              where o.still > 0 and t.sub_item_id = b.sub_item_id),
+               'teams', coalesce((select jsonb_agg(distinct a.team_id) from wr_assignments a
+                                   where a.work_folder_id = p_folder and a.sub_item_id = b.sub_item_id and a.team_id is not null), '[]'::jsonb),
+               'positions', coalesce((select jsonb_agg(distinct a.position) from wr_assignments a
+                                       where a.work_folder_id = p_folder and a.sub_item_id = b.sub_item_id and a.position is not null), '[]'::jsonb),
+               'started', coalesce((select s.state = 'started' from wr_scopes s
+                                     where s.work_folder_id = p_folder and s.sub_item_id = b.sub_item_id), false))
+             order by b.cost_pos, b.sub_pos)
+        from wr_boq_scopes(p_folder) b), '[]'::jsonb),
+    'teams', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name) order by t.name)
+                         from pr_teams t where t.owner_id = v_owner and t.active), '[]'::jsonb),
+    'positions', coalesce((select jsonb_agg(x.pos order by x.pos)
+                             from (select distinct btrim(p.position) as pos from profiles p
+                                    where coalesce(p.owner_id, p.id) = v_owner and p.role in ('worker', 'teamLeader')
+                                      and coalesce(p.status, 'active') = 'active'
+                                      and nullif(btrim(p.position), '') is not null) x), '[]'::jsonb),
+    'contracts', coalesce((select jsonb_agg(jsonb_build_object(
+                    'id', c.id, 'worker_name', c.worker_name, 'scope', c.scope,
+                    'works', case when jsonb_typeof(c.works) = 'array' then c.works else '[]'::jsonb end,
+                    'links', coalesce((select jsonb_agg(jsonb_build_object('work_name', cs.work_name, 'sub_item_id', cs.sub_item_id) order by cs.work_name, cs.sub_item_id)
+                                         from wr_contract_scopes cs where cs.labor_contract_id = c.id), '[]'::jsonb))
+                    order by c.worker_name, c.id)
+                    from labor_contracts c where c.folder_id = p_folder and c.owner_id = v_owner), '[]'::jsonb));
+end;
+$$;
+
+-- Save a setup and switch the project on, then pick the open lines. Used by
+-- Turn on (for real) and by Preview (inside a sub-transaction that is rolled
+-- back), so both count with the same code. Checks nothing about WHO calls.
+create or replace function wr_apply(p_owner uuid, p_actor uuid, p_folder uuid, p_setup jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  e jsonb; b record; o record;
+  v_assign jsonb := coalesce(p_setup -> 'assign', '[]'::jsonb);
+  v_links  jsonb := coalesce(p_setup -> 'contracts', '[]'::jsonb);
+  v_started jsonb := coalesce(p_setup -> 'started', '[]'::jsonb);
+  v_old text; v_start boolean; v_pos text;
+begin
+  if not exists (select 1 from wr_boq_scopes(p_folder)) then
+    raise exception 'NO_BOQ' using errcode = 'P0001';
+  end if;
+  if jsonb_typeof(v_assign) <> 'array' or jsonb_typeof(v_links) <> 'array' or jsonb_typeof(v_started) <> 'array' then
+    raise exception 'BAD_SETUP' using errcode = 'P0001';
+  end if;
+
+  -- validate everything before writing anything
+  for e in select * from jsonb_array_elements(v_assign) loop
+    if not exists (select 1 from wr_boq_scopes(p_folder) s where s.sub_item_id = e ->> 'sub_item_id') then
+      raise exception 'BAD_SCOPE' using errcode = 'P0001';
+    end if;
+    if (nullif(e ->> 'team_id', '') is null) = (nullif(btrim(e ->> 'position'), '') is null) then
+      raise exception 'BAD_SETUP' using errcode = 'P0001';
+    end if;
+    if nullif(e ->> 'team_id', '') is not null
+       and not exists (select 1 from pr_teams t where t.id = (e ->> 'team_id')::uuid and t.owner_id = p_owner) then
+      raise exception 'BAD_SETUP' using errcode = 'P0001';
+    end if;
+  end loop;
+  for e in select * from jsonb_array_elements(v_links) loop
+    if not exists (select 1 from wr_boq_scopes(p_folder) s where s.sub_item_id = e ->> 'sub_item_id') then
+      raise exception 'BAD_SCOPE' using errcode = 'P0001';
+    end if;
+    if not exists (select 1 from labor_contracts c where c.id = nullif(e ->> 'labor_contract_id', '')::uuid
+                    and c.folder_id = p_folder and c.owner_id = p_owner) then
+      raise exception 'BAD_SETUP' using errcode = 'P0001';
+    end if;
+  end loop;
+  for e in select * from jsonb_array_elements(v_started) loop
+    if jsonb_typeof(e) <> 'string' or not exists (select 1 from wr_boq_scopes(p_folder) s where s.sub_item_id = e #>> '{}') then
+      raise exception 'BAD_SCOPE' using errcode = 'P0001';
+    end if;
+  end loop;
+
+  -- replace this project's assignments and contract links
+  delete from wr_assignments where work_folder_id = p_folder;
+  for e in select * from jsonb_array_elements(v_assign) loop
+    v_pos := nullif(btrim(e ->> 'position'), '');
+    if v_pos is null then
+      insert into wr_assignments (owner_id, work_folder_id, sub_item_id, team_id)
+        select p_owner, p_folder, e ->> 'sub_item_id', (e ->> 'team_id')::uuid
+         where not exists (select 1 from wr_assignments a where a.work_folder_id = p_folder
+                            and a.sub_item_id = e ->> 'sub_item_id' and a.team_id = (e ->> 'team_id')::uuid);
+    else
+      insert into wr_assignments (owner_id, work_folder_id, sub_item_id, position)
+        select p_owner, p_folder, e ->> 'sub_item_id', v_pos
+         where not exists (select 1 from wr_assignments a where a.work_folder_id = p_folder
+                            and a.sub_item_id = e ->> 'sub_item_id' and lower(btrim(a.position)) = lower(v_pos));
+    end if;
+  end loop;
+  delete from wr_contract_scopes where labor_contract_id in (select c.id from labor_contracts c where c.folder_id = p_folder);
+  for e in select * from jsonb_array_elements(v_links) loop
+    insert into wr_contract_scopes (owner_id, labor_contract_id, work_name, sub_item_id)
+      values (p_owner, (e ->> 'labor_contract_id')::uuid, btrim(coalesce(e ->> 'work_name', '')), e ->> 'sub_item_id')
+      on conflict do nothing;
+  end loop;
+
+  -- the project is on; a scope row for every BOQ sub-item; listed scopes start (never un-start)
+  insert into wr_folders (work_folder_id, owner_id, enabled, turned_on_by, turned_on_at)
+    values (p_folder, p_owner, true, p_actor, now())
+    on conflict (work_folder_id) do update
+      set enabled = true,
+          turned_on_by = case when wr_folders.enabled then wr_folders.turned_on_by else excluded.turned_on_by end,
+          turned_on_at = case when wr_folders.enabled then wr_folders.turned_on_at else excluded.turned_on_at end;
+  for b in select * from wr_boq_scopes(p_folder) loop
+    v_start := v_started @> to_jsonb(b.sub_item_id);
+    select s.state into v_old from wr_scopes s where s.work_folder_id = p_folder and s.sub_item_id = b.sub_item_id;
+    if v_old is null then
+      insert into wr_scopes (owner_id, work_folder_id, sub_item_id, cost_item_id, label, state, changed_by, changed_at, changed_via)
+        values (p_owner, p_folder, b.sub_item_id, b.cost_item_id, b.sub_label,
+                case when v_start then 'started' else 'not_started' end, p_actor, now(), 'setup');
+    else
+      update wr_scopes set cost_item_id = b.cost_item_id, label = b.sub_label
+       where work_folder_id = p_folder and sub_item_id = b.sub_item_id;
+      if v_start and v_old = 'not_started' then
+        update wr_scopes set state = 'started', changed_by = p_actor, changed_at = now(), changed_via = 'setup'
+         where work_folder_id = p_folder and sub_item_id = b.sub_item_id;
+      end if;
+    end if;
+    if v_start and coalesce(v_old, 'not_started') = 'not_started' then
+      insert into wr_scope_events (owner_id, work_folder_id, sub_item_id, label, from_state, to_state, via, actor_id)
+        values (p_owner, p_folder, b.sub_item_id, b.sub_label, 'not_started', 'started', 'setup', p_actor);
+    end if;
+  end loop;
+
+  -- pick the lines already open
+  for o in select * from wr_open_lines(p_folder) loop
+    perform wr_autopick(o.line_id, p_actor);
+  end loop;
+  return wr_counts(p_folder);
+end;
+$$;
+
+-- Preview: "N can be bought now · M on hold · K need a scope", as if the setup
+-- were saved. The setup is applied inside a sub-transaction that is always
+-- rolled back, so nothing is written; the counts come from the same code as
+-- Turn on (wr_apply -> wr_counts).
+create or replace function wr_setup_preview(p_folder uuid, p_setup jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_owner uuid := wr_office(p_folder);
+  v_res jsonb;
+begin
+  begin
+    v_res := wr_apply(v_owner, auth.uid(), p_folder, coalesce(p_setup, '{}'::jsonb));
+    raise exception 'WR_PREVIEW_DONE' using errcode = 'P0001';
+  exception when others then
+    if sqlerrm <> 'WR_PREVIEW_DONE' then raise; end if;
+  end;
+  return v_res;
+end;
+$$;
+
+-- Turn on, or save an edited setup while on. Owner accounts only.
+create or replace function wr_turn_on(p_op uuid, p_folder uuid, p_setup jsonb) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_owner uuid;
+  v_prev jsonb; v_res jsonb;
+begin
+  if auth.uid() is null or not coalesce(pr_is_office(), false) then
+    raise exception 'NOT_OFFICE' using errcode = 'P0001';
+  end if;
+  if not coalesce(is_owner(), false) then
+    raise exception 'OWNER_REQUIRED' using errcode = 'P0001';
+  end if;
+  v_owner := wr_office(p_folder);
+  select o.result into v_prev from wr_ops o where o.op_id = p_op and o.owner_id = v_owner;
+  if found then return v_prev; end if;
+  v_res := wr_apply(v_owner, auth.uid(), p_folder, coalesce(p_setup, '{}'::jsonb));
+  insert into wr_ops (op_id, owner_id, actor_id, kind, result) values (p_op, v_owner, auth.uid(), 'turn_on', v_res);
+  return v_res;
+end;
+$$;
+
+-- Turn off: today's behaviour returns; every switch, tag and history row stays.
+create or replace function wr_turn_off(p_op uuid, p_folder uuid) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_owner uuid;
+  v_prev jsonb; v_res jsonb;
+begin
+  if auth.uid() is null or not coalesce(pr_is_office(), false) then
+    raise exception 'NOT_OFFICE' using errcode = 'P0001';
+  end if;
+  if not coalesce(is_owner(), false) then
+    raise exception 'OWNER_REQUIRED' using errcode = 'P0001';
+  end if;
+  v_owner := wr_office(p_folder);
+  select o.result into v_prev from wr_ops o where o.op_id = p_op and o.owner_id = v_owner;
+  if found then return v_prev; end if;
+  update wr_folders set enabled = false, turned_off_by = auth.uid(), turned_off_at = now()
+   where work_folder_id = p_folder and enabled;
+  v_res := jsonb_build_object('enabled', false);
+  insert into wr_ops (op_id, owner_id, actor_id, kind, result) values (p_op, v_owner, auth.uid(), 'turn_off', v_res);
+  return v_res;
+end;
+$$;
+
+-- Internal pieces: only the office functions below call them.
+revoke all on function wr_office(uuid)                   from public, anon, authenticated;
+revoke all on function wr_fits(uuid)                     from public, anon, authenticated;
+revoke all on function wr_autopick(uuid, uuid)           from public, anon, authenticated;
+revoke all on function wr_lines_autopick()               from public, anon, authenticated;
+revoke all on function wr_open_lines(uuid)               from public, anon, authenticated;
+revoke all on function wr_counts(uuid)                   from public, anon, authenticated;
+revoke all on function wr_apply(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
+-- The office setup calls.
+revoke all on function wr_setup(uuid)                    from public, anon;
+revoke all on function wr_setup_preview(uuid, jsonb)     from public, anon;
+revoke all on function wr_turn_on(uuid, uuid, jsonb)     from public, anon;
+revoke all on function wr_turn_off(uuid, uuid)           from public, anon;
+grant execute on function wr_setup(uuid)                 to authenticated;
+grant execute on function wr_setup_preview(uuid, jsonb)  to authenticated;
+grant execute on function wr_turn_on(uuid, uuid, jsonb)  to authenticated;
+grant execute on function wr_turn_off(uuid, uuid)        to authenticated;
