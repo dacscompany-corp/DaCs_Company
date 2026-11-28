@@ -1122,7 +1122,11 @@ begin
        where l.purchase_id = p_purchase and c.request_line_id is not null
        order by 1
     loop
-      continue when exists (select 1 from jsonb_array_elements(v_hist) h where h ->> 'request_line_id' = v_line::text);
+      -- covered before = the history has an entry for the line AND that entry covered something
+      continue when exists (select 1 from jsonb_array_elements(v_hist) h
+                             where h ->> 'request_line_id' = v_line::text
+                               and coalesce((select sum((c ->> 'quantity')::numeric)
+                                               from jsonb_array_elements(case when jsonb_typeof(h -> 'covers') = 'array' then h -> 'covers' else '[]'::jsonb end) c), 0) > 0);
       v_state := wr_line_state(v_line);
       continue when v_state is null or v_state ->> 'state' <> 'hold';
       v_reason := case when jsonb_typeof(v_reasons -> v_line::text) = 'string' then nullif(btrim(v_reasons ->> v_line::text), '') else null end;
@@ -1149,6 +1153,9 @@ begin
     if new.replaced_by is not null and new.replaced_by is distinct from old.replaced_by then
       update wr_early_buys e set purchase_id = new.replaced_by
        where e.purchase_id = new.id
+         -- only the lines the replacement covers; a dropped line's row stays on the old (void) purchase
+         and exists (select 1 from purchase_line_covers c join purchase_lines pl on pl.id = c.line_id
+                      where pl.purchase_id = new.replaced_by and c.request_line_id = e.request_line_id)
          and not exists (select 1 from wr_early_buys x where x.purchase_id = new.replaced_by and x.request_line_id = e.request_line_id);
     end if;
   exception when others then
@@ -1452,7 +1459,7 @@ end;
 $$;
 
 -- A reasons object from a caller: {request_line_id: reason}; each reason a
--- string of 1-300 characters once trimmed, else BAD_REASON. Null / none = {}.
+-- string; trimmed, blank = absent, over 300 characters = BAD_REASON. Null / none = {}.
 create or replace function wr_clean_reasons(p_reasons jsonb) returns jsonb
 language plpgsql immutable set search_path = public, pg_temp as $$
 declare
@@ -1472,8 +1479,11 @@ begin
       raise exception 'BAD_REASON' using errcode = 'P0001';
     end if;
     t := btrim(v #>> '{}');
-    if char_length(t) not between 1 and 300 then
+    if char_length(t) > 300 then
       raise exception 'BAD_REASON' using errcode = 'P0001';
+    end if;
+    if t = '' then
+      continue;   -- a blank reason is no reason: the line is recorded as "Reason missing"
     end if;
     v_out := v_out || jsonb_build_object(k, t);
   end loop;

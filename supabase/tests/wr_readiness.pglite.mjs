@@ -851,7 +851,7 @@ await test('W56 the wrappers return the pur_* result unchanged, refuse only a ma
   const sorted = (o) => Object.fromEntries(Object.entries(o).sort(([a], [c]) => a < c ? -1 : 1));
   eq(sorted(await plainRecord(db, BUYER, b, idem)), sorted({ ...viaWr, replayed: true }), 'same op through pur_record returns the very same answer (a replay says so)');
   assert(viaWr.replayed === undefined && viaWr.purchase_id, 'the wrapper added or dropped a key');
-  for (const bad of [{ [tWallA]: '   ' }, { [tWallA]: longText }, { [tWallA]: 5 }, [1, 2], 'text', { [tWallA]: null }]) {
+  for (const bad of [{ [tWallA]: longText }, { [tWallA]: 5 }, [1, 2], 'text', { [tWallA]: null }]) {
     await refused(wrRecord(db, BUYER, b, bad), 'BAD_REASON');
   }
   eq(Object.keys(await wrRecord(db, BUYER, b, null)).sort(), Object.keys(viaWr).sort(), 'null reasons: same shape');
@@ -916,6 +916,35 @@ await test('W59 the new tables and functions: RLS, no policies, no direct grants
   const sl = await one(db, `select has_function_privilege('authenticated', 'pur_shopping_list(uuid,uuid,text)', 'execute') a, has_function_privilege('anon', 'pur_shopping_list(uuid,uuid,text)', 'execute') b`);
   eq([sl.a, sl.b], [true, false]);
   eq(await boqRows(), boqSnap4, 'a BOQ changed');
+});
+
+await test('W60 (ruling 3) a blank reason is absent: the line is recorded with reason null; only over 300 characters is BAD_REASON', async () => {
+  const l = await mkLine('t-wall', 'Conduit');
+  const r = await wrRecord(db, BUYER, pbody([lineBody(T, l, 1)]), { [l]: '   ' });
+  const e = await earlyFor(db, r.purchase_id, l);
+  assert(e && e.reason === null, J(e));
+  await refused(wrRecord(db, BUYER, pbody([lineBody(T, l, 1)]), { [l]: longText }), 'BAD_REASON');
+});
+await test('W61 (ruling 1) a replacement drops an early-bought line: its row stays on the void purchase and leaves Bought early; a kept line moves', async () => {
+  const kept = await mkLine('t-wall', 'Nuts'), dropped = await mkLine('t-wall', 'Bolts');
+  const r = await wrRecord(db, BUYER, pbody([lineBody(T, kept, 1), lineBody(T, dropped, 1)]), { [kept]: 'k', [dropped]: 'd' });
+  eq((await earlyRows(db, r.purchase_id)).length, 2);
+  const r2 = await wrReplace(db, BUYER, r.purchase_id, pbody([lineBody(T, kept, 2)]), {});
+  eq((await earlyRows(db, r2.purchase_id)).map(x => x.request_line_id), [kept]);
+  eq((await earlyRows(db, r.purchase_id)).map(x => x.request_line_id), [dropped]);
+  const list = await callIn(db, BUYER, `select wr_bought_early($1) r`, [T]);
+  assert(list.some(x => x.request_line_id === kept && x.purchase_id === r2.purchase_id) && !list.some(x => x.request_line_id === dropped), 'Bought early lists the dropped line');
+});
+await test('W62 (ruling 2) a history entry that covered nothing counts as "not covered before" (history built directly: no realistic 0097 path leaves a linked line at 0 covers that later covers)', async () => {
+  const l = await mkLine('t-wall', 'Washers'), other = await mkLine('t-wall', 'Screws');
+  const r = await plainRecord(db, BUYER, pbody([lineBody(T, l, 1)]));
+  const redo = async (hist) => { await db.query(`delete from wr_early_buys where purchase_id = $1`, [r.purchase_id]);
+    await db.query(`select wr_note_early($1, $2, $3::jsonb)`, [r.purchase_id, BUYER, J(hist)]); return (await earlyRows(db, r.purchase_id)).length; };
+  eq(await redo([]), 1, 'no history');
+  eq(await redo([{ line_no: 1, request_line_id: l, covers: [] }]), 1, 'entry with no covers');
+  eq(await redo([{ line_no: 1, request_line_id: l, covers: [{ portion_id: '00000000-0000-0000-0000-000000000001', quantity: 0 }] }]), 1, 'covers total 0');
+  eq(await redo([{ line_no: 1, request_line_id: l, covers: [{ portion_id: '00000000-0000-0000-0000-000000000001', quantity: 1 }] }]), 0, 'covered before');
+  eq(await redo([{ line_no: 1, request_line_id: other, covers: [] }]), 1, 'another line\'s entry');
 });
 
 // W52 / W53: the two replaced purchasing functions are 0097's / 0104's text plus exactly one line
