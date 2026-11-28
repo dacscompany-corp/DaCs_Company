@@ -695,3 +695,10 @@
     .req-line-facts { grid-template-columns: minmax(0, 1fr); }
     .req-lbtn { height: 44px; }
 }
+/* Work readiness setup (Setup > Projects) */
+.wr-steps { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; }
+.wr-steps li { padding: 5px 12px; border-radius: 999px; background: #F4F4F1; color: #6C6C70; font-weight: 600; font-size: 13.5px; }
+.wr-steps li[aria-current] { background: #EAF2EC; color: #1A5C3A; }
+.wr-row { padding: 8px 0; border-bottom: 1px solid #ECECEA; }
+.wr-chip { border: 1px solid #DCDCDA; background: #fff; border-radius: 999px; padding: 4px 10px; margin: 2px 0; font: 600 13px inherit; color: #3A3A3C; cursor: pointer; }
+.wr-chip.is-on { border-color: #1A5C3A; background: #EAF2EC; color: #1A5C3A; }

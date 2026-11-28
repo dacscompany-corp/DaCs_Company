@@ -113,8 +113,10 @@
 
         async function openSetup(f) {
             let data;
+            busy = true;
             try { data = await WR.rpc('wr_setup', { p_folder: f.work_folder_id }); }
             catch (e) { root.alert(WR.errorMessage(e)); return; }
+            finally { busy = false; }
             if (!data) return;
             runSetup(f, data);
         }
@@ -133,7 +135,7 @@
             const panel = c.panel;
             const body = SV.page(panel, { kicker: 'Work readiness', title: f.name, wide: true, keep: true });
 
-            const chip = (on, attrs, text) => '<button type="button" class="att-btn att-btn--sm' + (on ? ' att-btn--primary' : '') + '" aria-pressed="' + on + '" ' + attrs + '>' + esc(text) + '</button> ';
+            const chip = (on, attrs, text) => '<button type="button" class="wr-chip' + (on ? ' is-on' : '') + '" aria-pressed="' + on + '" ' + attrs + '>' + esc(text) + '</button> ';
             const scopeOpt = (sel) => '<option value="">— not linked —</option>' + (data.scopes || []).map(s =>
                 '<option value="' + esc(s.sub_item_id) + '"' + (sel === s.sub_item_id ? ' selected' : '') + '>' + esc(s.label) + '</option>').join('');
 
@@ -141,18 +143,18 @@
                 if (sv.step === 1) {
                     return SV.section('Scopes from the BOQ', '<p class="req-muted">In BOQ order. Read only: nothing here changes the BOQ.</p>' +
                         groups.map(g => '<div class="req-muted"><strong>' + esc(g.label) + '</strong></div>' + g.scopes.map(s =>
-                            '<div class="att-row"><span>' + esc(s.label) + '</span> <span class="req-muted">' +
+                            '<div class="wr-row"><span>' + esc(s.label) + '</span> <span class="req-muted">' +
                             (s.open_items ? s.open_items + (s.open_items === 1 ? ' open item' : ' open items') : 'no open items') + '</span></div>').join('')).join(''));
                 }
                 if (sv.step === 2) {
                     const scopeRows = (data.scopes || []).map(s =>
-                        '<div class="att-row"><strong>' + esc(s.label) + '</strong><div class="req-muted">Teams</div>' +
+                        '<div class="wr-row"><strong>' + esc(s.label) + '</strong><div class="req-muted">Teams</div>' +
                         ((data.teams || []).length ? data.teams.map(t => chip((st.teams[s.sub_item_id] || []).includes(t.id), 'data-wr-team="' + esc(s.sub_item_id) + '" data-id="' + esc(t.id) + '"', t.name)).join('') : '<span class="req-muted">No teams yet (Setup › Teams).</span>') +
                         '<div class="req-muted">Positions</div>' +
                         ((data.positions || []).length ? data.positions.map(p => chip((st.positions[s.sub_item_id] || []).includes(p), 'data-wr-pos="' + esc(s.sub_item_id) + '" data-id="' + esc(p) + '"', p)).join('') : '<span class="req-muted">No positions on record.</span>') +
                         '</div>').join('');
                     const cons = (data.contracts || []).map(k => contractRows(k).map(w =>
-                        '<div class="att-row' + (k.ended ? ' req-muted' : '') + '"><strong>' + esc(k.worker_name) + '</strong> <span class="req-muted">' +
+                        '<div class="wr-row' + (k.ended ? ' req-muted' : '') + '"><strong>' + esc(k.worker_name) + '</strong> <span class="req-muted">' +
                         (w ? 'Contract: ' + esc(w) : 'Single job' + (k.scope ? ': ' + esc(k.scope) : '')) + (k.ended ? ' · Ended' : '') + '</span>' +
                         (k.ended ? '' : '<label class="att-label">Scope<select class="att-input" data-wr-link="' + esc(k.id) + '" data-wname="' + esc(w) + '">' +
                             scopeOpt((st.links[k.id] || {})[w]) + '</select></label>') + '</div>').join('')).join('');
@@ -171,7 +173,7 @@
             }
 
             function draw() {
-                body.innerHTML = '<ol class="att-steps">' + names.map((n, i) => '<li' + (sv.step === i + 1 ? ' aria-current="step"' : '') + '>' + (sv.step > i + 1 ? '✓ ' : (i + 1) + '. ') + esc(n) + '</li>').join('') + '</ol>' +
+                body.innerHTML = '<ol class="wr-steps">' + names.map((n, i) => '<li' + (sv.step === i + 1 ? ' aria-current="step"' : '') + '>' + (sv.step > i + 1 ? '✓ ' : (i + 1) + '. ') + esc(n) + '</li>').join('') + '</ol>' +
                     stepHtml() +
                     (sv.err ? '<div class="att-err att-err--general">' + esc(sv.err) + '</div>' : '') +
                     '<div class="att-modal-foot"><button type="button" class="att-btn" data-wr-cancel>Cancel</button>' +
