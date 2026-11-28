@@ -457,5 +457,197 @@ await test('W31 bad setups are refused whole: BAD_SCOPE, BAD_SETUP, NO_BOQ', asy
 });
 await test('W19 (plan W17) boq_documents byte-identical after setup, switches and tags', async () => eq(await boqRows(), boqSnap));
 
+// ════ Task 3: office switches, tagging and reads (W32 …) ════
+// Project S: two cost items. Setup starts only s-a1; lines arrive AFTER Turn on, so the trigger tags them.
+const S = await folder(db, 'Project S');
+const SAW = await folder(db, 'Aw of S', { parent: S });
+await setBoq(db, S, [
+  { id: 'ci-arch', label: 'ARCHITECTURAL', divisionNo: 'II', subItems: [['s-a1', 'Ceiling'], ['s-a2', 'Walls'], ['s-a3', 'Floors']].map(([id, label]) => ({ id, label, lineItems: [lineItem(id)] })) },
+  { id: 'ci-str', label: 'STRUCTURAL', divisionNo: 'III', subItems: [['s-c1', 'Columns']].map(([id, label]) => ({ id, label, lineItems: [lineItem(id)] })) }]);
+await setBoq(db, SAW, boqItems([['s-w1', 'Extra Works']]));
+const TS = (await one(db, `insert into pr_teams (owner_id, name) values ($1, 'Team S') returning id`, [OWNER])).id;
+await db.query(`insert into pr_team_members (owner_id, team_id, worker_id) values ($1, $2, $3)`, [OWNER, TS, WORKER]);
+await db.query(`update profiles set position = 'Tiler' where id = $1`, [WORKER]);
+const SETUP_S = { assign: [{ sub_item_id: 's-a3', team_id: TS }], contracts: [], started: ['s-a1'] };
+await turnOn(OWNER, op(), S, SETUP_S);
+const sTeamLine = (await request(db, S, { requester: WORKER, team: TS })).line;          // team fits s-a3 only
+const sNone = (await request(db, S, { requester: BUYER2 })).line;                         // no fit: Needs a scope
+const sNone2 = (await request(db, S, { requester: BUYER2, description: 'Sand' })).line;   // no fit
+const sTool = (await request(db, S, { requester: BUYER2 })).line;
+await db.query(`update pr_lines set kind = 'tool' where id = $1`, [sTool]);
+// PGlite's clock counts whole milliseconds: give each history row a strictly later time (PGlite only), so "newest first" is testable.
+await db.exec(`create sequence test_wr_tick;
+  alter table wr_scope_events alter column created_at set default now() + nextval('test_wr_tick') * interval '1 microsecond';
+  alter table wr_line_scope_events alter column created_at set default now() + nextval('test_wr_tick') * interval '1 microsecond';`);
+const boqSnap3 = await boqRows();   // S and its Additional Works BOQ are in; nothing below may change a BOQ
+const callAs = async (uid, sql, params = []) => { await as(db, uid); return (await one(db, sql, params)).r; };
+const sc = (r, id) => r.groups.flatMap(g => g.scopes).find(x => x.sub_item_id === id);
+const evCount = async (sid) => num((await one(db, `select count(*) n from wr_scope_events where work_folder_id = $1 and sub_item_id = $2`, [S, sid])).n);
+const lastEv = (sid) => one(db, `select * from wr_scope_events where work_folder_id = $1 and sub_item_id = $2 order by created_at desc, id desc limit 1`, [S, sid]);
+const srcOf = async (l) => (await one(db, `select source from wr_line_scopes where line_id = $1`, [l])).source;
+const lA2 = (await request(db, S, { requester: BUYER2, description: 'Tiles' })).line;
+await tag(db, lA2, S, 's-a2');
+
+const setOp = op();
+const s32 = await callAs(STAFF, `select wr_set_scope($1, $2, 's-a2', true, '  site ready ') r`, [setOp, S]);
+await test('W32 (plan W18) office starts a scope; history logged (office, note); a no-change call writes no event', async () => {
+  assert(s32.sub_item_id === 's-a2' && s32.state === 'started' && s32.changed_via === 'office' && s32.changed_by_name === 'Ana', J(s32));
+  assert((await lineState(db, lA2)).why === 'started', 'line not Can buy now');
+  const e = await lastEv('s-a2');
+  assert(e.via === 'office' && e.from_state === 'not_started' && e.to_state === 'started' && e.note === 'site ready' && e.actor_id === STAFF, J(e));
+  const n = await evCount('s-a2');
+  await callAs(STAFF, `select wr_set_scope($1, $2, 's-a2', true) r`, [op(), S]);
+  assert(await evCount('s-a2') === n, 'a no-change call wrote an event');
+  eq((await callAs(STAFF, `select wr_set_scope($1, $2, 's-a2', true, '  site ready ') r`, [setOp, S])), s32, 'op replay');
+  assert(await evCount('s-a2') === n, 'replay wrote an event');
+  const back = await callAs(OWNER, `select wr_set_scope($1, $2, 's-a2', false, 'rain') r`, [op(), S]);
+  assert(back.state === 'not_started' && (await lastEv('s-a2')).to_state === 'not_started' && (await lineState(db, lA2)).why === 'not_started', 'switching back');
+  await callAs(OWNER, `select wr_set_scope($1, $2, 's-a2', true) r`, [op(), S]);
+  await refused(callAs(OWNER, `select wr_set_scope($1, $2, 's-nope', true) r`, [op(), S]), 'BAD_SCOPE');
+});
+const evBefore = num((await one(db, `select count(*) n from wr_scope_events where work_folder_id = $1`, [S])).n);
+const s33 = await callAs(OWNER, `select wr_start_all($1, $2, 'ci-arch') r`, [op(), S]);
+await test('W33 (plan W19) Start all starts only the not-started scopes of that cost item, one event each', async () => {
+  eq(s33, { started: 1 });   // s-a1 (setup) and s-a2 (above) were already started; s-a3 is the one
+  assert((await one(db, `select state from wr_scopes where work_folder_id = $1 and sub_item_id = 's-a3'`, [S])).state === 'started', 's-a3');
+  assert((await one(db, `select state from wr_scopes where work_folder_id = $1 and sub_item_id = 's-c1'`, [S])).state === 'not_started', 'other cost item touched');
+  assert(num((await one(db, `select count(*) n from wr_scope_events where work_folder_id = $1`, [S])).n) === evBefore + 1, 'one event');
+  eq(await callAs(OWNER, `select wr_start_all($1, $2, 'ci-arch') r`, [op(), S]), { started: 0 });
+  await refused(callAs(OWNER, `select wr_start_all($1, $2, 'ci-nope') r`, [op(), S]), 'BAD_SCOPE');
+});
+const s34 = await callAs(STAFF, `select wr_tag_line($1, $2, 's-c1') r`, [op(), sNone]);
+await test('W34 (plan W20) office tags a line (source office, event); tools and strangers are refused', async () => {
+  assert(s34.why === 'not_started' && s34.sub_item_id === 's-c1' && await srcOf(sNone) === 'office', J(s34));
+  const e = await one(db, `select * from wr_line_scope_events where line_id = $1 order by created_at desc, id desc limit 1`, [sNone]);
+  assert(e.to_sub_item === 's-c1' && e.source === 'office' && e.actor_id === STAFF, J(e));
+  const n = num((await one(db, `select count(*) n from wr_line_scope_events where line_id = $1`, [sNone])).n);
+  await callAs(STAFF, `select wr_tag_line($1, $2, 's-c1') r`, [op(), sNone]);
+  assert(num((await one(db, `select count(*) n from wr_line_scope_events where line_id = $1`, [sNone])).n) === n, 'a no-change tag wrote an event');
+  await refused(callAs(STAFF, `select wr_tag_line($1, $2, 's-w1') r`, [op(), sNone2]), 'BAD_SCOPE');   // another folder's scope
+  await refused(callAs(STAFF, `select wr_tag_line($1, $2, 's-a1') r`, [op(), sTool]), 'BAD_LINE');
+  await refused(callAs(STAFF, `select wr_tag_line($1, $2, 's-a1') r`, [op(), OWNER]), 'BAD_LINE');
+});
+await test('W35 (plan W21) workers and other companies cannot use the office functions: OFFICE_REQUIRED', async () => {
+  for (const uid of [WORKER, LEADER, OTHER]) {   // OTHER is office, but of another company: this project is not theirs
+    await refused(callAs(uid, `select wr_set_scope($1, $2, 's-a2', true) r`, [op(), S]), 'OFFICE_REQUIRED');
+    await refused(callAs(uid, `select wr_start_all($1, $2, 'ci-arch') r`, [op(), S]), 'OFFICE_REQUIRED');
+    await refused(callAs(uid, `select wr_tag_line($1, $2, 's-a1') r`, [op(), sNone2]), 'OFFICE_REQUIRED');
+    await refused(callAs(uid, `select wr_scopes_view($1) r`, [S]), 'OFFICE_REQUIRED');
+    await refused(callAs(uid, `select wr_scope_detail($1, 's-a1') r`, [S]), 'OFFICE_REQUIRED');
+    await refused(callAs(uid, `select wr_office_folders($1) r`, [S]), 'OFFICE_REQUIRED');
+    await refused(callAs(uid, `select wr_line_options($1) r`, [sNone2]), 'OFFICE_REQUIRED');
+  }
+  for (const uid of [WORKER, LEADER]) {
+    await refused(callAs(uid, `select wr_lines_state($1::uuid[]) r`, [[sNone2]]), 'OFFICE_REQUIRED');
+    await refused(callAs(uid, `select wr_counts() r`), 'OFFICE_REQUIRED');
+  }
+  assert(await srcOf(sNone2) !== 'office', 'a refused call tagged');
+});
+const view = await callAs(STAFF, `select wr_scopes_view($1) r`, [S]);
+const openCount = num((await one(db, `select count(*) n from wr_open_lines($1) where still > 0`, [S])).n);
+await test('W36 (plan W22) Scopes view counts every open line, orders by BOQ, carries no peso field', async () => {
+  assert(view.tiles.now + view.tiles.hold + view.tiles.needs === openCount && openCount >= 4, J(view.tiles) + ' vs ' + openCount);
+  // now: lA2 (s-a2 started) + sTeamLine (s-a3 started by Start all); hold: sNone (s-c1); needs: sNone2
+  assert(view.tiles.now === 2 && view.tiles.hold === 1 && view.tiles.needs === 1, 'tiles ' + J(view.tiles));
+  assert(!/rate|amount|price/i.test(J(view)), 'a peso-looking field: ' + J(view).match(/.{20}(rate|amount|price).{20}/i));
+  assert(view.folder.id === S && view.folder.enabled === true && view.folder.has_boq === true, J(view.folder));
+  eq(view.groups.map(g => g.cost_item_id), ['ci-arch', 'ci-str']);
+  eq(view.groups[0].scopes.map(c => c.sub_item_id), ['s-a1', 's-a2', 's-a3']);
+  assert(view.groups[0].label === 'ARCHITECTURAL' && view.groups[0].division_no === 'II', J(view.groups[0]));
+  const a3 = sc(view, 's-a3'), c1 = sc(view, 's-c1');
+  assert(a3.state === 'started' && a3.teams[0] === 'Team S' && a3.now === 1 && a3.hold === 0 && a3.changed_via === 'office', J(a3));
+  assert(c1.state === 'not_started' && c1.hold === 1 && c1.now === 0 && num(c1.pct) === 0, J(c1));
+  assert(view.to_tag.length === 1 && view.to_tag[0].line_id === sNone2 && view.to_tag[0].why === 'needs_scope' && view.to_tag[0].requester_name === 'Pedro'
+         && num(view.to_tag[0].still_to_buy) === 10 && Array.isArray(view.to_tag[0].pick_from), J(view.to_tag));
+  assert(view.bought_early_allowed === false, 'non-buyer staff');
+  assert((await callAs(OWNER, `select wr_scopes_view($1) r`, [S])).bought_early_allowed === true, 'owner');
+});
+await test('W37 scope detail: items, history (newest first), BAD_SCOPE for a scope not in the BOQ', async () => {
+  const d = await callAs(STAFF, `select wr_scope_detail($1, 's-a2') r`, [S]);
+  assert(d.card.sub_item_id === 's-a2' && d.items.length === 1 && d.items[0].line_id === lA2 && d.items[0].state === 'now' && d.items[0].description === 'Tiles', J(d.items));
+  assert(d.history.length === 3 &&d.history[0].to_state === 'started' && d.history[0].via === 'office' && d.history[1].note === 'rain' && d.history[1].actor_name === 'Office', J(d.history));
+  assert(!/rate|amount|price/i.test(J(d)), 'peso field');
+  await refused(callAs(STAFF, `select wr_scope_detail($1, 's-nope') r`, [S]), 'BAD_SCOPE');
+});
+// a request of another company is invisible to this company's office
+const OTHERFOLDER = await folder(db, 'Other Co Project', { owner: OTHER });
+await db.query(`insert into pr_requests (owner_id, requester_id, folder_id, work_folder_id) values ($1, $2, $3, $3)`, [OTHER, OTHER, OTHERFOLDER]);
+const lOtherCompany = (await one(db, `insert into pr_lines (owner_id, request_id, description, unit) select $1, id, 'Theirs', 'pc' from pr_requests where owner_id = $1 limit 1 returning id`, [OTHER])).id;
+await test('W38 lines state and line options (BOQ order, fits flagged), company scoped', async () => {
+  const st = await callAs(STAFF, `select wr_lines_state($1::uuid[]) r`, [[lA2, sNone2, sTool, lOtherCompany]]);
+  assert(st[lA2].why === 'started' && st[sNone2].why === 'needs_scope' && st[sTool].why === 'tool', J(st));
+  assert(Object.keys(st).length === 3 && !(lOtherCompany in st), 'only this company\'s lines');
+  await refused(callAs(STAFF, `select wr_line_options($1) r`, [lOtherCompany]), 'OFFICE_REQUIRED');
+  const o = await callAs(STAFF, `select wr_line_options($1) r`, [sTeamLine]);
+  eq(o.map(x => x.sub_item_id), ['s-a1', 's-a2', 's-a3', 's-c1']);
+  eq(o.map(x => x.fits), [false, false, true, false]);
+  assert(o[0].label === 'Ceiling' && o[0].cost_label === 'ARCHITECTURAL', J(o[0]));
+  await refused(callAs(STAFF, `select wr_line_options($1) r`, [sTool]), 'BAD_LINE');
+});
+await test('W39 (office reads) wr_counts() counts the lines that need a scope; wr_office_folders lists the project and its Additional Works', async () => {
+  const c = await callAs(STAFF, `select wr_counts() r`);
+  const want = num((await one(db, `select count(*) n from (select o.line_id from wr_folders f cross join lateral wr_open_lines(f.work_folder_id) o
+      where f.owner_id = $1 and f.enabled and o.still > 0 and wr_line_state(o.line_id) ->> 'why' in ('needs_scope', 'pick_scope', 'gone')) x`, [OWNER])).n);
+  assert(c.needs_scope === want && want >= 1, J(c) + ' vs ' + want);
+  assert(Object.keys(c).join() === 'needs_scope', 'only needs_scope');
+  const f = await callAs(STAFF, `select wr_office_folders($1) r`, [S]);
+  eq(f.map(x => x.work_folder_id), [S, SAW]);
+  assert(f[0].name === 'Project S' && f[0].is_main === true && f[0].has_boq === true && f[0].enabled === true && f[0].needs === 1 && f[0].now >= 1, J(f[0]));
+  assert(f[1].is_main === false && f[1].has_boq === true && f[1].enabled === false && f[1].now === 0 && f[1].hold === 0 && f[1].needs === 0, J(f[1]));
+  assert((await callAs(OWNER, `select wr_office_folders($1) r`, [SAW])).length === 1, 'an Additional Works id alone lists only itself');
+});
+await test('W40 (carried) malformed team_id / labor_contract_id are BAD_SETUP, not a cast error; wr_setup carries contracts.ended', async () => {
+  await refused(turnOn(OWNER, op(), S, { ...SETUP_S, assign: [{ sub_item_id: 's-a1', team_id: 'not-a-uuid' }] }), 'BAD_SETUP');
+  await refused(turnOn(OWNER, op(), S, { ...SETUP_S, contracts: [{ labor_contract_id: 'nope', work_name: '', sub_item_id: 's-a1' }] }), 'BAD_SETUP');
+  const su = await callAs(OWNER, `select wr_setup($1) r`, [R]);
+  const byId = Object.fromEntries(su.contracts.map(c => [c.id, c.ended]));
+  assert(byId[LC] === false && byId[LCEND] === true, J(byId));
+});
+
+// (carried 5) a request sent end to end through pr_submit_request (0090) is tagged by the trigger
+await db.exec(`create table pr_ops (op_id uuid not null, actor_id uuid not null references profiles(id), kind text not null,
+  result jsonb not null, created_at timestamptz not null default now(), primary key (actor_id, op_id));
+  create table pr_project_settings (folder_id uuid primary key references folders(id) on delete cascade, owner_id uuid not null, allow_requests boolean not null default false);
+  create table attendance_config (owner_id uuid primary key, require_geofence boolean);
+  create table attendance_project_geofence (project_system text, folder_id uuid, owner_id uuid, enabled boolean);
+  create table attendance_project_config (project_system text, folder_id uuid, owner_id uuid, attendance_enabled boolean);
+  insert into pr_project_settings (folder_id, owner_id, allow_requests) values ('${S}', '${OWNER}', true);
+  ${fnText(M85, 'pr_project_open')}
+  ${fnText(M85, 'pr_work_open')}
+  ${fnText(M85, 'pr_is_current_member')}
+  ${fnText(M90, 'pr_submit_request')}`);
+await test('W41 (carried) a request sent through pr_submit_request is accepted and its material line tagged', async () => {
+  await as(db, WORKER);
+  const r = (await one(db, `select pr_submit_request($1, $2::jsonb) r`, [op(), J({ folder_id: S, team_id: TS,
+    lines: [{ kind: 'material', description: 'Grout', unit: 'kg', quantity: 3 }, { kind: 'tool', description: 'Trowel', unit: 'pc', quantity: 1 }] })])).r;
+  assert(r.request_id && r.line_ids.length === 2, J(r));
+  const [mat, tool] = r.line_ids;
+  const g = await tagOf(mat);
+  assert(g && g.sub_item_id === 's-a3' && g.source === 'team', J(g));
+  assert(!(await tagOf(tool)) && (await lineState(db, tool)).why === 'tool', 'tool line');
+});
+await test('W42 (carried) a failure inside the trigger never refuses a request', async () => {
+  await db.exec(`create or replace function wr_autopick(p_line uuid, p_actor uuid) returns void language plpgsql as $$ begin raise exception 'boom'; end; $$;`);
+  try {
+    await as(db, WORKER);
+    const r = (await one(db, `select pr_submit_request($1, $2::jsonb) r`, [op(), J({ folder_id: S, lines: [{ kind: 'material', description: 'Grit', unit: 'kg', quantity: 1 }] })])).r;
+    assert(r.request_id && !(await tagOf(r.line_ids[0])), 'the request was refused or the line tagged');
+    assert((await lineState(db, r.line_ids[0])).why === 'needs_scope', 'line should read Needs a scope');
+  } finally {
+    await db.exec(fnText(M124, 'wr_autopick'));
+  }
+});
+await test('W43 the new functions: office grants only (authenticated), never anon / public', async () => {
+  for (const f of ['wr_set_scope(uuid,uuid,text,boolean,text)', 'wr_start_all(uuid,uuid,text)', 'wr_tag_line(uuid,uuid,text)', 'wr_office_folders(uuid)',
+                   'wr_scopes_view(uuid)', 'wr_scope_detail(uuid,text)', 'wr_lines_state(uuid[])', 'wr_line_options(uuid)', 'wr_counts()']) {
+    const r = await one(db, `select has_function_privilege('authenticated', $1, 'execute') a, has_function_privilege('anon', $1, 'execute') b`, [f]);
+    eq([f, r.a, r.b], [f, true, false]);
+  }
+  for (const f of ['wr_folder_counts(uuid)', 'wr_scope_card(uuid,text)', 'wr_try_uuid(text)']) {
+    eq([f, (await one(db, `select has_function_privilege('authenticated', $1, 'execute') x`, [f])).x], [f, false]);
+  }
+});
+await test('W44 (plan W17 again) boq_documents byte-identical after the office switches and tags', async () => eq(await boqRows(), boqSnap3));
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('\nFAILURES:\n  ' + failures.join('\n  ')); process.exit(1); }
