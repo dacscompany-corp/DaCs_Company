@@ -587,6 +587,7 @@
     root.initRequestsModule = function (view) {
         const host = document.getElementById(view + 'View');
         const render = views[view];
+        if (host && view === 'reqScopes' && typeof root.initWorkReadinessScreen === 'function') return root.initWorkReadinessScreen(host);
         if (host && render) render(host);
     };
 })(typeof window !== 'undefined' ? window : globalThis);

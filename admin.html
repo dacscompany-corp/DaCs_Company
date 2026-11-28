@@ -2653,6 +2653,8 @@
         <!-- Tools (WorkMate Stage 3a, 0107) — js/tools-admin.js. No money;
              hidden until the main owner switches tools on. -->
         <div id="reqToolsView"      class="content-view" style="display: none;"></div>
+        <!-- Scopes (Work Readiness, 0124) — js/work-readiness-screen.js. No money. -->
+        <div id="reqScopesView"     class="content-view" style="display: none;"></div>
         <!-- Work Plan (WorkMate My Work, 0093/0094) — rendered by js/workplan-admin-*.js.
              wpMeeting and wpTask are drill-downs from the Board and Meetings. -->
         <div id="wpBoardView" class="content-view" style="display: none;"></div>
@@ -5615,6 +5617,8 @@
 <script src="js/requests-admin-setup.js?v=20261116b"></script>
 <script src="js/requests-admin-history.js?v=20261116b"></script>
 <script src="js/requests-admin-gallery.js?v=20261116b"></script>
+<script src="js/work-readiness.js?v=20261129a"></script>
+<script src="js/work-readiness-screen.js?v=20261129a"></script>
 <script src="js/purchasing-admin-core.js?v=20261126a"></script>
 <script src="js/purchasing-admin-list.js?v=20261125b"></script>
 <script src="js/purchasing-admin-record.js?v=20261116b"></script>
@@ -6472,7 +6476,7 @@
     const PM_VIEWS   = ['pmProjects','pmWorkspace'];
     const QUOTE_VIEWS = ['quoteList','quoteEditor','quoteRevision'];
     const ATT_VIEWS   = ['attToday','attWorkers','attWorker','attProjects','attReports','attRewards'];
-    const REQ_VIEWS   = ['reqQueue','reqDetail','reqBatches','reqTeams','reqCatalog','reqHistory','reqProjects','reqPurchasing','reqPurchase','reqStock','reqTools'];
+    const REQ_VIEWS   = ['reqQueue','reqDetail','reqBatches','reqTeams','reqCatalog','reqHistory','reqProjects','reqPurchasing','reqPurchase','reqStock','reqTools','reqScopes'];
     const WP_VIEWS    = ['wpBoard','wpMeetings','wpMeeting','wpTask'];
     const TITLES = {
         dashboard:        'Dashboard',
@@ -6523,6 +6527,7 @@
         reqPurchase:      'Purchase',
         reqStock:         'Stock',
         reqTools:         'Tools',
+        reqScopes:        'Scopes',
         wpBoard:          'Work Plan',
         wpMeetings:       'Meetings',
         wpMeeting:        'Meeting',

@@ -2312,6 +2312,9 @@ const PRIMARY_NAV = [
         // on this module and on the Requests tab — requests still to
         // arrange or resolve, the Queue's "Needs action" tab.
         { view: 'reqQueue',    label: 'Queue',          icon: 'inbox', count: 'requests' },
+        // Scopes (Work Readiness, 0124): which BOQ scopes have started. Office
+        // screen, no pesos; the count is items still to tag with a scope.
+        { view: 'reqScopes',   label: 'Scopes',         icon: 'list-checks', count: 'scopes' },
         { view: 'reqPurchasing', label: 'Purchasing',   icon: 'shopping-cart', count: 'purchasing' },
         { view: 'reqStock',    label: 'Stock',          icon: 'warehouse', count: 'stock' },
         { view: 'reqTools',    label: 'Tools',          icon: 'wrench', count: 'tools' },

@@ -6,6 +6,8 @@
 //   F2. No word in a user-visible string says "Waiting" or a bare "work".
 //   F3. WR.chip words and tones.
 //   F4. WR.reasonLabel words.
+//   L1. WR.filterLines.
+//   N1-N3. The Scopes module is wired into the office navigation.
 // ════════════════════════════════════════════════════════════════════
 'use strict';
 const fs = require('fs');
@@ -76,11 +78,13 @@ test('chip words and tones', () => {
   eq(WR.chip({ state: 'hold', why: 'needs_scope' }).text, 'Needs a scope', 'needs_scope');
   eq(WR.chip({ state: 'hold', why: 'pick_scope' }).text, 'Pick a scope', 'pick_scope');
   eq(WR.chip({ state: 'hold', why: 'gone' }).text, 'Scope no longer in the BOQ', 'gone');
-  eq(WR.chip({ state: 'needs_scope' }).text, 'Needs a scope', 'state needs_scope');
-  eq(WR.chip({ state: 'pick_scope' }).text, 'Pick a scope', 'state pick_scope');
-  eq(WR.chip({ state: 'gone' }).text, 'Scope no longer in the BOQ', 'state gone');
-  eq(WR.chip({ state: 'started', scope_name: 'Wall Works' }), { text: 'Wall Works', tone: 'check' }, 'started');
-  for (const st of ['off', 'no_boq', 'tool']) eq(WR.chip({ state: st }), null, st);
+  // Ruling: started = check, not started = gold, the three "no scope" reasons = the neutral tone.
+  eq(WR.chip({ state: 'now', why: 'started', scope_name: 'Wall Works' }), { text: 'Wall Works', tone: 'check' }, 'now/started');
+  eq(WR.chip({ state: 'hold', why: 'not_started', scope_name: 'Wall Works' }).tone, 'gold', 'not_started tone');
+  for (const why of ['needs_scope', 'pick_scope', 'gone']) eq(WR.chip({ state: 'hold', why }).tone, 'none', why + ' tone');
+  // The reason is read from state.why only; a state with no why shows nothing.
+  eq(WR.chip({ state: 'needs_scope' }), null, 'no why');
+  for (const why of ['off', 'no_boq', 'tool']) eq(WR.chip({ state: 'now', why }), null, why);
   eq(WR.chip(null), null, 'null state');
 });
 
@@ -97,6 +101,50 @@ test('WORDS holds the agreed copy', () => {
   for (const w of ['Scope', 'Scopes', 'Can start now', 'Started', 'Not started', 'Start it', 'Start all', 'Can buy now', 'On hold', 'Needs a scope', 'Pick a scope', 'Scope no longer in the BOQ', 'Bought early', 'Reason missing', 'Add reason', 'Work readiness']) {
     ok(have.includes(w), 'WORDS lacks "' + w + '"');
   }
+});
+
+console.log('\nWR-L1: WR.filterLines');
+test('filterLines keeps now / hold / all; a line with no scope counts as now', () => {
+  const WR = load();
+  const lines = [{ id: 'a', scope: { state: 'now' } }, { id: 'b', scope: { state: 'hold' } }, { id: 'c' }, { id: 'd', scope: null }];
+  eq(WR.filterLines(lines, 'now').map(l => l.id), ['a', 'c', 'd'], 'now');
+  eq(WR.filterLines(lines, 'hold').map(l => l.id), ['b'], 'hold');
+  eq(WR.filterLines(lines, 'all').map(l => l.id), ['a', 'b', 'c', 'd'], 'all');
+  eq(WR.filterLines(null, 'now'), [], 'no lines');
+});
+
+console.log('\nWR-N1..N3: the Scopes module in the office navigation');
+test('N1: PRIMARY_NAV requests modules list reqQueue, reqScopes, reqPurchasing in that order', () => {
+  const src = read(path.join(JS_DIR, 'admin.js'));
+  const req = src.slice(src.indexOf("{ id: 'requests'"), src.indexOf("{ view: 'reqDetail'"));
+  const views = [...req.matchAll(/\{ view: '(req[A-Za-z]+)'/g)].map(m => m[1]);
+  eq(views.slice(0, 4), ['reqQueue', 'reqScopes', 'reqPurchasing', 'reqStock'], 'order');
+  ok(/\{ view: 'reqScopes',\s+label: 'Scopes',\s+icon: 'list-checks', count: 'scopes' \}/.test(req), 'entry');
+});
+test('N2: admin.html lists reqScopes, has its section, and loads both scripts after requests-admin-setup.js', () => {
+  const html = read(path.join(ROOT, 'admin.html'));
+  ok(/const REQ_VIEWS\s+= \[[^\]]*'reqScopes'[^\]]*\]/.test(html), 'REQ_VIEWS');
+  ok(/<div id="reqScopesView"\s+class="content-view" style="display: none;"><\/div>/.test(html), 'section');
+  ok(/reqScopes:\s+'Scopes',/.test(html), 'title');
+  const setup = html.indexOf('js/requests-admin-setup.js');
+  const wr = html.indexOf('js/work-readiness.js?v='), sc = html.indexOf('js/work-readiness-screen.js?v=');
+  ok(setup > 0 && wr > setup && sc > wr, 'both script tags after requests-admin-setup.js, helper first');
+  const core = read(path.join(JS_DIR, 'requests-admin-core.js'));
+  ok(/view === 'reqScopes'[^\n]*initWorkReadinessScreen\(host\)/.test(core), 'initRequestsModule routes reqScopes');
+});
+test('N3: _visibleNav shows Scopes to staff with Requests, never to a worker or team leader', () => {
+  const src = read(path.join(JS_DIR, 'admin.js'));
+  const slice = src.slice(src.indexOf('const PRIMARY_NAV = ['), src.indexOf('function findPrimaryForView('));
+  const run = (role) => {
+    const sb = { window: { currentCanBuy: false }, currentUserRole: role, currentAllowedModules: [] };
+    vm.createContext(sb);
+    vm.runInContext(slice + '\nthis.__nav = _visibleNav();', sb);
+    return sb.__nav.flatMap(p => p.modules.map(m => m.view));
+  };
+  ok(run('staff').includes('reqScopes'), 'staff');
+  ok(run('owner').includes('reqScopes'), 'owner');
+  ok(!run('worker').includes('reqScopes'), 'worker');
+  ok(!run('teamLeader').includes('reqScopes'), 'teamLeader');
 });
 
 console.log('\n──────────────────────────────────────');
