@@ -102,13 +102,8 @@ ${fnText(M94, 'pr_is_office')}
 const OWNER = '00000000-0000-0000-0000-00000000000a';
 const STAFF = '00000000-0000-0000-0000-00000000000b';   // Expenses, no Buyer switch
 const BUYER = '00000000-0000-0000-0000-000000000011';
-const BUYER2 = '00000000-0000-0000-0000-000000000012';
 const WORKER = '00000000-0000-0000-0000-00000000000c';
-const LEADER = '00000000-0000-0000-0000-000000000015';
 const OTHER = '00000000-0000-0000-0000-00000000000d';    // another company's owner
-const PMOWNER = '00000000-0000-0000-0000-000000000013';  // owner-role account focused on PM
-const EXPOWNER = '00000000-0000-0000-0000-000000000014'; // owner-role account with PM + Expenses (own scope)
-const PMSTAFF = '00000000-0000-0000-0000-000000000018';  // staff focused on PM only
 let opSeq = 0;
 const op = () => '40000000-0000-0000-0000-' + String(++opSeq).padStart(12, '0');
 
@@ -121,10 +116,6 @@ async function test(name, fn) {
 function assert(c, m) { if (!c) throw new Error(m); }
 function eq(a, b, m) { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error((m || 'not equal') + ': ' + JSON.stringify(a) + ' !== ' + JSON.stringify(b)); }
 const num = (x) => Number(x);
-function phDate(days = 0) {
-  return new Date(Date.now() + 8 * 3600e3 + days * 86400e3).toISOString().slice(0, 10);
-}
-const TODAY = phDate();
 
 async function fresh(opts = {}) {
   const db = new PGlite();
@@ -161,13 +152,8 @@ async function fresh(opts = {}) {
     ('${OWNER}', 'owner', null, 'active', null, 'admin@dacs.test', null),
     ('${STAFF}', 'staff', '${OWNER}', 'active', null, 'staff@dacs.test', 'Ana'),
     ('${BUYER}', 'staff', '${OWNER}', 'active', null, 'juan@dacs.test', 'Juan'),
-    ('${BUYER2}', 'staff', '${OWNER}', 'active', null, 'pedro@dacs.test', 'Pedro'),
     ('${WORKER}', 'worker', '${OWNER}', 'active', null, null, 'Mark'),
-    ('${LEADER}', 'teamLeader', '${OWNER}', 'active', null, null, 'Lito'),
-    ('${OTHER}', 'owner', null, 'active', null, 'other@x.test', null),
-    ('${PMOWNER}', 'owner', '${OWNER}', 'active', '["pm"]'::jsonb, 'admin-pm@dacs.test', null),
-    ('${EXPOWNER}', 'owner', '${OWNER}', 'active', '["pm", "expenses"]'::jsonb, 'admin-exp@dacs.test', null),
-    ('${PMSTAFF}', 'staff', '${OWNER}', 'active', '["pm"]'::jsonb, 'pmstaff@dacs.test', 'Pia');`);
+    ('${OTHER}', 'owner', null, 'active', null, 'other@x.test', null);`);
   return db;
 }
 async function as(db, uid) { await db.exec(`select set_config('test.uid', '${uid}', false)`); }
@@ -208,7 +194,6 @@ async function setBoq(db, f, items) {
   await db.query(`insert into boq_documents (owner_id, folder_id, cost_items) values ($1, $2, $3::jsonb)`, [OWNER, f, JSON.stringify(items)]);
 }
 const lineState = async (db, id) => (await one(db, `select wr_line_state($1) s`, [id])).s;
-const boqScopes = (db, f) => all(db, `select * from wr_boq_scopes($1)`, [f]);
 const enable = (db, f) => db.query(`insert into wr_folders (work_folder_id, owner_id, enabled) values ($1, $2, true)
                                     on conflict (work_folder_id) do update set enabled = true`, [f, OWNER]);
 async function seedScope(db, f, sid, label, state = 'not_started') {
@@ -259,6 +244,8 @@ const TEAM_OFF = await team('Team Off', TLOFF);
 const P = await folder(db, 'Project P');
 const PAW = await folder(db, 'Additional Works', { parent: P });
 const NOBOQ = await folder(db, 'Project NoBoq');
+const T = await folder(db, 'Project T');
+await setBoq(db, T, boqItems([['t-wall', 'Wall Works'], ['t-floor', 'Floor Works']]));
 await setBoq(db, P, [{ id: 'c-a', label: 'ARCHITECTURAL', divisionNo: 'II', subItems:
   [['s-ceil', 'Ceiling Works'], ['s-wall', 'Wall Works'], ['s-floor', 'Floor Works']].map(([id, label]) => ({ id, label, lineItems: [lineItem(id)] })) },
   { id: 'c-b', label: 'ROOFING', divisionNo: 'III', subItems: [['s-roof', 'Roof Works']].map(([id, label]) => ({ id, label, lineItems: [{ ...lineItem(id), percentCompletion: 40 }] })) }]);
@@ -450,7 +437,7 @@ await test('P11 a leader acts only on their own team\'s scopes, on projects of t
   await refused(callAs(TL, `select wr_team_set_scope(null, $1, 's-wall', true, '') r`, [P]), 'BAD_OPERATION');
   await refused(teamSet(TL, P, 's-wall', true, op(), 'x'.repeat(301)), 'BAD_NOTE');
   await db.query(`delete from wr_folders where work_folder_id = $1`, [PAW]);
-  await refused(teamSet(TL, PAW, 's-aw', true), 'NOT_TEAM_SCOPE', 'Work Readiness is off there');
+  await refused(teamSet(TL, PAW, 's-aw', true), 'WR_OFF', 'Work Readiness is off there');
   eq(scopesOf(await teamScopes(TL)), ['s-wall', 's-roof']);
   await enable(db, PAW);
 });
@@ -473,11 +460,8 @@ const earlyRows = (pid) => all(db, `select * from wr_early_buys where purchase_i
 const earlyFor = (pid, line) => one(db, `select * from wr_early_buys where purchase_id = $1 and request_line_id = $2`, [pid, line]);
 const lineBody = (f, line, q) => ({ folder_id: f, item_name: 'Cement', quantity: q, amount: q * 250, request_line_id: line });
 
-const T = await folder(db, 'Project T');
 await period(db, T);
-await setBoq(db, T, boqItems([['t-wall', 'Wall Works'], ['t-floor', 'Floor Works']]));
 await enable(db, T);
-const boqSnapT = await boqRows();   // every BOQ is in; nothing below may change one
 await seedScope(db, T, 't-wall', 'Wall Works'); await seedScope(db, T, 't-floor', 'Floor Works');
 await asg(T, 't-wall', TEAM_TL);
 await as(db, OWNER);
@@ -557,7 +541,7 @@ await test('P12 the office functions refuse workers, leaders and another company
 
 await test('P13 grants: authenticated only, never anon / public; wr_seen is closed; wr_leader_teams is internal', async () => {
   for (const f of ['wr_my_line_states()', 'wr_my_scopes()', 'wr_pick_scopes(uuid,uuid,jsonb)', 'wr_team_scopes()', 'wr_team_set_scope(uuid,uuid,text,boolean,text)',
-                   'wr_phone_starts()', 'wr_mark_seen(uuid)', 'wr_counts()']) {
+                   'wr_phone_starts()', 'wr_mark_seen(uuid,timestamptz)', 'wr_counts()']) {
     const r = await one(db, `select has_function_privilege('authenticated', $1, 'execute') a, has_function_privilege('anon', $1, 'execute') b`, [f]);
     eq([f, r.a, r.b], [f, true, false]);
   }
@@ -569,11 +553,62 @@ await test('P13 grants: authenticated only, never anon / public; wr_seen is clos
 });
 
 await test('P14 no money, no BOQ write: boq_documents byte-identical; 0126 names no money table, no BOQ write, no pur_ function', async () => {
-  eq(await boqRows(), boqSnapT);
+  eq(await boqRows(), boqSnap);
   const src = M126.replace(/--.*$/gm, '');
   assert(!/\b(expenses|payroll|purchases|purchase_lines|project_budgets)\b/i.test(src), 'a money table is named in 0126');
   assert(!/(insert into|update|delete from)\s+boq_documents/i.test(src), 'a BOQ write');
   assert(!/pur_/i.test(src), '0126 touches no pur_* function');
+});
+
+await test('P15 Seen covers only what the office showed: a start after p_upto stays unseen; a mark never moves back or past now', async () => {
+  const pause = () => new Promise(r => setTimeout(r, 25));
+  await markSeen(OWNER);
+  await pause();
+  await teamSet(TL, P, 's-wall', true, op(), 'first');
+  await pause();
+  const shown = await starts(OWNER);
+  assert(shown.length === 1 && shown[0].note === 'first', J(shown));
+  const upto = shown[0].created_at;
+  await pause();
+  await teamSet(TL, P, 's-roof', false, op(), 'second');   // arrives after the screen loaded
+  assert((await officeCounts(OWNER)).phone_unseen === 2);
+  const m = await callAs(OWNER, `select wr_mark_seen($1, $2::timestamptz) r`, [op(), upto]);
+  assert(new Date(m.seen_at).getTime() === new Date(upto).getTime(), 'seen_at is the cut-off: ' + J(m) + ' vs ' + upto);
+  const left = await starts(OWNER);
+  assert(left.length === 1 && left[0].note === 'second' && (await officeCounts(OWNER)).phone_unseen === 1, J(left));
+  // an older cut-off later does not move the mark back
+  const back = await callAs(OWNER, `select wr_mark_seen($1, $2::timestamptz) r`, [op(), new Date(new Date(upto).getTime() - 86400e3).toISOString()]);
+  assert(new Date(back.seen_at).getTime() === new Date(upto).getTime(), 'moved backwards: ' + J(back));
+  assert((await officeCounts(OWNER)).phone_unseen === 1, 'an old cut-off un-saw something');
+  // a cut-off in the future is held at now
+  const fut = await callAs(OWNER, `select wr_mark_seen($1, now() + interval '1 day') r`, [op()]);
+  assert(new Date(fut.seen_at).getTime() <= Date.now() + 1000, 'past now: ' + J(fut));
+  assert((await officeCounts(OWNER)).phone_unseen === 0);
+});
+
+await test('P16 same op id with different arguments answers the first result and writes nothing more', async () => {
+  const opId = op();
+  const first = await teamSet(TL, P, 's-wall', false, opId, 'back');
+  assert(first.state === 'not_started', J(first));
+  const n = async () => num((await one(db, `select count(*) n from wr_scope_events where work_folder_id = $1 and sub_item_id = 's-wall' and via = 'phone'`, [P])).n);
+  const before = await n();
+  eq(await teamSet(TL, P, 's-wall', true, opId, 'different'), first);
+  eq(await n(), before);
+  assert((await one(db, `select state from wr_scopes where work_folder_id = $1 and sub_item_id = 's-wall'`, [P])).state === 'not_started', 'the replay switched the scope');
+});
+
+await test('P17 an account with no Seen mark sees and counts only the last 14 days of phone starts', async () => {
+  const c0 = (await officeCounts(BUYER)).phone_unseen, l0 = (await starts(BUYER)).length;
+  assert(c0 === l0 && c0 > 0, 'sanity: ' + c0 + ' vs ' + l0);
+  await db.query(`insert into wr_scope_events (owner_id, work_folder_id, sub_item_id, label, from_state, to_state, via, note, actor_id, created_at)
+    values ($1, $2, 's-wall', 'Wall Works', 'not_started', 'started', 'phone', 'old-marker', $3, now() - interval '20 days')`, [OWNER, P, TL]);
+  eq((await officeCounts(BUYER)).phone_unseen, c0, 'a 20-day-old start was counted');
+  const list = await starts(BUYER);
+  assert(list.length === l0 && !list.some(x => x.note === 'old-marker'), 'a 20-day-old start was listed');
+  await db.query(`insert into wr_scope_events (owner_id, work_folder_id, sub_item_id, label, from_state, to_state, via, note, actor_id, created_at)
+    values ($1, $2, 's-wall', 'Wall Works', 'not_started', 'started', 'phone', 'recent-marker', $3, now() - interval '10 days')`, [OWNER, P, TL]);
+  eq((await officeCounts(BUYER)).phone_unseen, c0 + 1);
+  assert((await starts(BUYER)).some(x => x.note === 'recent-marker'), 'a 10-day-old start was not listed');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

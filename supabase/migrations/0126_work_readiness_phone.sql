@@ -284,7 +284,7 @@ $$;
 -- Start (or switch back) one scope as its team's leader. The leadership is
 -- re-checked here, on every call, for THAT scope: it must be assigned to a team
 -- the caller leads now (NOT_TEAM_SCOPE otherwise, whatever else is wrong), on a
--- project of the caller's company with Work Readiness on. The change is
+-- project of the caller's company; WR_OFF when Work Readiness is off there. The change is
 -- wr_set_scope's own (one history row, via 'phone'; asking for the state it
 -- already has writes nothing). A retry with the same op id answers the first
 -- time's answer. Returns the scope card (names, % complete and counts only).
@@ -322,7 +322,7 @@ begin
     raise exception 'BAD_NOTE' using errcode = 'P0001';
   end if;
   if not wr_on(p_folder) then
-    raise exception 'NOT_TEAM_SCOPE' using errcode = 'P0001';
+    raise exception 'WR_OFF' using errcode = 'P0001';
   end if;
   select * into b from wr_boq_ids(p_folder) x where x.sub_item_id = p_sub_item;
   if not found then
@@ -339,8 +339,8 @@ begin
     update wr_scopes set state = v_to, cost_item_id = b.cost_item_id, label = b.sub_label,
                          changed_by = auth.uid(), changed_at = now(), changed_via = 'phone'
      where work_folder_id = p_folder and sub_item_id = b.sub_item_id;
-    insert into wr_scope_events (owner_id, work_folder_id, sub_item_id, label, from_state, to_state, via, note, actor_id)
-      values (v_owner, p_folder, b.sub_item_id, b.sub_label, v_old, v_to, 'phone', v_note, auth.uid());
+    insert into wr_scope_events (owner_id, work_folder_id, sub_item_id, label, from_state, to_state, via, note, actor_id, created_at)
+      values (v_owner, p_folder, b.sub_item_id, b.sub_label, v_old, v_to, 'phone', v_note, auth.uid(), clock_timestamp());
   end if;
   v_res := wr_scope_card(p_folder, b.sub_item_id);
   insert into wr_ops (op_id, owner_id, actor_id, kind, result) values (p_op, v_owner, auth.uid(), 'team_set_scope', v_res);
@@ -350,7 +350,8 @@ $$;
 
 -- ════ 7. The office: "started from a phone" ════════════════════════
 -- The phone events (a leader started a scope, or switched it back) since the
--- caller's own Seen mark, newest first. Office accounts of the company only.
+-- caller's own Seen mark (an account that never marked Seen gets the last 14
+-- days), newest first. Office accounts of the company only.
 create or replace function wr_phone_starts() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
@@ -376,18 +377,23 @@ begin
       join folders fo on fo.id = e.work_folder_id
       left join folders par on par.id = fo.parent_folder_id
      where e.owner_id = v_owner and e.via = 'phone'
-       and (v_seen is null or e.created_at > v_seen)), '[]'::jsonb);
+       and e.created_at > coalesce(v_seen, clock_timestamp() - interval '14 days')), '[]'::jsonb);
 end;
 $$;
 
--- Mark every phone start so far Seen, for the caller only. A retry with the same
--- op id answers the first time's answer.
-create or replace function wr_mark_seen(p_op uuid) returns jsonb
+-- Mark the phone starts up to p_upto Seen, for the caller only. The office
+-- screen passes the newest created_at it showed, so a start that arrived after
+-- it loaded stays unseen; no p_upto = now. A mark never moves backwards (the
+-- newer of the old and the new stays) and never goes past now. A retry with the
+-- same op id answers the first time's answer.
+drop function if exists wr_mark_seen(uuid);
+create or replace function wr_mark_seen(p_op uuid, p_upto timestamptz default null) returns jsonb
 language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_owner uuid;
   v_prev jsonb;
-  v_at timestamptz := clock_timestamp();
+  v_now timestamptz := clock_timestamp();
+  v_at timestamptz;
   v_res jsonb;
 begin
   if auth.uid() is null or not coalesce(pr_is_office(), false) then
@@ -400,8 +406,9 @@ begin
   perform pg_advisory_xact_lock(hashtext('wr_op:' || p_op::text));
   select o.result into v_prev from wr_ops o where o.op_id = p_op and o.owner_id = v_owner and o.actor_id = auth.uid();
   if found then return v_prev; end if;
-  insert into wr_seen (office_id, owner_id, seen_at) values (auth.uid(), v_owner, v_at)
-    on conflict (office_id) do update set seen_at = excluded.seen_at, owner_id = excluded.owner_id;
+  insert into wr_seen (office_id, owner_id, seen_at) values (auth.uid(), v_owner, least(coalesce(p_upto, v_now), v_now))
+    on conflict (office_id) do update set seen_at = greatest(wr_seen.seen_at, excluded.seen_at), owner_id = excluded.owner_id
+    returning seen_at into v_at;
   v_res := jsonb_build_object('seen_at', v_at);
   insert into wr_ops (op_id, owner_id, actor_id, kind, result) values (p_op, v_owner, auth.uid(), 'mark_seen', v_res);
   return v_res;
@@ -435,7 +442,7 @@ begin
   select s.seen_at into v_seen from wr_seen s where s.office_id = auth.uid();
   select count(*)::int into v_p
     from wr_scope_events e join folders fo on fo.id = e.work_folder_id
-   where e.owner_id = v_owner and e.via = 'phone' and (v_seen is null or e.created_at > v_seen);
+   where e.owner_id = v_owner and e.via = 'phone' and e.created_at > coalesce(v_seen, clock_timestamp() - interval '14 days');
   return jsonb_build_object('needs_scope', v_n, 'phone_unseen', v_p);
 end;
 $$;
@@ -448,7 +455,7 @@ revoke all on function wr_pick_scopes(uuid, uuid, jsonb)                  from p
 revoke all on function wr_team_scopes()                                   from public, anon;
 revoke all on function wr_team_set_scope(uuid, uuid, text, boolean, text) from public, anon;
 revoke all on function wr_phone_starts()                                  from public, anon;
-revoke all on function wr_mark_seen(uuid)                                 from public, anon;
+revoke all on function wr_mark_seen(uuid, timestamptz)                      from public, anon;
 revoke all on function wr_counts()                                        from public, anon;
 grant execute on function wr_my_line_states()                                to authenticated;
 grant execute on function wr_my_scopes()                                     to authenticated;
@@ -456,5 +463,5 @@ grant execute on function wr_pick_scopes(uuid, uuid, jsonb)                  to 
 grant execute on function wr_team_scopes()                                   to authenticated;
 grant execute on function wr_team_set_scope(uuid, uuid, text, boolean, text) to authenticated;
 grant execute on function wr_phone_starts()                                  to authenticated;
-grant execute on function wr_mark_seen(uuid)                                 to authenticated;
+grant execute on function wr_mark_seen(uuid, timestamptz)                      to authenticated;
 grant execute on function wr_counts()                                        to authenticated;
