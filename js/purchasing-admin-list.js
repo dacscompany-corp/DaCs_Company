@@ -47,6 +47,14 @@
                  lineSel: null, recordOpen: false };
     PA.ui = ui;
 
+    // Work Readiness: the Can buy now · On hold · All switch, remembered per browser.
+    const SHOP_KEY = 'dacs.wr.shopFilter';
+    PA.shopFilterGet = function () {
+        try { const v = root.localStorage.getItem(SHOP_KEY); if (v === 'now' || v === 'hold' || v === 'all') return v; } catch (_) { /* no storage */ }
+        return 'now';
+    };
+    PA.shopFilterSet = function (v) { try { root.localStorage.setItem(SHOP_KEY, v); } catch (_) { /* no storage */ } };
+
     function tabs() {
         const t = (id, label) => ({ id, label });
         return [t('list', 'Shopping list'), t('purchases', 'Purchases'), t('approvals', 'Owner approvals'), t('cash', 'Cash'),
@@ -144,6 +152,8 @@
         if (Number(l.unit_checks) > 0) chips.push({ text: 'Office check waiting', tone: 'check' });
         if (portions.some(p => p.changed)) chips.push({ text: 'Quantity changed', tone: 'gold' });
         if (Number(l.still_to_buy) > 0 && Number(l.in_warehouse) > 0) chips.push({ text: 'In warehouse', tone: 'check' });
+        const wr = root.WR && root.WR.chip(l.scope);
+        if (wr) chips.push(wr);
         return chips;
     }
 
@@ -184,6 +194,17 @@
         return out.sort((x, y) => x.time - y.time);
     }
 
+    // Work Readiness: the pop-up's Scope section — state, source, Change. Nothing
+    // without WR, or when the line has no scope to show (off / no BOQ / old server).
+    function scopeSection(l) {
+        const WR = root.WR, chip = WR && WR.chip(l.scope);
+        if (!chip) return '';
+        const named = l.scope.why === 'started' || l.scope.why === 'not_started';
+        const head = (named ? '<strong>' + esc(l.scope.scope_name || '') + '</strong> ' : '') + SV.pills([chip]);
+        return SV.section(WR.WORDS.scope, '<div class="pur-scope">' + head + ' ' +
+            SV.lbtn('Change', 'data-scope-change="' + esc(l.line_id) + '"') + '</div>');
+    }
+
     // One request line in the pop-up (v5): what to do now, Figures, the
     // tools issued for it, and its Weekly portions.
     function linePanel(l, me) {
@@ -210,6 +231,7 @@
                       esc(t.holder_name) + (t.counted ? '' : ', bought for this')).join('; ')))
                     : ''),
                 SV.section('Weekly portions', SV.lines((l.portions || []).map(p => portionLine(p, me)), 'No weekly portion.')),
+                scopeSection(l),
             ],
             nextLabel: 'Next item',
         });
@@ -259,10 +281,18 @@
     function drawList(host, me, opts) {
         const { batches, lines, projects } = listData;
         const reload = () => renderList(host, me, { refreshPanel: true });
-        const shown = PA.filterList(lines, { text: ui.text, mineOnly: ui.mine, unassignedOnly: ui.unassigned, urgentOnly: ui.urgent, userId: me.userId });
+        const sw = root.WR ? root.WR.shopSwitch(lines) : { show: false };
+        const mode = sw.show ? PA.shopFilterGet() : 'all';
+        const shown = PA.filterList(root.WR ? root.WR.filterLines(lines, mode) : lines, { text: ui.text, mineOnly: ui.mine, unassignedOnly: ui.unassigned, urgentOnly: ui.urgent, userId: me.userId });
         if (opts && opts.leaveSelection && ui.lineSel && !shown.some(l => l.line_id === ui.lineSel)) ui.lineSel = null;
         const pickedCount = Object.keys(ui.picked).filter(k => ui.picked[k] && lines.some(l => l.line_id === k)).length;
-        const toolbar =
+        const wrSwitch = !sw.show ? '' :
+            '<div class="sv-seg" role="group" aria-label="Can buy now or on hold">' +
+              [['now', root.WR.WORDS.canBuy, sw.now], ['hold', root.WR.WORDS.onHold, sw.hold], ['all', 'All', sw.all]].map(o =>
+                '<button type="button" class="sv-seg-btn' + (o[0] === mode ? ' is-on' : '') + '" aria-pressed="' + (o[0] === mode) +
+                '" data-wr-shop="' + o[0] + '">' + esc(o[1]) + ' · ' + o[2] + '</button>').join('') +
+            '</div>';
+        const toolbar = wrSwitch +
             '<select class="sv-select" data-batch aria-label="Weekly batch">' +
               '<option value="">All weekly batches</option>' +
               batches.map(b => '<option value="' + esc(b.id) + '"' + (b.id === ui.batchId ? ' selected' : '') + '>' +
@@ -290,6 +320,9 @@
                 el.querySelector('[data-mine]').addEventListener('change', e => { ui.mine = e.target.checked; drawList(host, me, { leaveSelection: true }); });
                 el.querySelector('[data-unassigned]').addEventListener('change', e => { ui.unassigned = e.target.checked; drawList(host, me, { leaveSelection: true }); });
                 el.querySelector('[data-urgent]').addEventListener('change', e => { ui.urgent = e.target.checked; drawList(host, me, { leaveSelection: true }); });
+                el.querySelectorAll('[data-wr-shop]').forEach(b => b.addEventListener('click', () => {
+                    PA.shopFilterSet(b.dataset.wrShop); drawList(host, me, { leaveSelection: true });
+                }));
                 const clr = el.querySelector('[data-clear-picks]');
                 if (clr) clr.addEventListener('click', () => { ui.picked = {}; drawList(host, me); });
                 el.querySelector('[data-unplanned]').addEventListener('click', () => PA.openRecord({ requestLines: [] }));
@@ -299,7 +332,7 @@
             empty: lines.length ? 'Nothing matches these filters.' : 'Nothing left to buy in this batch.',
             onTick: (id, on) => { ui.picked[id] = on; drawList(host, me); },
             tickBar: { label: 'Record purchase', onClick: () => {
-                const picked = lines.filter(l => ui.picked[l.line_id]);
+                const picked = shown.filter(l => ui.picked[l.line_id]);
                 if (picked.length) PA.openRecord({ requestLines: picked, batchId: ui.batchId || '', onDone: () => { ui.picked = {}; } });
             } },
             selectedId: ui.lineSel,
@@ -314,6 +347,11 @@
                 panel.onclick = e => {
                     const b = e.target.closest('[data-act]');
                     if (b && b.dataset.portion) { act(b.dataset.act, b.dataset.portion, lines, me, reload); return; }
+                    const sc = e.target.closest('[data-scope-change]');
+                    if (sc && root.WR) {
+                        root.WR.pickScope(sc.dataset.scopeChange).then(st => { if (st) reload(); });
+                        return;
+                    }
                     const issue = e.target.closest('[data-issue]');
                     const line = l;
                     if (issue && root.StockAdmin) root.StockAdmin.openIssue(line, reload);

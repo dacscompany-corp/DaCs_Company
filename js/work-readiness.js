@@ -90,6 +90,17 @@
         return list.filter(l => ((l && l.scope && l.scope.state) || 'now') === mode);
     }
 
+    // The Shopping list's Can buy now · On hold · All switch: shown only when some
+    // line is held or released by a real scope (a reason other than off / no_boq).
+    function shopSwitch(lines) {
+        const list = lines || [];
+        const show = list.some(l => {
+            const why = l && l.scope && l.scope.why;
+            return !!why && why !== 'off' && why !== 'no_boq';
+        });
+        return { show, now: filterLines(list, 'now').length, hold: filterLines(list, 'hold').length, all: list.length };
+    }
+
     // ── Server calls (browser only) ─────────────────────────────────
 
     const newOp = () => (root.crypto && root.crypto.randomUUID) ? root.crypto.randomUUID()
@@ -199,7 +210,7 @@
         return saved === true;
     }
 
-    root.WR = { WORDS, ERRORS, errorMessage, chip, reasonLabel, filterLines, newOp, rpc, lineStates,
+    root.WR = { WORDS, ERRORS, errorMessage, chip, reasonLabel, filterLines, shopSwitch, newOp, rpc, lineStates,
                 choiceHtml, tagFromForm, pickScope, record, correct, replace, boughtEarly, addReason, counts };
 
     // The red "needs you" count on Requests › Scopes: items that still need a scope.

@@ -49,6 +49,7 @@
 .pur-filters .att-search-wrap { flex: 1 1 240px; max-width: 360px; }
 .pur-spacer { flex: 1; }
 .pur-quick { display: inline-flex; gap: 6px; }
+.pur-scope { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .pur-chip { display: inline-flex; cursor: pointer; }
 .pur-chip input { position: absolute; opacity: 0; pointer-events: none; }
 .pur-chip span {

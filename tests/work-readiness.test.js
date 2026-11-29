@@ -117,6 +117,35 @@ test('filterLines keeps now / hold / all; a line with no scope counts as now', (
   eq(WR.filterLines(null, 'now'), [], 'no lines');
 });
 
+console.log('\nWR-L2: Shopping list switch');
+test('L2: purchasing-admin-list.js has no wr_ text', () => {
+  ok(!/wr_/.test(read(path.join(JS_DIR, 'purchasing-admin-list.js'))), 'wr_ found');
+});
+test('L3: the switch shows only when some scope.why is a real reason', () => {
+  const WR = load();
+  const L = (why, state) => ({ scope: { state: state || 'now', why } });
+  eq(WR.shopSwitch([L('off'), L('no_boq'), {}, { scope: null }]).show, false, 'off / no_boq / missing');
+  eq(WR.shopSwitch([]).show, false, 'empty');
+  const sw = WR.shopSwitch([L('off'), L('started'), L('not_started', 'hold'), {}]);
+  eq([sw.show, sw.now, sw.hold, sw.all], [true, 3, 1, 4], 'counts');
+});
+test('L4: the filter defaults to Can buy now and is remembered (storage failures are safe)', () => {
+  function loadList(storage) {
+    const sb = { window: { RequestsAdmin: { esc: (x) => x, views: {} }, PurchasingAdmin: {}, localStorage: storage } };
+    sb.window.window = sb.window;
+    vm.createContext(sb);
+    vm.runInContext(read(path.join(JS_DIR, 'purchasing-admin-list.js')), sb, { filename: 'purchasing-admin-list.js' });
+    return sb.window.PurchasingAdmin;
+  }
+  const mem = {}; const store = { getItem: k => (k in mem ? mem[k] : null), setItem: (k, v) => { mem[k] = String(v); } };
+  const PA = loadList(store);
+  eq(PA.shopFilterGet(), 'now', 'default');
+  PA.shopFilterSet('hold'); eq(mem['dacs.wr.shopFilter'], 'hold', 'saved key'); eq(PA.shopFilterGet(), 'hold', 'read back');
+  mem['dacs.wr.shopFilter'] = 'junk'; eq(PA.shopFilterGet(), 'now', 'junk -> now');
+  const bad = loadList({ getItem() { throw new Error('x'); }, setItem() { throw new Error('x'); } });
+  eq(bad.shopFilterGet(), 'now', 'throwing storage'); bad.shopFilterSet('all');
+});
+
 console.log('\nWR-N1..N3: the Scopes module in the office navigation');
 test('N1: PRIMARY_NAV requests modules list reqQueue, reqScopes, reqPurchasing in that order', () => {
   const src = read(path.join(JS_DIR, 'admin.js'));
