@@ -405,8 +405,14 @@ atest('R1: the body WR.record gets is exactly the body pur_record got before (pa
   wrCalls.length = 0;
   await PA.sendPurchase('correct', { op: 'OP2', purchaseId: 'P1', body: mkBody(), reason: 'typo', reasons: { L1: 'why' } });
   eq(wrCalls[0], ['correct', 'OP2', 'P1', mkBody(), 'typo', { L1: 'why' }], 'correct');
-  await PA.sendPurchase('replace', { op: 'OP3', purchaseId: 'P1', body: mkBody(), reason: 'added', reasons: {} });
-  eq(wrCalls[1], ['replace', 'OP3', 'P1', mkBody(), 'added', {}], 'replace');
+  await PA.sendPurchase('replace', { op: 'OP3', purchaseId: 'P1', body: mkBody(), reason: 'added', reasons: { L1: 'why' } });
+  eq(wrCalls[1], ['replace', 'OP3', 'P1', mkBody(), 'added', { L1: 'why' }], 'replace');
+  // Empty reasons: the plain call, even though WR is there.
+  const log4 = []; const PA4 = loadRecord(WR, log4); wrCalls.length = 0;
+  await PA4.sendPurchase('record', { op: 'OP1', body: mkBody(), reasons: {} });
+  await PA4.sendPurchase('correct', { op: 'OP2', purchaseId: 'P1', body: mkBody(), reason: 'typo', reasons: {} });
+  eq(wrCalls.length, 0, 'WR not used without reasons');
+  eq(log4.map(c => c.name), ['pur_record', 'pur_correct'], 'plain calls');
   const log3 = []; const PA3 = loadRecord(null, log3);
   await PA3.sendPurchase('correct', { op: 'OP2', purchaseId: 'P1', body: mkBody(), reason: 'typo', reasons: {} });
   await PA3.sendPurchase('replace', { op: 'OP3', purchaseId: 'P1', body: mkBody(), reason: 'added', reasons: {} });
@@ -432,9 +438,48 @@ atest('R4: a missing WR, or a failing lineStates, gives no rows and never throws
   eq(await PA.loadEarlyStates({ lineStates: async () => { called++; return {}; } }, []), {}, 'nothing asked');
   eq(called, 0, 'not called for nothing');
 });
-test('R2: the record file calls no pur_ record function directly and has no wr_ text', () => {
+atest('R7: lineStates rejects -> no rows and the save is the plain pur_record with the old arguments', async () => {
+  const log = [];
+  const PA = loadRecord({ lineStates: async () => { throw new Error('wr_lines_state missing'); },
+                          record: async () => { throw new Error('wr_pur_record must not be called'); } }, log);
+  const states = await PA.loadEarlyStates(root_WR(PA), ['L1']);
+  eq(PA.earlyRows(mkLines(), states, []).length, 0, 'no rows');
+  const body = { lines: [] };
+  await PA.sendPurchase('record', { op: 'OP1', body, reasons: PA.earlyReasons([], mkLines()) });
+  eq(log, [{ name: 'pur_record', args: { p_op: 'OP1', p_body: body } }], 'plain call');
+});
+function root_WR(PA) { return { lineStates: async () => { throw new Error('x'); } }; }
+atest('R8: states loaded but nothing on hold -> plain pur_record; an on-hold line with a reason -> WR.record', async () => {
+  const calls = [], log = [];
+  const WR = { record: async (op, body, reasons) => { calls.push([op, body, reasons]); return {}; } };
+  const PA = loadRecord(WR, log);
+  const lines = mkLines();
+  const none = PA.earlyRows(lines, { L1: NOW, L2: NOW, L3: NOW }, []);
+  await PA.sendPurchase('record', { op: 'OP1', body: { a: 1 }, reasons: PA.earlyReasons(none, lines) });
+  eq(calls.length, 0, 'no WR'); eq(log.map(c => c.name), ['pur_record'], 'plain');
+  lines[0].earlyReason = 'Price rises';
+  const rows = PA.earlyRows(lines, { L1: HOLD, L2: NOW, L3: NOW }, []);
+  await PA.sendPurchase('record', { op: 'OP2', body: { a: 1 }, reasons: PA.earlyReasons(rows, lines) });
+  eq(calls, [['OP2', { a: 1 }, { L1: 'Price rises' }]], 'WR with the reason');
+});
+atest('R9: WR.record / correct / replace default reasons to an object, never an array', async () => {
+  const sandbox = { window: {} }; sandbox.window.window = sandbox.window; vm.createContext(sandbox);
+  vm.runInContext(read(path.join(JS_DIR, 'work-readiness.js')), sandbox);
+  const WR = sandbox.window.WR; const seen = [];
+  sandbox.window.RequestsAdmin = { rpc: async (n, a) => { seen.push([n, a.p_reasons]); return {}; } };
+  await WR.record('o', {}); await WR.correct('o', 'p', {}, 'r'); await WR.replace('o', 'p', {}, 'r');
+  eq(seen.map(x => x[1]), [{}, {}, {}], 'defaults');
+  ok(WR.WORDS.noScopeYet === 'no scope yet', 'word in the list');
+});
+test('R2: the only pur_record/correct/replace names in the record file are the three in PLAIN, reached only through sendPurchase', () => {
   const src = read(path.join(JS_DIR, 'purchasing-admin-record.js'));
+  const hits = src.match(/['"`]pur_(record|correct|replace)['"`]/g) || [];
+  eq(hits.length, 3, 'literals');
+  ok(/const PLAIN = \{ record: 'pur_record', correct: 'pur_correct', replace: 'pur_replace' \};/.test(src), 'PLAIN holds them');
   ok(!/rpc\(\s*['"`]pur_(record|correct|replace)['"`]/.test(src), 'a direct pur_record/correct/replace call');
+  ok((src.match(/PLAIN\[|PLAIN\./g) || []).length === 2, 'PLAIN used only in sendPurchase');
+  const save = src.slice(src.indexOf('async function save('), src.indexOf('function refreshDocs('));
+  ok(!/PLAIN|RA\.rpc\('pur_(record|correct|replace)/.test(save) && (save.match(/PA\.sendPurchase\(/g) || []).length === 3, 'save() sends only through sendPurchase');
   ok(!/wr_/.test(src), 'wr_ text');
   ok(!/wr_/.test(read(path.join(JS_DIR, 'purchasing-admin-purchases.js'))), 'wr_ text in purchases');
 });

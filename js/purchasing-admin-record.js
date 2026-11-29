@@ -81,9 +81,11 @@
     const PLAIN = { record: 'pur_record', correct: 'pur_correct', replace: 'pur_replace' };
     function sendPurchase(kind, a) {
         const W = root.WR;
-        if (W && typeof W[kind] === 'function') {
-            return kind === 'record' ? W.record(a.op, a.body, a.reasons || {})
-                                     : W[kind](a.op, a.purchaseId, a.body, a.reason, a.reasons || {});
+        // Only a purchase that carries early-buy reasons goes through Work Readiness
+        // (reasons exist only when its states loaded); every other save is the plain call.
+        if (W && typeof W[kind] === 'function' && a.reasons && Object.keys(a.reasons).length) {
+            return kind === 'record' ? W.record(a.op, a.body, a.reasons)
+                                     : W[kind](a.op, a.purchaseId, a.body, a.reason, a.reasons);
         }
         return kind === 'record' ? RA.rpc(PLAIN.record, { p_op: a.op, p_body: a.body })
                                  : RA.rpc(PLAIN[kind], { p_op: a.op, p_purchase: a.purchaseId, p_body: a.body, p_reason: a.reason });

@@ -206,7 +206,7 @@
         });
         const review = reviewLines(doc).concat(early.map(e => {
             const W = root.WR.WORDS;
-            const where = e.scope_label || 'no scope yet';
+            const where = e.scope_label || W.noScopeYet;
             return e.reason
                 ? { t: W.boughtEarly + ' · ' + where + ': ' + e.reason, s: e.description, pills: [{ text: W.boughtEarly, tone: 'gold' }] }
                 : { t: W.boughtEarly + ' · ' + where + ': ' + W.reasonMissing, s: e.description, pills: [{ text: W.reasonMissing, tone: 'red' }],

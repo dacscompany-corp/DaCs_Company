@@ -22,6 +22,7 @@
         gone: 'Scope no longer in the BOQ',
         boughtEarly: 'Bought early',
         reasonMissing: 'Reason missing',
+        noScopeYet: 'no scope yet',
         addReason: 'Add reason',
         title: 'Work readiness',
     };
@@ -117,11 +118,11 @@
         return (await rpc('wr_lines_state', { p_lines: ids })) || {};
     }
 
-    const record = (op, body, reasons) => rpc('wr_pur_record', { p_op: op, p_body: body, p_reasons: reasons || [] });
+    const record = (op, body, reasons) => rpc('wr_pur_record', { p_op: op, p_body: body, p_reasons: reasons || {} });
     const correct = (op, purchaseId, body, reason, reasons) =>
-        rpc('wr_pur_correct', { p_op: op, p_purchase: purchaseId, p_body: body, p_reason: reason, p_reasons: reasons || [] });
+        rpc('wr_pur_correct', { p_op: op, p_purchase: purchaseId, p_body: body, p_reason: reason, p_reasons: reasons || {} });
     const replace = (op, purchaseId, body, reason, reasons) =>
-        rpc('wr_pur_replace', { p_op: op, p_purchase: purchaseId, p_body: body, p_reason: reason, p_reasons: reasons || [] });
+        rpc('wr_pur_replace', { p_op: op, p_purchase: purchaseId, p_body: body, p_reason: reason, p_reasons: reasons || {} });
 
     function boughtEarly(opts) {
         const o = opts || {};
