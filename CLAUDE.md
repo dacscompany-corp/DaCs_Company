@@ -248,6 +248,20 @@ Profit   = Earned − Spent
   `money-math.test.js` keeps every money function free of them. Spec:
   `docs/superpowers/specs/2026-11-04-workmate-linked-labor-contracts-mvp-terms.md`.
 
+- **Work Readiness (0124) decides what is suggested to buy now and moves no money.** Per project, off by default (`wr_folders`),
+  the office marks each BOQ scope (a BOQ sub-item) **Not started / Started**; a request line whose scope has not started is
+  **On hold**, the rest are **Can buy now** (`wr_line_state`; tools are never on hold). The BOQ is **read-only** here, one BOQ per
+  folder by `ll_folder_progress`'s rule (Additional Works uses its own). **The server never refuses a purchase over it**: the
+  phone buys whatever it likes. The office saves through `wr_pur_record` / `wr_pur_correct` / `wr_pur_replace` **only when the
+  purchase carries early-buy reasons**; otherwise plain `pur_*`, so a missing reason cannot block a save. Buying an On-hold line
+  writes a `wr_early_buys` row naming the purchase's buyer (`coalesce(bought_by, recorded_by)`) - one line added to
+  `pur_cover_lines`, failure-swallowed. A row is listed while its purchase is recorded and still links the line; a blank reason
+  reads **Reason missing**, and is added once (`wr_add_reason`) by that buyer, the recorder or an owner account. No `wr_*`
+  function or `js/work-readiness*.js` writes an expense, purchase, cover, payment or budget, and nothing feeds it into Spent /
+  Earned / Profit (§AA of `money-math.test.js` fences it). `pur_shopping_list` gains one key, `scope`. Only
+  `js/work-readiness*.js` calls `wr_*`. **Cleanup scripts** (`4_pilot_cleanup.sql`, `2bc_*`, `3a_*`) must delete
+  `wr_early_buys` / `wr_reason_events` rows **before** `purchases` / `pr_lines` (foreign keys). Staff see Scopes without pesos.
+  Release 1 is office only; phone picks and the team leader's switch are Release 2.
 - **Acknowledgement Receipts (0114) are a record of a document, outside the money model.** Each client billing period
   can have one live receipt, whose amount is **always that period's Fund Allocated, read by the server**: no `bar_*`
   function accepts an amount. Numbers (`AR-YYYYMM-NNN`) are never reused. If Fund Allocated changes, the receipt is voided

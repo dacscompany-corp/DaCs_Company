@@ -1336,6 +1336,25 @@ The owner's checks — **outside the money model**: nothing here writes an expen
 | `pur_op_reserve(op)` | accounts that may use Add Expense (`pur_actor_owner('expenses_form')`) | Registers a save's id before it is sent; again is harmless |
 | `pur_op_recover()` | the same | For the **calling** account: every registered save the server has no answer for is cancelled for good (`pur_op_cancel`, under the lock recording takes — its first request arriving later is refused, `OP_CANCELLED`) or found recorded; returns `{cancelled, recorded}`. Used only when the browser cannot read a save's id (damaged storage) — an absent row in a list proves nothing |
 
+## Work Readiness (0124)
+
+Which BOQ scopes (BOQ sub-items) have started, per project, so request lines of unstarted scopes read **On hold**. **Outside the money model**: nothing here is an expense, purchase, cover, payment or budget, and the server never refuses a purchase over it. All ten tables have **RLS on, no policies, and all privileges revoked** from `anon`/`authenticated`; reached only through the `wr_*` functions from `js/work-readiness*.js`. `work_folder_id` is a `folders.id` (Project Control; never a `construction_projects.id`). The BOQ is read, never written.
+
+| Table | Columns and rules |
+|---|---|
+| `wr_folders` | `work_folder_id` PK -> `folders` (cascade), `owner_id`, `enabled` default **false**, `turned_on_by/at`, `turned_off_by/at`. No row or `enabled = false` = off (`wr_on()`) |
+| `wr_scopes` | PK (`work_folder_id`, `sub_item_id`): `owner_id`, `cost_item_id`, `label` (a copy, so "Scope no longer in the BOQ" can still be named), `state` `not_started`/`started`, `changed_by/at`, `changed_via` `setup`/`office`/`phone` |
+| `wr_scope_events` | History of scope changes: `id`, `owner_id`, `work_folder_id`, `sub_item_id`, `label`, `from_state`, `to_state`, `via`, `note`, `actor_id`, `created_at` |
+| `wr_assignments` | Who works a scope: `id`, `owner_id`, `work_folder_id`, `sub_item_id`, exactly one of `team_id` -> `pr_teams` or `position` (check), `created_at` |
+| `wr_contract_scopes` | Which scope a labor contract's work covers: `labor_contract_id` -> `labor_contracts` (cascade), `work_name`, `sub_item_id`; unique (contract, lower(trim(work_name)), sub item) |
+| `wr_line_scopes` | `line_id` PK -> `pr_lines` (cascade): `work_folder_id`, `sub_item_id` (null = no scope), `pick_from text[]`, `source` `contract`/`team`/`position`/`picked`/`office`/`none`, `set_by/at`. A line with no scope is never On hold. Filled by the `wr_lines_autopick` trigger on `pr_lines` insert |
+| `wr_line_scope_events` | History of a line's scope: `line_id` (plain), `from_sub_item`, `to_sub_item`, `source`, `actor_id`, `created_at` |
+| `wr_early_buys` | A purchase for a line whose scope had not started: `purchase_id` -> `purchases`, `request_line_id` -> `pr_lines` (unique pair), `sub_item_id`, `scope_label`, `reason` (null or 1-300 chars; null reads **Reason missing**), `via` `office`/`phone`, `recorded_by/at` (the purchase's buyer, `coalesce(bought_by, recorded_by)`), `reason_by/at`. Listed while its purchase is recorded and still links the line. Written by `wr_note_early` (called from `pur_cover_lines`); reason added once by `wr_add_reason` |
+| `wr_reason_events` | One row per reason added: `early_id` -> `wr_early_buys`, `actor_id`, `created_at` |
+| `wr_ops` | Run-once ledger: `op_id` PK, `owner_id`, `actor_id`, `kind`, `result` jsonb, `created_at`. A retry returns the stored answer |
+
+Functions: `wr_line_state` / `wr_lines_state` (Can buy now / On hold per line; tools never), `wr_boq_scopes` / `wr_has_boq` (read the BOQ), `wr_setup` / `wr_setup_preview` / `wr_turn_on` / `wr_turn_off`, `wr_set_scope` / `wr_start_all` / `wr_tag_line`, office reads (`wr_office_folders`, `wr_scopes_view`, `wr_scope_detail`, `wr_line_options`, `wr_counts`), and the purchase side: `wr_pur_record` / `wr_pur_correct` / `wr_pur_replace` (wrappers that pass reasons), `wr_bought_early`, `wr_add_reason`. `pur_shopping_list` returns one extra key, `scope`. Pilot cleanup scripts must delete `wr_early_buys` / `wr_reason_events` before `purchases` / `pr_lines`.
+
 ## Billing Acknowledgement Receipts (0114)
 
 Owner-only and **outside the money model**: nothing feeds these tables into Spent / Earned / Profit. Reached only through the `bar_*` functions from `js/billing-receipts.js`. Terms: `docs/superpowers/specs/2026-11-09-billing-acknowledgement-receipts-mvp-terms.md`.
