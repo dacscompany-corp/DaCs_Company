@@ -480,7 +480,7 @@
               '<span class="sv-tile-n sv-tone-' + esc(t.tone || 'ink') + '">' + esc(t.n) + '</span><span class="sv-tile-label">' + esc(t.label) + '</span></button>').join('') + '</div>' : '';
         const legend = (cfg.legend || []).length ? '<div class="sv-legend">' + cfg.legend.map(l =>
             '<span class="sv-legend-item"><span class="sv-dot sv-dot--' + esc(l.tone) + '"></span>' + esc(l.label) + '</span>').join('') + '</div>' : '';
-        const ticked = cfg.tickBar ? tickCount(cfg.groups) : 0;
+        const ticked = cfg.tickBar ? (cfg.tickBar.count != null ? cfg.tickBar.count : tickCount(cfg.groups)) : 0;
 
         host.dataset.svKey = cfg.key;
         host.innerHTML =

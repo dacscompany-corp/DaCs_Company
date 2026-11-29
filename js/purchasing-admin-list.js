@@ -53,6 +53,8 @@
         try { const v = root.localStorage.getItem(SHOP_KEY); if (v === 'now' || v === 'hold' || v === 'all') return v; } catch (_) { /* no storage */ }
         return 'now';
     };
+    // Every ticked line, shown or hidden by any filter: what Record purchase sends and counts.
+    PA.pickedLines = function (lines, picked) { return (lines || []).filter(l => picked && picked[l.line_id]); };
     PA.shopFilterSet = function (v) { try { root.localStorage.setItem(SHOP_KEY, v); } catch (_) { /* no storage */ } };
 
     function tabs() {
@@ -331,8 +333,8 @@
             groups: groupsOf(shown, batches, me),
             empty: lines.length ? 'Nothing matches these filters.' : 'Nothing left to buy in this batch.',
             onTick: (id, on) => { ui.picked[id] = on; drawList(host, me); },
-            tickBar: { label: 'Record purchase', onClick: () => {
-                const picked = shown.filter(l => ui.picked[l.line_id]);
+            tickBar: { label: 'Record purchase', count: PA.pickedLines(lines, ui.picked).length, onClick: () => {
+                const picked = PA.pickedLines(lines, ui.picked);
                 if (picked.length) PA.openRecord({ requestLines: picked, batchId: ui.batchId || '', onDone: () => { ui.picked = {}; } });
             } },
             selectedId: ui.lineSel,

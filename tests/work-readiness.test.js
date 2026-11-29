@@ -146,6 +146,24 @@ test('L4: the filter defaults to Can buy now and is remembered (storage failures
   eq(bad.shopFilterGet(), 'now', 'throwing storage'); bad.shopFilterSet('all');
 });
 
+test('L5: a line ticked under All, then hidden by On hold, is still recorded and counted', () => {
+  const sb = { window: { RequestsAdmin: { esc: (x) => x, views: {} }, PurchasingAdmin: {} } };
+  sb.window.window = sb.window; vm.createContext(sb);
+  vm.runInContext(read(path.join(JS_DIR, 'purchasing-admin-list.js')), sb, { filename: 'purchasing-admin-list.js' });
+  const PA = sb.window.PurchasingAdmin;
+  const WR = load();
+  const lines = [{ line_id: 'a', scope: { state: 'now', why: 'started' } }, { line_id: 'b', scope: { state: 'hold', why: 'not_started' } }, { line_id: 'c' }];
+  const picked = { a: true, b: true };
+  eq(WR.filterLines(lines, 'hold').map(l => l.line_id), ['b'], 'a is hidden under On hold');
+  eq(WR.filterLines(lines, 'now').map(l => l.line_id), ['a', 'c'], 'b is hidden under Can buy now');
+  eq(PA.pickedLines(lines, picked).map(l => l.line_id), ['a', 'b'], 'sent: every ticked line');
+  eq(PA.pickedLines(lines, picked).length, 2, 'count includes hidden ticked lines');
+  eq(PA.pickedLines(lines, { z: true }).length, 0, 'unknown ids ignored');
+  const list = read(path.join(JS_DIR, 'purchasing-admin-list.js'));
+  ok(/count: PA\.pickedLines\(lines, ui\.picked\)\.length/.test(list) && /const picked = PA\.pickedLines\(lines, ui\.picked\)/.test(list), 'bar count and click use the same set');
+  ok(/cfg\.tickBar\.count != null/.test(read(path.join(JS_DIR, 'split-view.js'))), 'split-view honours tickBar.count');
+});
+
 console.log('\nWR-N1..N3: the Scopes module in the office navigation');
 test('N1: PRIMARY_NAV requests modules list reqQueue, reqScopes, reqPurchasing in that order', () => {
   const src = read(path.join(JS_DIR, 'admin.js'));
