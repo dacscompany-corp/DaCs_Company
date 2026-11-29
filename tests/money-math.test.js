@@ -2694,6 +2694,18 @@ console.log('\nAA. Work Readiness moves no money');
     const hit = mig.match(/\b(amount|receipt_total|unit_price|materialRate|laborRate)\b/);
     ok(!hit, '0124 reads a peso column outside the BOQ % calculation: ' + (hit && hit[0]));
   });
+  // 0125 (the review fixes) replaces wr_* functions only and does not redefine
+  // wr_boq_scopes, so the whole file, comments stripped, must read no peso column.
+  test('0125 reads no peso column and writes no money table', () => {
+    const mig = read('supabase/migrations/0125_work_readiness_fixes.sql').replace(/\r\n/g, '\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+    ok(mig.length > 1000, 'SLICE NOT FOUND: 0125 is empty');
+    const hit = mig.match(/\b(amount|receipt_total|unit_price|materialRate|laborRate)\b/);
+    ok(!hit, '0125 reads a peso column: ' + (hit && hit[0]));
+    const w = mig.match(/\b(insert\s+into|update|delete\s+from)\s+(expenses|payroll|purchases|purchase_lines|purchase_line_covers|projects|project_budgets|overhead_expenses)\b/i);
+    ok(!w, '0125 writes a money table: ' + (w && w[0]));
+    ok(!/create or replace function\s+(?!wr_)/i.test(mig), '0125 replaces a function that is not wr_*');
+  });
 }
 
 // ════════════════════════════════════════════════════════════════════

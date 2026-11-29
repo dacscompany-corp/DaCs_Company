@@ -72,7 +72,7 @@
             const noBoq = !f.has_boq;
             const label = f.is_main ? 'Work readiness' : 'Work readiness · ' + f.name;
             const text = noBoq ? 'No BOQ saved: nothing can be on hold, so it stays off.'
-                : f.enabled ? 'On: items wait until their scope starts (Requests › Scopes). ' + previewLine(f)
+                : f.enabled ? 'On: items are on hold until their scope starts (Requests › Scopes). ' + previewLine(f)
                 : 'Off: everything requested can be bought, like today.';
             const state = noBoq ? 'No BOQ saved' : f.enabled ? 'On' : 'Off';
             return '<div class="req-pswitch"><div><strong>' + esc(label) + '</strong> <span class="req-th-hint">BOQ scopes</span>' +
@@ -93,7 +93,16 @@
             try { rows = (await WR.rpc('wr_office_folders', { p_project: folderId })) || []; }
             catch (e) {
                 const host = root.document.getElementById(hostId);
-                if (host) host.innerHTML = '<div class="req-muted">' + esc(WR.errorMessage(e)) + '</div>';
+                if (!host) return;
+                if (WR.serverMissing(e)) {
+                    // The server has no Work readiness yet (0124 not applied): no section, no error text.
+                    host.innerHTML = '';
+                    const slot = host.parentElement;
+                    if (slot && slot.classList && slot.classList.contains('req-pswitches') && slot.children.length === 1) slot.hidden = true;
+                    else host.hidden = true;
+                    return;
+                }
+                host.innerHTML = '<div class="req-muted">' + esc(WR.errorMessage(e)) + '</div>';
                 return;
             }
             draw();
@@ -159,13 +168,16 @@
                         (k.ended ? '' : '<label class="att-label">Scope<select class="att-input" data-wr-link="' + esc(k.id) + '" data-wname="' + esc(w) + '">' +
                             scopeOpt((st.links[k.id] || {})[w]) + '</select></label>') + '</div>').join('')).join('');
                     return SV.section('Who does each scope', '<p class="req-muted">Pick the teams (Setup › Teams) and positions that do each scope. New request lines get their scope from the requester\'s linked contract first, then the request\'s team, then the position.</p>' + scopeRows) +
-                        SV.section('Linked labor contracts on this project', cons || '<p class="req-muted">No labor contracts on this project.</p>');
+                        SV.section('Linked labor contracts on this project', cons || '<p class="req-muted">No labor contract on this project is linked to a worker yet.</p>');
                 }
                 if (sv.step === 3) {
+                    // A scope the server already has as Started stays ticked: the setup never
+                    // switches one back (that is done on the Scopes screen, with a note).
                     return SV.section('Which scopes already started?', '<p class="req-muted">Tick the scopes under way today. Their items can be bought as soon as you turn this on.</p>' +
                         groups.map(g => '<div class="req-muted"><strong>' + esc(g.label) + '</strong></div>' + g.scopes.map(s =>
-                            '<label class="att-label"><input type="checkbox" data-wr-start="' + esc(s.sub_item_id) + '"' + (st.started[s.sub_item_id] ? ' checked' : '') + '> ' + esc(s.label) +
-                            ' <span class="req-muted">' + (s.open_items ? s.open_items + ' open' : 'no open items') + '</span></label>').join('')).join(''));
+                            '<label class="att-label"><input type="checkbox" data-wr-start="' + esc(s.sub_item_id) + '"' + (st.started[s.sub_item_id] ? ' checked' : '') + (s.started ? ' disabled' : '') + '> ' + esc(s.label) +
+                            ' <span class="req-muted">' + (s.open_items ? s.open_items + ' open' : 'no open items') +
+                            (s.started ? ' · Started. Switch it back on the Scopes screen.' : '') + '</span></label>').join('')).join(''));
                 }
                 const pv = sv.preview;
                 return SV.section('Preview', '<p class="req-muted">What the Shopping list shows the moment you press ' + (wasOn ? 'Save setup' : 'Turn on') + '. Nothing is saved yet.</p>' +

@@ -1,10 +1,11 @@
 // ════════════════════════════════════════════════════════════════════
-// WORK READINESS (0124) — SERVER TESTS ON PGLITE
+// WORK READINESS (0124 + 0125) — SERVER TESTS ON PGLITE
 //   node supabase/tests/wr_readiness.pglite.mjs
 //
-// Runs migrations 0085 … 0109 and 0124 VERBATIM on PGlite (PostgreSQL in
-// memory), over the 2C suite's tables and helpers. Nothing here talks to the
-// live database.
+// Runs migrations 0085 … 0109, then 0124 and its fixes 0125 VERBATIM on PGlite
+// (PostgreSQL in memory), over the 2C suite's tables and helpers. Every check
+// runs against 0124 + 0125, the way the live database has them. Nothing here
+// talks to the live database.
 // ════════════════════════════════════════════════════════════════════
 import { PGlite } from '@electric-sql/pglite';
 import fs from 'node:fs';
@@ -33,6 +34,7 @@ const M108 = mig('0108_tools_crew_numbers.sql');
 const M109 = mig('0109_reconciliation.sql');
 const M113 = mig('0113_linked_labor.sql');
 const M124 = mig('0124_work_readiness.sql');
+const M125 = mig('0125_work_readiness_fixes.sql');
 const M85 = mig('0085_workmate_requests.sql');
 const M51 = mig('0051_attendance_worker_owner.sql');
 const REQUESTS_0085 = `
@@ -147,6 +149,7 @@ async function fresh(opts = {}) {
   await db.exec(fnText(M113, 'll_num'));
   await db.exec(fnText(M113, 'll_truthy'));
   await db.exec(M124);
+  await db.exec(M125);
   await db.exec(`insert into profiles (id, role, owner_id, status, allowed_modules, email, display_name) values
     ('${OWNER}', 'owner', null, 'active', null, 'admin@dacs.test', null),
     ('${STAFF}', 'staff', '${OWNER}', 'active', null, 'staff@dacs.test', 'Ana'),
@@ -634,7 +637,7 @@ await test('W42 (carried) a failure inside the trigger never refuses a request',
     assert(r.request_id && !(await tagOf(r.line_ids[0])), 'the request was refused or the line tagged');
     assert((await lineState(db, r.line_ids[0])).why === 'needs_scope', 'line should read Needs a scope');
   } finally {
-    await db.exec(fnText(M124, 'wr_autopick'));
+    await db.exec(fnText(M125, 'wr_autopick'));   // 0125's version is the live one
   }
 });
 await test('W43 the new functions: office grants only (authenticated), never anon / public', async () => {
@@ -947,11 +950,24 @@ await test('W62 (ruling 2) wr_note_early: a history entry that covered nothing c
   eq(await redo([{ line_no: 1, request_line_id: other, covers: [] }]), 1, 'another line\'s entry');
 });
 
-await test('W63 a unit check on an on-hold line: one early row, Reason missing, naming the buyer (not the checker); buyer, recorder and owner may add the reason, the checker may not', async () => {
+// (0125, ruling I1 — changed expectation) a different-unit line covers nothing until the unit check, but it is
+// LINKED: the early row is written at recording, with the reason typed then, and the unit check keeps it as it is.
+await test('W63 a different-unit line on hold: the early row is written at recording (with its typed reason, kept through the unit check; or Reason missing), naming the buyer (not the checker); buyer, recorder and owner may add a missing reason, the checker may not', async () => {
+  // with a reason: the owner records it for BUYER (bought_by); the unit differs, so nothing is covered yet
+  const lr = await mkLine('t-wall', 'Brackets');
+  const rr = await wrRecord(db, OWNER, pbody([lineBody(T, lr, 1, { unit: 'box' })], { bought_by: BUYER }), { [lr]: 'Supplier has the box size now' });
+  const atRecording = await earlyRows(db, rr.purchase_id);
+  assert(atRecording.length === 1 && atRecording[0].reason === 'Supplier has the box size now' && atRecording[0].recorded_by === BUYER, J(atRecording));
+  assert(num((await one(db, `select covered_qty n from purchase_lines where purchase_id = $1`, [rr.purchase_id])).n) === 0, 'nothing covered before the unit check');
+  await callIn(db, BUYER2, `select pur_check_unit($1, $2, 1, 10, 'a box holds 10') r`, [op(), rr.purchase_id]);   // BUYER2 is the checker
+  const afterCheck = await earlyRows(db, rr.purchase_id);
+  eq(J(afterCheck), J(atRecording), 'the unit check changed the early row');
+  assert(await boughtOf(db, lr) === 10, 'the unit check did not cover the line');
+
+  // without a reason (plain pur_record): the row is there at recording, Reason missing
   const l = await mkLine('t-wall', 'Hinges');
-  // the owner records it for BUYER (bought_by); the unit differs, so nothing is covered yet and nothing is early
   const r = await plainRecord(db, OWNER, pbody([lineBody(T, l, 1, { unit: 'box' })], { bought_by: BUYER }));
-  eq((await earlyRows(db, r.purchase_id)).length, 0);
+  eq((await earlyRows(db, r.purchase_id)).length, 1, 'the early row is written at recording');
   await callIn(db, BUYER2, `select pur_check_unit($1, $2, 1, 10, 'a box holds 10') r`, [op(), r.purchase_id]);   // BUYER2 is the checker
   const rows = await earlyRows(db, r.purchase_id);
   assert(rows.length === 1 && rows[0].request_line_id === l && rows[0].reason === null && rows[0].recorded_by === BUYER, J(rows));
@@ -995,6 +1011,165 @@ await test('W65 reason keys are matched as uuids: an upper-case or padded key st
   const p = await plainRecord(db, BUYER, pbody([lineBody(T, c, 1)]));
   await db.exec(`select set_config('dacs.wr_reasons', '', false)`);
   eq((await earlyFor(db, p.purchase_id, c)).reason, 'raw setting');
+});
+
+// ════ 0125: the fixes after the Release 1 review (W66 …) ════
+// Two more projects with a BOQ, made here so the BOQ snapshot below covers every check of this section.
+const Odd = await folder(db, 'Project Odd');
+// two documents: the one with more cost items is read; odd shapes are skipped the same way
+await db.query(`insert into boq_documents (owner_id, folder_id, cost_items) values ($1, $2, $3::jsonb)`, [OWNER, Odd, J([{ id: 'small', subItems: [{ id: 'never' }] }])]);
+await db.query(`insert into boq_documents (owner_id, folder_id, cost_items) values ($1, $2, $3::jsonb)`, [OWNER, Odd, J([
+  { id: 'c1', label: 'One', subItems: [{ id: '' }, { label: 'no id' }, { id: 'x', label: null }, { id: 'y', label: 'Why' }] },
+  { id: 'c2', subItems: 'not an array' }, { label: 'no id', divisionNo: 'IV', subItems: [{ id: 'z', label: 'Zed' }, { id: 'x', label: 'Repeat' }] }])]);
+const V = await folder(db, 'Project V');
+await setBoq(db, V, boqItems([['v-1', 'Vee']]));
+const boqSnap5 = await boqRows();
+
+await test('W66 (0125 I1) a substitute line on hold: covers nothing yet, but its typed reason is stored at recording and kept through the unit check', async () => {
+  const l = await mkLine('t-wall', 'Anchor bolts');
+  const r = await wrRecord(db, BUYER, pbody([lineBody(T, l, 2, { substitute: true, substitute_reason: 'Brand B instead of brand A' })]), { [l]: 'Only brand B in stock this week' });
+  assert(num((await one(db, `select covered_qty n from purchase_lines where purchase_id = $1`, [r.purchase_id])).n) === 0, 'a substitute covers nothing before the check');
+  const e = await earlyFor(db, r.purchase_id, l);
+  assert(e && e.reason === 'Only brand B in stock this week' && e.recorded_by === BUYER && e.scope_label === 'Wall Works', J(e));
+  await callIn(db, BUYER2, `select pur_check_unit($1, $2, 1, 2, 'same use, other brand') r`, [op(), r.purchase_id]);
+  eq((await earlyRows(db, r.purchase_id)).map(x => x.reason), ['Only brand B in stock this week'], 'the check changed the row');
+  // a correction of that purchase never adds a second row nor clears the reason
+  await wrCorrect(db, BUYER, r.purchase_id, pbody([lineBody(T, l, 2, { substitute: true, substitute_reason: 'Brand B instead of brand A' })], { notes: 'corrected' }), {});
+  eq((await earlyRows(db, r.purchase_id)).map(x => x.reason), ['Only brand B in stock this week'], 'the correction changed the row');
+});
+
+await test('W67 (0125 I2) wr_boq_ids returns wr_boq_scopes\'s rows without the %: same document, same ids, names and order', async () => {
+  const ids = (await all(db, `select distinct folder_id from boq_documents`)).map(x => x.folder_id).concat([NB]);
+  assert(ids.length >= 11, 'folders with a BOQ: ' + ids.length);
+  for (const f of ids) {
+    const a = await all(db, `select cost_item_id, cost_label, division_no, cost_pos, sub_item_id, sub_label, sub_pos from wr_boq_scopes($1)`, [f]);
+    const b = await all(db, `select * from wr_boq_ids($1)`, [f]);
+    eq(J(b), J(a), 'folder ' + f);
+  }
+  eq((await all(db, `select sub_item_id, sub_label, cost_item_id from wr_boq_ids($1)`, [Odd])).map(x => [x.sub_item_id, x.sub_label, x.cost_item_id]),
+     [['x', '', 'c1'], ['y', 'Why', 'c1'], ['z', 'Zed', null]]);
+  assert(!(await one(db, `select wr_has_boq($1) b`, [NB])).b && (await one(db, `select wr_has_boq($1) b`, [Odd])).b, 'wr_has_boq');
+});
+
+const fnSrc = async (name) => {
+  const r = await one(db, `select string_agg(prosrc, E'\\n') s, count(*) n from pg_proc where proname = $1`, [name]);
+  assert(num(r.n) === 1, name + ': ' + r.n + ' definitions');
+  return r.s.replace(/--[^\n]*/g, '');
+};
+const countOf = (s, needle) => s.split(needle).length - 1;
+await test('W68 (0125 I2) the BOQ is read once: wr_line_state through wr_boq_ids only; id lookups never sum the %; wr_scopes_view reads the BOQ, the open lines and wr_on once', async () => {
+  const ls = await fnSrc('wr_line_state');
+  assert(!ls.includes('wr_boq_scopes') && !ls.includes('wr_has_boq(') && countOf(ls, 'wr_boq_ids(') === 1, 'wr_line_state reads the BOQ more than once, or with the %');
+  for (const f of ['wr_has_boq', 'wr_fits', 'wr_autopick', 'wr_apply', 'wr_set_scope', 'wr_start_all', 'wr_tag_line', 'wr_line_options']) {
+    assert(!(await fnSrc(f)).includes('wr_boq_scopes'), f + ' still sums the BOQ %');
+  }
+  assert(countOf(await fnSrc('wr_apply'), 'wr_boq_ids(') === 2, 'wr_apply: once for the checks, once for the scope rows');
+  const v = await fnSrc('wr_scopes_view');
+  eq([countOf(v, 'wr_boq_scopes('), countOf(v, 'wr_open_lines('), countOf(v, 'wr_on('), countOf(v, 'wr_line_state(')], [1, 1, 1, 1], 'wr_scopes_view reads');
+  assert(!v.includes('wr_folder_counts(') && !v.includes('wr_scope_card(') && !v.includes('wr_has_boq(') && v.includes('wr_scope_card_json('), 'wr_scopes_view re-reads per card');
+  const card = await fnSrc('wr_scope_card_json');
+  assert(!/wr_boq|wr_open_lines|wr_on\(|wr_line_state/.test(card), 'the card builder reads the BOQ or the open lines');
+  eq(countOf(await fnSrc('wr_scope_card'), 'wr_on('), 1, 'wr_scope_card calls wr_on once');
+  assert(!(await fnSrc('wr_line_options')).match(/exists \(select 1 from wr_fits/), 'wr_line_options works out fits per scope');
+});
+
+await test('W69 (0125 I2) the Scopes view answers as 0124 did: tiles = wr_folder_counts, every card = wr_scope_card', async () => {
+  let cards = 0;
+  for (const f of [S, T, R, Pj, SAW]) {
+    const v = await callAs(OWNER, `select wr_scopes_view($1) r`, [f]);
+    const on = (await one(db, `select wr_on($1) b`, [f])).b;
+    eq(v.tiles, on ? (await one(db, `select wr_folder_counts($1) r`, [f])).r : { now: 0, hold: 0, needs: 0 }, 'tiles of ' + f);
+    for (const c of v.groups.flatMap(g => g.scopes)) {
+      eq(c, (await one(db, `select wr_scope_card($1, $2) r`, [f, c.sub_item_id])).r, 'card ' + c.sub_item_id);
+      cards++;
+    }
+    const want = on ? num((await one(db, `select count(*) n from wr_open_lines($1) o where o.still > 0
+                                            and wr_line_state(o.line_id) ->> 'why' in ('needs_scope', 'pick_scope', 'gone')`, [f])).n) : 0;
+    eq(v.to_tag.length, want, 'lines to tag of ' + f);
+    assert(v.folder.has_boq === (await one(db, `select wr_has_boq($1) b`, [f])).b, 'has_boq of ' + f);
+  }
+  assert(cards >= 10, 'cards compared: ' + cards);
+});
+
+await test('W70 (0125 I3) wr_setup lists only labor contracts linked to a worker\'s account', async () => {
+  const unlinked = (await one(db, `insert into labor_contracts (owner_id, folder_id, worker_id, worker_name, works) values ($1, $2, null, 'Not linked', '[]') returning id`, [OWNER, R])).id;
+  try {
+    const su = await callAs(OWNER, `select wr_setup($1) r`, [R]);
+    const listed = su.contracts.map(c => c.id);
+    assert(!listed.includes(unlinked), 'an unlinked contract is listed');
+    assert(listed.includes(LC) && listed.includes(LCEND) && listed.length === 2, J(listed));   // the ended one is linked: still listed, marked ended
+  } finally { await db.query(`delete from labor_contracts where id = $1`, [unlinked]); }
+});
+
+await test('W71 (0125 I2/5) Turn on / off: the op-id lock is taken before the replay lookup; a missing op id is BAD_OPERATION; a replay answers the first answer', async () => {
+  for (const f of ['wr_turn_on', 'wr_turn_off']) {
+    const s = await fnSrc(f);
+    const lock = s.indexOf("pg_advisory_xact_lock(hashtext('wr_op:' || p_op::text))"), look = s.indexOf('from wr_ops o where o.op_id = p_op');
+    assert(lock > 0 && look > lock, f + ': no op-id lock before the lookup');
+  }
+  await refused(turnOn(OWNER, null, V, { assign: [], contracts: [], started: [] }), 'BAD_OPERATION');
+  await as(db, OWNER);
+  await refused(db.query(`select wr_turn_off(null, $1)`, [V]), 'BAD_OPERATION');
+  eq(num((await one(db, `select count(*) n from wr_folders where work_folder_id = $1`, [V])).n), 0, 'a refused Turn on wrote a row');
+  const on1 = op(), off1 = op();
+  const a = await turnOn(OWNER, on1, V, { assign: [], contracts: [], started: [] });
+  eq(await turnOn(OWNER, on1, V, { assign: [], contracts: [], started: ['v-1'] }), a, 'Turn on replay');
+  await as(db, OWNER);
+  const b = (await one(db, `select wr_turn_off($1, $2) r`, [off1, V])).r;
+  const at = (await one(db, `select turned_off_at from wr_folders where work_folder_id = $1`, [V])).turned_off_at;
+  eq((await one(db, `select wr_turn_off($1, $2) r`, [off1, V])).r, b, 'Turn off replay');
+  eq(J((await one(db, `select turned_off_at from wr_folders where work_folder_id = $1`, [V])).turned_off_at), J(at), 'a replay wrote');
+  eq(num((await one(db, `select count(*) n from wr_ops where op_id in ($1, $2)`, [on1, off1])).n), 2, 'one ledger row per op');
+  assert((await one(db, `select state from wr_scopes where work_folder_id = $1 and sub_item_id = 'v-1'`, [V])).state === 'not_started', 'the replay applied its own setup');
+});
+
+await test('W72 (0125 minor) a scope card names only active teams', async () => {
+  const old = (await one(db, `insert into pr_teams (owner_id, name, active) values ($1, 'Team Old', false) returning id`, [OWNER])).id;
+  const asg = (await one(db, `insert into wr_assignments (owner_id, work_folder_id, sub_item_id, team_id) values ($1, $2, 's-a3', $3) returning id`, [OWNER, S, old])).id;
+  try {
+    eq(sc(await callAs(STAFF, `select wr_scopes_view($1) r`, [S]), 's-a3').teams, ['Team S'], 'view');
+    eq((await callAs(STAFF, `select wr_scope_detail($1, 's-a3') r`, [S])).card.teams, ['Team S'], 'detail');
+    await db.query(`update pr_teams set active = true where id = $1`, [old]);
+    eq(sc(await callAs(STAFF, `select wr_scopes_view($1) r`, [S]), 's-a3').teams, ['Team Old', 'Team S'], 'an active team is named');
+  } finally {
+    await db.query(`delete from wr_assignments where id = $1`, [asg]);
+    await db.query(`delete from pr_teams where id = $1`, [old]);
+  }
+});
+
+await test('W73 (0125 minor) wr_open_lines follows the Shopping list\'s open rule: a cancelled line or request is not open', async () => {
+  const keep = await mkLine('t-wall', 'Lime'), gone = await mkLine('t-wall', 'Chalk'), gone2 = await mkLine('t-wall', 'Talc');
+  const openIds = async () => (await all(db, `select line_id from wr_open_lines($1)`, [T])).map(x => x.line_id);
+  for (const l of [keep, gone, gone2]) assert((await openIds()).includes(l), 'open before');
+  const before = (await callAs(OWNER, `select wr_scopes_view($1) r`, [T])).tiles;
+  await db.query(`update pr_lines set status = 'cancelled' where id = $1`, [gone]);
+  await db.query(`update pr_requests set status = 'cancelled', cancelled_at = now() where id = (select request_id from pr_lines where id = $1)`, [gone2]);
+  const now = await openIds();
+  assert(now.includes(keep) && !now.includes(gone) && !now.includes(gone2), J(now));
+  const after = (await callAs(OWNER, `select wr_scopes_view($1) r`, [T])).tiles;
+  eq(after.hold, before.hold - 2, 'the cancelled lines still counted as on hold');
+  // the Shopping list agrees
+  const shopIds = (await callIn(db, BUYER, `select pur_shopping_list(null, $1, 'open') r`, [T])).map(x => x.line_id);
+  assert(shopIds.includes(keep) && !shopIds.includes(gone) && !shopIds.includes(gone2), 'Shopping list');
+});
+
+await test('W74 0125 replaces only wr_* functions, writes no BOQ, and keeps 0124\'s grants; the two new internal functions are closed', async () => {
+  const code125 = M125.replace(/--[^\n]*/g, '');
+  const names = [...code125.matchAll(/create or replace function\s+([a-z_]+)\s*\(/gi)].map(m => m[1]);
+  assert(names.length === 18 && names.every(n => n.startsWith('wr_')), 'a non-wr_ function, or a function count change: ' + names);
+  assert(!names.includes('wr_boq_scopes') && !names.includes('wr_pur_record'), 'a function that needed no change was replaced');
+  assert(!/\b(create|alter|drop)\s+table\b/i.test(code125), '0125 changes a table');
+  assert(!/(insert\s+into|update|delete\s+from)\s+boq_documents/i.test(code125), '0125 writes the BOQ');
+  const priv = async (f) => { const r = await one(db, `select has_function_privilege('authenticated', $1, 'execute') a, has_function_privilege('anon', $1, 'execute') b`, [f]); return [r.a, r.b]; };
+  for (const f of ['wr_boq_ids(uuid)', 'wr_scope_card_json(uuid,text,text,numeric,integer,boolean)', 'wr_has_boq(uuid)', 'wr_line_state(uuid)', 'wr_fits(uuid)',
+                   'wr_autopick(uuid,uuid)', 'wr_open_lines(uuid)', 'wr_apply(uuid,uuid,uuid,jsonb)', 'wr_scope_card(uuid,text)', 'wr_note_early(uuid,uuid,jsonb)']) {
+    eq([f, ...(await priv(f))], [f, false, false]);
+  }
+  for (const f of ['wr_setup(uuid)', 'wr_turn_on(uuid,uuid,jsonb)', 'wr_turn_off(uuid,uuid)', 'wr_set_scope(uuid,uuid,text,boolean,text)', 'wr_start_all(uuid,uuid,text)',
+                   'wr_tag_line(uuid,uuid,text)', 'wr_scopes_view(uuid)', 'wr_line_options(uuid)']) {
+    eq([f, ...(await priv(f))], [f, true, false]);
+  }
+  eq(await boqRows(), boqSnap5, 'a BOQ changed during the 0125 checks');
 });
 
 // W52 / W53: the two replaced purchasing functions are 0097's / 0104's text plus exactly one line

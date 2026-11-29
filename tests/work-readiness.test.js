@@ -498,6 +498,150 @@ test('R6: the purchase pop-up lists Bought early lines with Reason missing and A
   ok(/can_add_reason/.test(src) && /WR\.addReason\(/.test(src), 'add reason');
 });
 
+console.log('\nWR-X: the final review fixes (29 Nov 2026, with 0125)');
+// A sandbox with stubs for the office frame (SplitView) and RequestsAdmin; rpc answers by function name.
+function loadWith(answers, extra) {
+  const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const seen = { render: null, modal: null, lines: [], calls: [] };
+  const sb = { console, Promise, setTimeout, clearTimeout };
+  sb.window = sb; sb.globalThis = sb;
+  sb.SplitView = {
+    esc, render: (host, cfg) => { seen.render = cfg; }, toast: () => {}, error: () => {}, fill: () => {}, closePop: () => {}, form: () => {},
+    panelHtml: () => '', section: (t, h) => '<section><h3>' + esc(t) + '</h3>' + h + '</section>', facts: () => '', history: () => '',
+    nextStep: () => '', lbtn: () => '', lines: (items) => { seen.lines.push(items); return ''; },
+    page: (panel, opts) => { const body = { innerHTML: '', on: {}, addEventListener(k, f) { this.on[k] = f; } }; seen.body = body; return body; },
+  };
+  sb.RequestsAdmin = {
+    esc, formatQty: (n) => String(n), formatManila: () => '', formatDay: () => '',
+    rpc: async (name, args) => {
+      seen.calls.push(name);
+      const a = answers[name];
+      if (a instanceof Error || (a && a.__reject)) throw a;
+      return typeof a === 'function' ? a(args) : a;
+    },
+    modal: (opts) => { seen.modal = opts; }, fail: () => {}, errorMessage: (e) => 'RA: ' + ((e && e.message) || e),
+  };
+  Object.assign(sb, extra || {});
+  vm.createContext(sb);
+  vm.runInContext(read(path.join(JS_DIR, 'work-readiness.js')), sb, { filename: 'work-readiness.js' });
+  vm.runInContext(read(path.join(JS_DIR, 'work-readiness-screen.js')), sb, { filename: 'work-readiness-screen.js' });
+  vm.runInContext(read(path.join(JS_DIR, 'work-readiness-setup.js')), sb, { filename: 'work-readiness-setup.js' });
+  return { sb, WR: sb.WR, seen };
+}
+const tick = () => new Promise(r => setTimeout(r, 0));
+
+test('X1: WR.serverMissing spots a server without the wr_* functions (PGRST202 / 42883 / "Could not find the function")', () => {
+  const { WR } = loadWith({});
+  ok(WR.serverMissing({ code: 'PGRST202', message: 'x' }), 'PGRST202');
+  ok(WR.serverMissing({ code: '42883', message: 'function wr_office_folders(uuid) does not exist' }), '42883');
+  ok(WR.serverMissing({ message: 'Could not find the function public.wr_office_folders(p_project) in the schema cache' }), 'message');
+  ok(!WR.serverMissing({ code: 'P0001', message: 'OFFICE_REQUIRED' }) && !WR.serverMissing(null) && !WR.serverMissing('boom'), 'other errors');
+});
+test('X2: WR.ERRORS holds exactly the codes the wr_* functions raise; purchasing codes are worded by RequestsAdmin', () => {
+  const sql = ['0124_work_readiness.sql', '0125_work_readiness_fixes.sql'].map(f => read(path.join(ROOT, 'supabase/migrations', f))).join('\n');
+  const raised = new Set();
+  for (const chunk of sql.split(/create or replace function /i).slice(1)) {
+    if (!/^wr_/.test(chunk)) continue;
+    for (const m of chunk.split(/\n\$\$;/)[0].matchAll(/raise exception '([A-Z_]+)'/g)) raised.add(m[1]);
+  }
+  raised.delete('WR_PREVIEW_DONE');   // the preview's own roll-back signal, never shown
+  const { WR } = loadWith({});
+  eq(Object.keys(WR.ERRORS).sort(), [...raised].sort(), 'ERRORS keys');
+  for (const c of ['ASSIGNED_TO_OTHER', 'EXTRA_REASON_REQUIRED', 'BAD_PORTION', 'LINE_CLOSED', 'BUYER_REQUIRED']) {
+    ok(!(c in WR.ERRORS), c + ' is a purchasing code');
+    eq(WR.errorMessage({ message: c }), 'RA: ' + c, c + ' falls through');
+  }
+  eq(WR.errorMessage({ message: 'OFFICE_REQUIRED' }), 'Only the office can do this.', 'a wr code');
+});
+test('X3: a scope that fits is marked "fits this request" (a contract, a team or a position)', () => {
+  const { WR } = loadWith({});
+  const h = WR.choiceHtml([{ sub_item_id: 'a', label: 'A', cost_label: 'C', fits: true }, { sub_item_id: 'b', label: 'B', cost_label: 'C', fits: false }]);
+  ok(/fits this request/.test(h) && !/fits this team/.test(h), h);
+  ok(h.indexOf('value="a"') < h.indexOf('value="b"'), 'fits first');
+});
+atest('X4: Scopes screen: no "BOQ" without a %, "Start 1 scope" for one, On hold items gold in the pop-up', async () => {
+  const view = { folder: { id: 'F', name: 'Main', enabled: true, has_boq: true }, tiles: { now: 1, hold: 2, needs: 0 }, to_tag: [], bought_early_allowed: false,
+    groups: [{ cost_item_id: 'c1', label: 'Arch', division_no: 'II', scopes: [
+      { sub_item_id: 'a', label: 'A', state: 'started', pct: null, teams: [], positions: [], now: 1, hold: 0, changed_by_name: 'Ana', changed_via: 'office' },
+      { sub_item_id: 'b', label: 'B', state: 'not_started', pct: 40.4, teams: [], positions: [], now: 0, hold: 1 },
+      { sub_item_id: 'd', label: 'D', state: 'not_started', pct: null, teams: [], positions: [], now: 0, hold: 0 }] },
+      { cost_item_id: 'c2', label: 'Str', division_no: 'III', scopes: [{ sub_item_id: 'x', label: 'X', state: 'not_started', pct: 0, teams: [], positions: [], now: 0, hold: 1 }] }] };
+  const detail = { card: { sub_item_id: 'b', label: 'B', state: 'not_started', teams: [], positions: [], pct: 40 }, history: [],
+    items: [{ line_id: 'l1', description: 'Cement', unit: 'bag', still_to_buy: 3, state: 'hold' }, { line_id: 'l2', description: 'Sand', unit: 'm3', still_to_buy: 1, state: 'now' }] };
+  const { sb, seen } = loadWith({ pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
+    wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, enabled: true, has_boq: true }],
+    wr_scopes_view: view, wr_counts: { needs_scope: 0 }, wr_scope_detail: detail });
+  const handlers = {};
+  const host = { innerHTML: '', querySelector: () => ({}),
+    querySelectorAll: (sel) => sel === '[data-wr-startall]' ? ['c1', 'c2'].map(id => ({ dataset: { wrStartall: id }, addEventListener: (k, f) => { handlers[id] = f; } })) : [] };
+  await sb.WorkReadinessScreen.render(host);
+  const rows = seen.render.groups[0].rows;
+  eq(rows.map(r => r.meta), ['Started by Ana', 'BOQ 40% done · not started', 'Not started'], 'meta');
+  ok(rows.every(r => !/^BOQ (started|not started)/.test(r.meta)), 'BOQ without a %');
+  handlers.c1({ stopPropagation() {} });
+  eq(seen.modal.title, 'Start all 2 scopes of Arch?', 'plural');
+  handlers.c2({ stopPropagation() {} });
+  eq(seen.modal.title, 'Start 1 scope of Str?', 'singular');
+  const panel = { dataset: { svId: '1' }, isConnected: true, innerHTML: '', querySelector: () => null };
+  seen.render.onSelect('s:b', panel, {});
+  for (let i = 0; i < 5 && !seen.lines.length; i++) await tick();
+  const items = seen.lines[0];
+  eq(items.map(i => i.pills[0]), [{ text: 'On hold', tone: 'gold' }, { text: 'Can buy now', tone: 'done' }], 'item pills');
+});
+atest('X5: Setup › Projects hides the Work readiness section quietly when the server has no wr_* functions; other errors are shown', async () => {
+  const run = async (err) => {
+    const slot = { hidden: false, children: { length: 1 }, classList: { contains: (c) => c === 'req-pswitches' } };
+    const host = { innerHTML: 'Loading…', hidden: false, parentElement: slot };
+    const { sb } = loadWith({ wr_office_folders: Object.assign(err, { __reject: true }) }, { currentUserRole: 'owner' });
+    sb.document = { getElementById: () => host };
+    const sec = sb.WR.setupSection({ folder_id: 'P', name: 'Proj' }, { panel: {} });
+    await sec.mount();
+    return { host, slot };
+  };
+  const a = await run(Object.assign(new Error('Could not find the function public.wr_office_folders(p_project) in the schema cache'), { code: 'PGRST202' }));
+  eq([a.host.innerHTML, a.slot.hidden], ['', true], 'missing server: hidden, no text');
+  const b = await run(new Error('OFFICE_REQUIRED'));
+  ok(/Only the office can do this\./.test(b.host.innerHTML) && b.slot.hidden === false, 'other errors are shown: ' + b.host.innerHTML);
+});
+atest('X6: the setup: "on hold until their scope starts"; only linked contracts, with the short empty text; a started scope stays ticked and cannot be unticked', async () => {
+  const slot = { hidden: false, children: { length: 1 }, classList: { contains: () => true } };
+  const host = { innerHTML: '', hidden: false, parentElement: slot };
+  const setup = { enabled: true, folder: { id: 'F', name: 'Main', is_main: true }, teams: [], positions: [], contracts: [],
+    scopes: [{ sub_item_id: 'a', label: 'A', cost_item_id: 'c', cost_label: 'Arch', division_no: 'II', started: true, open_items: 0, teams: [], positions: [] },
+             { sub_item_id: 'b', label: 'B', cost_item_id: 'c', cost_label: 'Arch', division_no: 'II', started: false, open_items: 2, teams: [], positions: [] }] };
+  const { sb, seen } = loadWith({ wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, has_boq: true, enabled: true, now: 1, hold: 2, needs: 0 }],
+    wr_setup: setup, wr_setup_preview: { now: 0, hold: 0, needs: 0 } }, { currentUserRole: 'owner' });
+  sb.document = { getElementById: () => host };
+  const sec = sb.WR.setupSection({ folder_id: 'P', name: 'Proj' }, { panel: {} });
+  await sec.mount();
+  ok(/items are on hold until their scope starts/.test(host.innerHTML) && !/wait/i.test(host.innerHTML), host.innerHTML);
+  ok(sec.onClick({ closest: (s) => s === '[data-wr-edit]' ? { dataset: { wrEdit: 'F' }, disabled: false } : null }), 'Edit setup opens');
+  for (let i = 0; i < 5 && !seen.body; i++) await tick();
+  const next = () => seen.body.on.click({ target: { closest: () => ({ dataset: {}, hasAttribute: (n) => n === 'data-wr-next' }) } });
+  seen.body.contains = () => true;
+  next();
+  ok(/No labor contract on this project is linked to a worker yet\./.test(seen.body.innerHTML), 'step 2 empty text');
+  next();
+  const html = seen.body.innerHTML;
+  ok(/data-wr-start="a" checked disabled>/.test(html) && /Switch it back on the Scopes screen\./.test(html), 'started scope locked: ' + html);
+  ok(/data-wr-start="b">/.test(html), 'a scope not started stays free to tick');
+});
+test('X7: every JS / CSS file Work Readiness changed is cache-busted on or after 29 Nov 2026', () => {
+  const html = read(path.join(ROOT, 'admin.html'));
+  for (const f of ['css/purchasing-admin.css', 'css/requests-admin.css', 'js/admin.js', 'js/purchasing-admin-list.js', 'js/purchasing-admin-purchases.js',
+                   'js/purchasing-admin-record.js', 'js/requests-admin-core.js', 'js/requests-admin-detail.js', 'js/requests-admin-setup.js', 'js/split-view.js',
+                   'js/work-readiness-screen.js', 'js/work-readiness-setup.js', 'js/work-readiness.js']) {
+    const vs = [...html.matchAll(new RegExp(f.replace(/[.]/g, '\\.') + '\\?v=(\\d{8}[a-z]?)', 'g'))].map(m => m[1]);
+    ok(vs.length === 1, f + ': ' + vs.length + ' tags');
+    ok(vs[0] >= '20261129a', f + ' still at ' + vs[0]);
+  }
+});
+test('X8: css: the setup chip sets its font parts one by one (no invalid "font: 600 13px inherit")', () => {
+  const css = read(path.join(ROOT, 'css/requests-admin.css'));
+  ok(!/font:\s*600 13px inherit/.test(css), 'invalid shorthand');
+  ok(/\.wr-chip \{[^}]*font-weight: 600; font-size: 13px; font-family: inherit;/.test(css), 'chip font');
+});
+
 Promise.all(pending).then(() => {
   console.log('\n──────────────────────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');

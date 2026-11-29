@@ -1336,7 +1336,7 @@ The owner's checks — **outside the money model**: nothing here writes an expen
 | `pur_op_reserve(op)` | accounts that may use Add Expense (`pur_actor_owner('expenses_form')`) | Registers a save's id before it is sent; again is harmless |
 | `pur_op_recover()` | the same | For the **calling** account: every registered save the server has no answer for is cancelled for good (`pur_op_cancel`, under the lock recording takes — its first request arriving later is refused, `OP_CANCELLED`) or found recorded; returns `{cancelled, recorded}`. Used only when the browser cannot read a save's id (damaged storage) — an absent row in a list proves nothing |
 
-## Work Readiness (0124)
+## Work Readiness (0124, fixes 0125)
 
 Which BOQ scopes (BOQ sub-items) have started, per project, so request lines of unstarted scopes read **On hold**. **Outside the money model**: nothing here is an expense, purchase, cover, payment or budget, and the server never refuses a purchase over it. All ten tables have **RLS on, no policies, and all privileges revoked** from `anon`/`authenticated`; reached only through the `wr_*` functions from `js/work-readiness*.js`. `work_folder_id` is a `folders.id` (Project Control; never a `construction_projects.id`). The BOQ is read, never written.
 
@@ -1347,13 +1347,21 @@ Which BOQ scopes (BOQ sub-items) have started, per project, so request lines of 
 | `wr_scope_events` | History of scope changes: `id`, `owner_id`, `work_folder_id`, `sub_item_id`, `label`, `from_state`, `to_state`, `via`, `note`, `actor_id`, `created_at` |
 | `wr_assignments` | Who works a scope: `id`, `owner_id`, `work_folder_id`, `sub_item_id`, exactly one of `team_id` -> `pr_teams` or `position` (check), `created_at` |
 | `wr_contract_scopes` | Which scope a labor contract's work covers: `labor_contract_id` -> `labor_contracts` (cascade), `work_name`, `sub_item_id`; unique (contract, lower(trim(work_name)), sub item) |
-| `wr_line_scopes` | `line_id` PK -> `pr_lines` (cascade): `work_folder_id`, `sub_item_id` (null = no scope), `pick_from text[]`, `source` `contract`/`team`/`position`/`picked`/`office`/`none`, `set_by/at`. A line with no scope is never On hold. Filled by the `wr_lines_autopick` trigger on `pr_lines` insert |
-| `wr_line_scope_events` | History of a line's scope: `line_id` (plain), `from_sub_item`, `to_sub_item`, `source`, `actor_id`, `created_at` |
+| `wr_line_scopes` | `line_id` PK -> `pr_lines` (cascade): `work_folder_id`, `sub_item_id` (null = no scope), `pick_from text[]`, `source` `contract`/`team`/`position`/`picked`/`office`/`none`, `set_by/at`. On a project that is on, a material line with no scope **is On hold**: **Needs a scope** (no row, or no scope and an empty `pick_from`) or **Pick a scope** (no scope, `pick_from` lists the candidates). Filled by the `wr_lines_autopick` trigger on `pr_lines` insert |
+| `wr_line_scope_events` | History of a line's scope: `id`, `owner_id`, `line_id` (plain), `from_sub_item`, `to_sub_item`, `source`, `actor_id`, `created_at` |
 | `wr_early_buys` | A purchase for a line whose scope had not started: `purchase_id` -> `purchases`, `request_line_id` -> `pr_lines` (unique pair), `sub_item_id`, `scope_label`, `reason` (null or 1-300 chars; null reads **Reason missing**), `via` `office`/`phone`, `recorded_by/at` (the purchase's buyer, `coalesce(bought_by, recorded_by)`), `reason_by/at`. Listed while its purchase is recorded and still links the line. Written by `wr_note_early` (called from `pur_cover_lines`); reason added once by `wr_add_reason` |
 | `wr_reason_events` | One row per reason added: `early_id` -> `wr_early_buys`, `actor_id`, `created_at` |
 | `wr_ops` | Run-once ledger: `op_id` PK, `owner_id`, `actor_id`, `kind`, `result` jsonb, `created_at`. A retry returns the stored answer |
 
 Functions: `wr_line_state` / `wr_lines_state` (Can buy now / On hold per line; tools never), `wr_boq_scopes` / `wr_has_boq` (read the BOQ), `wr_setup` / `wr_setup_preview` / `wr_turn_on` / `wr_turn_off`, `wr_set_scope` / `wr_start_all` / `wr_tag_line`, office reads (`wr_office_folders`, `wr_scopes_view`, `wr_scope_detail`, `wr_line_options`, `wr_counts`), and the purchase side: `wr_pur_record` / `wr_pur_correct` / `wr_pur_replace` (wrappers that pass reasons), `wr_bought_early`, `wr_add_reason`. `pur_shopping_list` returns one extra key, `scope`. Pilot cleanup scripts must delete `wr_early_buys` / `wr_reason_events` before `purchases` / `pr_lines`.
+
+**0125 (fixes; 0124 is never edited).** `create or replace function` only, same signatures and grants, no table change, no `pur_*` function touched:
+- `wr_note_early` notes an early buy for every request line the purchase **links** (not only the ones it covers yet), so a reason typed for a different-unit or substitute line is stored at recording; the later unit check finds the row and leaves it (`on conflict do nothing`). A line whose history entry covered something is still skipped.
+- New internal `wr_boq_ids(folder)`: `wr_boq_scopes`'s rows (same document, same first-in-BOQ-order rule, same order) without the % sum. `wr_has_boq` and every "is this scope in the BOQ / what is its name" lookup use it (`wr_line_state`, `wr_fits`, `wr_autopick`, `wr_apply`, `wr_set_scope`, `wr_start_all`, `wr_tag_line`, `wr_line_options`); `wr_boq_scopes` stays where the % is shown (`wr_setup`, `wr_scope_card`, `wr_scopes_view`). `wr_line_state` reads the BOQ once. `wr_scopes_view` reads the BOQ, the open lines and `wr_on` once, works out each open line's state once, and builds its cards with the new internal `wr_scope_card_json` (which `wr_scope_card` also uses).
+- `wr_setup.contracts` lists only labor contracts linked to a worker (`labor_contracts.worker_id` set) — the only ones the automatic pick can match.
+- `wr_open_lines` uses the Shopping list's open rule: the line `open` and its request `submitted`.
+- `wr_turn_on` / `wr_turn_off` take the op-id advisory lock like the other `wr_*` writes (a missing op id is `BAD_OPERATION`).
+- A scope card names only active teams.
 
 ## Billing Acknowledgement Receipts (0114)
 

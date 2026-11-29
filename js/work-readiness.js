@@ -27,29 +27,33 @@
         title: 'Work readiness',
     };
 
-    // The server's refusals, in the office's words.
+    // The wr_* functions' own refusals, in the office's words. Purchasing's
+    // codes are not here: a purchase's refusal is worded by Purchasing.
     const ERRORS = {
         BAD_SCOPE: 'That scope is no longer in the BOQ. Reload the page.',
         BAD_LINE: 'That item cannot be given a scope.',
         BAD_NOTE: 'The note can be up to 300 characters.',
         BAD_REASON: 'The reason must be 1 to 300 characters.',
         BAD_OPERATION: 'Something went wrong. Reload the page and try again.',
-        BAD_PORTION: 'That purchase does not fit the request line.',
         BAD_SETUP: 'The setup is not valid. Check it and try again.',
-        ASSIGNED_TO_OTHER: 'That item is already covered by another purchase.',
-        EXTRA_REASON_REQUIRED: 'Say why this was bought before its scope started.',
         REASON_SET: 'A reason has already been added. It cannot be changed.',
         NOT_FOUND: 'This record is no longer listed. Reload the page.',
         NOT_ALLOWED: 'Your account cannot do this.',
         NOT_OFFICE: 'Only the office can do this.',
         OFFICE_REQUIRED: 'Only the office can do this.',
         OWNER_REQUIRED: 'Only an owner account can do this.',
-        BUYER_REQUIRED: 'Only a buyer can do this.',
         BUYER_OR_OWNER: 'Only an owner account or a buyer can see this.',
         FOLDER_NOT_FOUND: 'That project was not found. Reload the page.',
-        LINE_CLOSED: 'That item is already closed.',
         NO_BOQ: 'This project has no saved BOQ yet.',
     };
+
+    // The server has no wr_* functions yet (0124 not applied): PostgREST's
+    // "Could not find the function", or Postgres's undefined function.
+    function serverMissing(error) {
+        const code = error && error.code;
+        const text = String((error && (error.message || error.details)) || (typeof error === 'string' ? error : '') || '');
+        return code === 'PGRST202' || code === '42883' || /could not find the function/i.test(text);
+    }
 
     function errorMessage(error) {
         const text = String((error && (error.message || error.error_description || error.error)) || (typeof error === 'string' ? error : '') || '');
@@ -162,7 +166,7 @@
         const esc = root.SplitView.esc;
         const list = (options || []).filter(o => o.fits).concat((options || []).filter(o => !o.fits));
         return list.map(o => '<label class="att-label att-span"><span><input type="radio" name="scope" value="' + esc(o.sub_item_id) + '"> ' +
-            esc(o.label) + '</span><span class="req-muted"> ' + esc(o.cost_label || '') + (o.fits ? ' · fits this team' : '') + '</span></label>').join('');
+            esc(o.label) + '</span><span class="req-muted"> ' + esc(o.cost_label || '') + (o.fits ? ' · fits this request' : '') + '</span></label>').join('');
     }
 
     // Tag a line with the scope chosen in a form made by choiceHtml; throws if none.
@@ -211,7 +215,7 @@
         return saved === true;
     }
 
-    root.WR = { WORDS, ERRORS, errorMessage, chip, reasonLabel, filterLines, shopSwitch, newOp, rpc, lineStates,
+    root.WR = { WORDS, ERRORS, errorMessage, serverMissing, chip, reasonLabel, filterLines, shopSwitch, newOp, rpc, lineStates,
                 choiceHtml, tagFromForm, pickScope, record, correct, replace, boughtEarly, addReason, counts };
 
     // The red "needs you" count on Requests › Scopes: items that still need a scope.

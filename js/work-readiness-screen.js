@@ -51,7 +51,10 @@
             id: 's:' + sc.sub_item_id,
             title: sc.label,
             sub: who,
-            meta: (sc.pct === null || sc.pct === undefined ? 'BOQ ' : 'BOQ ' + Math.round(Number(sc.pct)) + '% done · ') + by,
+            // no BOQ % for this scope: just who started it (never "BOQ started by …")
+            meta: sc.pct === null || sc.pct === undefined
+                ? by.charAt(0).toUpperCase() + by.slice(1)
+                : 'BOQ ' + Math.round(Number(sc.pct)) + '% done · ' + by,
             right: n ? n + (started ? ' can buy now' : ' on hold') : 'nothing requested',
             pill: started ? { text: WR.WORDS.started, tone: 'check' } : { text: WR.WORDS.notStarted, tone: 'gold' },
             nextLabel: started ? '' : WR.WORDS.startIt,
@@ -201,7 +204,7 @@
         if (!left) return;
         const op = WR.newOp();
         RA.modal({
-            title: 'Start all ' + left + ' scopes of ' + g.label + '?',
+            title: (left === 1 ? 'Start 1 scope of ' : 'Start all ' + left + ' scopes of ') + g.label + '?',
             sub: 'Their unbought items move to Can buy now. Scopes already started are left alone.',
             body: '',
             submitLabel: WR.WORDS.startAll,
@@ -238,7 +241,7 @@
         const items = (d.items || []).map(i => ({
             t: i.description,
             s: RA.formatQty(i.still_to_buy) + ' ' + (i.unit || '') + ' still to buy',
-            pills: [i.state === 'now' ? { text: WR.WORDS.canBuy, tone: 'done' } : { text: WR.WORDS.onHold, tone: 'none' }],
+            pills: [i.state === 'now' ? { text: WR.WORDS.canBuy, tone: 'done' } : { text: WR.WORDS.onHold, tone: 'gold' }],
         }));
         SV.fill(panel, SV.panelHtml({
             kicker: 'Scope' + (group ? ' · ' + groupTitle(group) : ''),

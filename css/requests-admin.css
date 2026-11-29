@@ -700,5 +700,5 @@
 .wr-steps li { padding: 5px 12px; border-radius: 999px; background: #F4F4F1; color: #6C6C70; font-weight: 600; font-size: 13.5px; }
 .wr-steps li[aria-current] { background: #EAF2EC; color: #1A5C3A; }
 .wr-row { padding: 8px 0; border-bottom: 1px solid #ECECEA; }
-.wr-chip { border: 1px solid #DCDCDA; background: #fff; border-radius: 999px; padding: 4px 10px; margin: 2px 0; font: 600 13px inherit; color: #3A3A3C; cursor: pointer; }
+.wr-chip { border: 1px solid #DCDCDA; background: #fff; border-radius: 999px; padding: 4px 10px; margin: 2px 0; font-weight: 600; font-size: 13px; font-family: inherit; color: #3A3A3C; cursor: pointer; }
 .wr-chip.is-on { border-color: #1A5C3A; background: #EAF2EC; color: #1A5C3A; }

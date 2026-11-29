@@ -399,14 +399,16 @@ console.log('\nsplit-view: wired into admin.html');
 
 test('the frame is loaded before the Requests scripts, cache-busted', () => {
   const h = src('admin.html');
+  // Changed again by Work Readiness (29 Nov 2026).
   for (const f of ['js/admin.js', 'js/requests-admin-core.js'])
-    ok(h.includes(f + '?v=20261116b'), f + ' cache-busted');
+    ok(h.includes(f + '?v=20261129a'), f + ' cache-busted');
   // Changed again by the Attendance cards plan (16 Nov 2026).
   for (const f of ['css/attendance-admin.css', 'js/attendance-admin.js', 'js/app-updates-admin.js'])
     ok(h.includes(f + '?v=20261116c'), f + ' cache-busted');
-  // Changed again by the Requests Queue and Purchasing updates (PR #48, 25 Nov 2026).
+  // Changed again by the Requests Queue and Purchasing updates (PR #48, 25 Nov 2026);
+  // split-view.js and requests-admin-detail.js again by Work Readiness (29 Nov 2026).
   for (const [f, v] of [['js/split-view.js', '20261129a'], ['css/split-view.css', '20261125c'],
-                        ['js/requests-admin-queue.js', '20261125a'], ['js/requests-admin-detail.js', '20261125a']])
+                        ['js/requests-admin-queue.js', '20261125a'], ['js/requests-admin-detail.js', '20261129a']])
     ok(h.includes(f + '?v=' + v), f + ' cache-busted');
   ok(h.indexOf('js/split-view.js') < h.indexOf('js/requests-admin-core.js'), 'order');
   ok(h.indexOf('css/split-view.css') > h.indexOf('css/admin-renovation.css'), 'frame styles after the shared renovation styles');
