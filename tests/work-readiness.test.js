@@ -24,6 +24,10 @@ function test(name, fn) {
   try { fn(); passed++; console.log('  ok  ' + name); }
   catch (e) { failed++; failures.push(name + ' — ' + e.message); console.log('  FAIL ' + name + '\n       ' + e.message); }
 }
+const pending = [];
+function atest(name, fn) {
+  pending.push(fn().then(() => { passed++; console.log('  ok  ' + name); }, (e) => { failed++; failures.push(name + ' - ' + e.message); console.log('  FAIL ' + name + '\n       ' + e.message); }));
+}
 function ok(c, m) { if (!c) throw new Error(m || 'expected truthy'); }
 function eq(a, b, label) {
   const x = JSON.stringify(a), y = JSON.stringify(b);
@@ -194,8 +198,43 @@ function loadDetail() {
   vm.createContext(sandbox);
   vm.runInContext(read(path.join(JS_DIR, 'work-readiness.js')), sandbox, { filename: 'work-readiness.js' });
   vm.runInContext(read(path.join(JS_DIR, 'requests-admin-detail.js')), sandbox, { filename: 'requests-admin-detail.js' });
+  loadDetail.sandbox = sandbox;
   return sandbox.RequestsAdmin;
 }
+// A fake panel holding one slot per line; patching replaces the slot's html.
+function fakePanel(ids) {
+  const slots = {};
+  ids.forEach(i => { slots[i] = { html: '', set outerHTML(v) { this.html = v; } }; });
+  return { slots, querySelector: (sel) => slots[(sel.match(/"([^"]+)"/) || [])[1]] || null };
+}
+atest('D4: no WR, or a failing lineStates, leaves the slots empty and never throws', async () => {
+  const RA = loadDetail();
+  const sb = loadDetail.sandbox;
+  const req = { lines: [{ id: 'A', kind: 'material' }] };
+  const noop = fakePanel(['A']);
+  sb.WR = undefined;
+  eq(RA.scopeHtml(req.lines[0], { state: 'hold', why: 'needs_scope' }), '', 'no WR: no scope html');
+  const s1 = {};
+  await RA.applyScopes(noop, req, s1, () => true);
+  eq(s1, {}, 'no WR scopes');
+  eq(noop.slots.A.html, '', 'no WR slot');
+  const RA2 = loadDetail(); const sb2 = loadDetail.sandbox;
+  sb2.WR.lineStates = async () => { throw new Error('down'); };
+  const p2 = fakePanel(['A']); const s2 = {};
+  await RA2.applyScopes(p2, req, s2, () => true);
+  eq(s2, {}, 'failing scopes'); eq(p2.slots.A.html, '', 'failing slot');
+});
+atest('D5: an answer arriving after another request opened does not patch it; a current one does', async () => {
+  const RA = loadDetail(); const sb = loadDetail.sandbox;
+  sb.WR.lineStates = async () => ({ A: { state: 'hold', why: 'needs_scope' } });
+  const req = { lines: [{ id: 'A', kind: 'material' }] };
+  const stale = fakePanel(['A']); const sS = {};
+  await RA.applyScopes(stale, req, sS, () => false);
+  eq(stale.slots.A.html, '', 'stale not patched'); eq(sS, {}, 'stale scopes kept out');
+  const cur = fakePanel(['A']); const sC = {};
+  await RA.applyScopes(cur, req, sC, () => true);
+  ok(/Needs a scope/.test(cur.slots.A.html), 'current patched'); ok(sC.A, 'scopes kept for redraw');
+});
 test('D1: the detail calls WR.lineStates once per request, never per line', () => {
   const src = read(path.join(JS_DIR, 'requests-admin-detail.js'));
   eq((src.match(/WR\.lineStates\(/g) || []).length, 1, 'call count');
@@ -222,10 +261,12 @@ test('D3: scope html per reason; tools and off/no_boq show nothing; server text 
   eq(RA.scopeHtml({ id: 'T', kind: 'tool' }, { state: 'hold', why: 'needs_scope' }), '', 'tool');
 });
 
-console.log('\n──────────────────────────────────────');
-console.log(passed + ' passed, ' + failed + ' failed');
-if (failed) {
-  console.log('\nFAILED:');
-  failures.forEach(f => console.log('  ✗ ' + f));
-  process.exit(1);
-}
+Promise.all(pending).then(() => {
+  console.log('\n──────────────────────────────────────');
+  console.log(passed + ' passed, ' + failed + ' failed');
+  if (failed) {
+    console.log('\nFAILED:');
+    failures.forEach(f => console.log('  ✗ ' + f));
+    process.exit(1);
+  }
+});

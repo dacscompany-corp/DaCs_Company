@@ -107,6 +107,15 @@
     }
     RA.scopeHtml = scopeHtml;
 
+    // What the card holds for a line: its scope, or an empty slot a late answer
+    // can fill. No slot at all without Work Readiness, or for a tool.
+    function slotHtml(line, st) {
+        const full = scopeHtml(line, st);
+        if (full) return full;
+        if (!root.WR || line.kind === 'tool') return '';
+        return '<div class="req-line-scope" data-scope-line="' + esc(line.id) + '"></div>';
+    }
+
     // One call for the whole request. Fails quietly: the Queue must work without it.
     async function loadScopes(req) {
         const ids = (req.lines || []).filter(l => l.kind !== 'tool').map(l => l.id);
@@ -114,6 +123,20 @@
         try { return (await root.WR.lineStates(ids)) || {}; }
         catch (e) { return {}; }
     }
+
+    // The pop-up is already drawn; when the answer comes, fill each line's slot.
+    // isCurrent(): this panel is still the one showing this request.
+    async function applyScopes(panel, req, scopes, isCurrent) {
+        const got = await loadScopes(req);
+        if (!isCurrent()) return;
+        Object.assign(scopes, got);
+        (req.lines || []).forEach(l => {
+            if (!scopes[l.id]) return;
+            const slot = panel.querySelector('[data-scope-line="' + l.id + '"]');
+            if (slot) slot.outerHTML = scopeHtml(l, scopes[l.id]) || slot.outerHTML;
+        });
+    }
+    RA.applyScopes = applyScopes;
 
     function lineCard(line, photos, scopes) {
         const st = RA.lineState(line);
@@ -151,7 +174,7 @@
               (line.urgent ? fact('Why urgent', esc(line.urgent_reason)) : '') +
               (line.notes ? fact('Notes', esc(line.notes)) : '') +
             '</dl>' +
-            scopeHtml(line, (scopes || {})[line.id]) +
+            slotHtml(line, (scopes || {})[line.id]) +
             (linePhotos.length ? '<div class="req-photos">' + linePhotos.map(photoImg).join('') + '</div>' : '') +
             '<div class="req-line-acts">' + acts.join('') + '</div>' +
             '</div>' +
@@ -484,7 +507,7 @@
                 try { next = await root.WR.pickScope(line.id); } catch (err) { next = null; }
                 if (next && scopes) scopes[line.id] = next;
                 const slot = ctx.stillShowing() ? panel.querySelector('[data-scope-line="' + line.id + '"]') : null;
-                if (slot && next) slot.outerHTML = scopeHtml(line, next);
+                if (slot && next) slot.outerHTML = slotHtml(line, next);
                 else b.disabled = false;
             }
             else if (act === 'conflict') {
@@ -520,9 +543,9 @@
         // The pop-up was closed, or another item opened, while this loaded.
         if (!panel.isConnected || panel.dataset.svId !== id) return;
         if (!req) { SV.error(panel, RA.errorMessage({ message: 'NOT_FOUND' })); return; }
-        const scopes = await loadScopes(req);
-        if (!panelLoads.isLatest(mine) || !panel.isConnected || panel.dataset.svId !== id) return;
+        const scopes = {};
         draw(panel, req, hooks, scopes);
+        applyScopes(panel, req, scopes, () => panelLoads.isLatest(mine) && panel.isConnected && panel.dataset.svId === id).catch(() => {});
     }
 
     RA.renderRequestPanel = renderRequestPanel;
