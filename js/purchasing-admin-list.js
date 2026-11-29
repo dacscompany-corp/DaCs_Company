@@ -283,9 +283,9 @@
     function drawList(host, me, opts) {
         const { batches, lines, projects } = listData;
         const reload = () => renderList(host, me, { refreshPanel: true });
-        const sw = root.WR ? root.WR.shopSwitch(lines) : { show: false };
+        const sw = root.WR && root.WR.shopSwitch ? root.WR.shopSwitch(lines) : { show: false };
         const mode = sw.show ? PA.shopFilterGet() : 'all';
-        const shown = PA.filterList(root.WR ? root.WR.filterLines(lines, mode) : lines, { text: ui.text, mineOnly: ui.mine, unassignedOnly: ui.unassigned, urgentOnly: ui.urgent, userId: me.userId });
+        const shown = PA.filterList(sw.show ? root.WR.filterLines(lines, mode) : lines, { text: ui.text, mineOnly: ui.mine, unassignedOnly: ui.unassigned, urgentOnly: ui.urgent, userId: me.userId });
         if (opts && opts.leaveSelection && ui.lineSel && !shown.some(l => l.line_id === ui.lineSel)) ui.lineSel = null;
         const pickedCount = Object.keys(ui.picked).filter(k => ui.picked[k] && lines.some(l => l.line_id === k)).length;
         const wrSwitch = !sw.show ? '' :

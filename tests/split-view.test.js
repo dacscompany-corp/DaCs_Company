@@ -405,7 +405,7 @@ test('the frame is loaded before the Requests scripts, cache-busted', () => {
   for (const f of ['css/attendance-admin.css', 'js/attendance-admin.js', 'js/app-updates-admin.js'])
     ok(h.includes(f + '?v=20261116c'), f + ' cache-busted');
   // Changed again by the Requests Queue and Purchasing updates (PR #48, 25 Nov 2026).
-  for (const [f, v] of [['js/split-view.js', '20261125b'], ['css/split-view.css', '20261125c'],
+  for (const [f, v] of [['js/split-view.js', '20261129a'], ['css/split-view.css', '20261125c'],
                         ['js/requests-admin-queue.js', '20261125a'], ['js/requests-admin-detail.js', '20261125a']])
     ok(h.includes(f + '?v=' + v), f + ' cache-busted');
   ok(h.indexOf('js/split-view.js') < h.indexOf('js/requests-admin-core.js'), 'order');
