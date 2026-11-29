@@ -626,6 +626,60 @@ atest('X6: the setup: "on hold until their scope starts"; only linked contracts,
   ok(/data-wr-start="a" checked disabled>/.test(html) && /Switch it back on the Scopes screen\./.test(html), 'started scope locked: ' + html);
   ok(/data-wr-start="b">/.test(html), 'a scope not started stays free to tick');
 });
+console.log('\nWR-P: started from a phone (Release 2)');
+test('WR-P1: the Scopes nav count adds needs_scope and phone_unseen', () => {
+  const { WR } = loadWith({});
+  eq(WR.navCount({ needs_scope: 3, phone_unseen: 2 }), 5, 'sum');
+  eq(WR.navCount({ needs_scope: 3 }), 3, 'older server');
+  eq(WR.navCount(null), null, 'no answer');
+});
+atest('WR-P1b: the registered scopes counter returns the sum', async () => {
+  const reg = {};
+  const sb = { NavCounts: { register: (k, f) => { reg[k] = f; } } };
+  sb.window = sb; vm.createContext(sb);
+  vm.runInContext(read(path.join(JS_DIR, 'work-readiness.js')), sb, { filename: 'work-readiness.js' });
+  sb.RequestsAdmin = { rpc: async () => ({ needs_scope: 4, phone_unseen: 1 }) };
+  eq(await reg.scopes(), 5, 'nav count');
+});
+atest('WR-P2: a server without wr_phone_starts hides the group quietly; other failures are thrown', async () => {
+  const miss = Object.assign(new Error('Could not find the function public.wr_phone_starts'), { code: 'PGRST202', __reject: true });
+  const { WR } = loadWith({ wr_phone_starts: miss });
+  eq(await WR.phoneStarts(), null, 'missing');
+  const bad = Object.assign(new Error('OFFICE_REQUIRED'), { __reject: true });
+  const w2 = loadWith({ wr_phone_starts: bad }).WR;
+  let thrown = false; try { await w2.phoneStarts(); } catch (e) { thrown = true; }
+  ok(thrown, 'other errors surface');
+  const view = { folder: { id: 'F' }, tiles: { now: 0, hold: 0, needs: 0 }, to_tag: [], bought_early_allowed: false, groups: [] };
+  const { sb, seen } = loadWith({ pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
+    wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, enabled: true, has_boq: true }],
+    wr_scopes_view: view, wr_counts: { needs_scope: 0, phone_unseen: 0 }, wr_phone_starts: miss });
+  const host = { innerHTML: '', querySelector: () => ({}), querySelectorAll: () => [] };
+  await sb.WorkReadinessScreen.render(host);
+  ok(!seen.render.groups.some(g => /phone/i.test(g.title)), 'no group');
+});
+atest('WR-P3: the group lists each start; Seen sends one fresh op and the newest rendered created_at', async () => {
+  const rows = [
+    { id: 'e2', label: 'Wall', to_state: 'started', actor_name: 'Leo', note: 'go', project_name: 'Proj', work_name: 'Main Contract', created_at: '2026-11-29T05:00:00Z' },
+    { id: 'e1', label: 'Slab', to_state: 'not_started', actor_name: 'Leo', note: '', project_name: 'Proj', work_name: 'Main Contract', created_at: '2026-11-29T03:00:00Z' }];
+  const view = { folder: { id: 'F' }, tiles: { now: 0, hold: 0, needs: 0 }, to_tag: [], bought_early_allowed: false, groups: [] };
+  const sent = [];
+  const { sb, seen } = loadWith({ pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
+    wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, enabled: true, has_boq: true }],
+    wr_scopes_view: view, wr_counts: { needs_scope: 0, phone_unseen: 0 }, wr_phone_starts: rows,
+    wr_mark_seen: (a) => { sent.push(a); return {}; } });
+  let seenBtn;
+  const host = { innerHTML: '', querySelector: () => ({}),
+    querySelectorAll: (sel) => sel === '[data-wr-seen]' ? [{ disabled: false, addEventListener: (k, f) => { seenBtn = f; } }] : [] };
+  await sb.WorkReadinessScreen.render(host);
+  const g = seen.render.groups[0];
+  eq(g.title, 'Started from a phone (2)', 'title');
+  eq(g.rows.map(r => r.title.split(' · ').slice(0, 2).join(' | ')), ['Wall | Started by Leo', 'Slab | Not started by Leo'], 'rows');
+  ok(/data-wr-seen/.test(g.meta), 'Seen button');
+  await seenBtn({ stopPropagation() {} });
+  eq(sent.length, 1, 'one call');
+  eq(sent[0].p_upto, '2026-11-29T05:00:00Z', 'newest created_at');
+  ok(/^[0-9a-f-]{36}$/.test(sent[0].p_op), 'op id');
+});
 test('X7: every JS / CSS file Work Readiness changed is cache-busted on or after 29 Nov 2026', () => {
   const html = read(path.join(ROOT, 'admin.html'));
   for (const f of ['css/purchasing-admin.css', 'css/requests-admin.css', 'js/admin.js', 'js/purchasing-admin-list.js', 'js/purchasing-admin-purchases.js',

@@ -137,6 +137,23 @@
         return rpc('wr_counts');
     }
 
+    // The Scopes nav count: items needing a scope plus phone starts not yet Seen.
+    // An older server answers only needs_scope; the missing number counts as 0.
+    function navCount(c) {
+        return c ? (Number(c.needs_scope) || 0) + (Number(c.phone_unseen) || 0) : null;
+    }
+
+    // Scope switches team leaders made from the phone since this account's Seen.
+    // null when the server has no such function yet (0126 not applied): the
+    // office hides the group quietly. Any other failure is thrown.
+    async function phoneStarts() {
+        try { return (await rpc('wr_phone_starts')) || []; }
+        catch (e) { if (serverMissing(e)) return null; throw e; }
+    }
+
+    // Mark the phone starts up to p_upto Seen; one op id per press.
+    const markSeen = (op, upto) => rpc('wr_mark_seen', { p_op: op, p_upto: upto || null });
+
     // A pop-up form that settles a promise: the answer when it saves, null when
     // it is closed any other way (Cancel, ✕, Escape, a click outside).
     function askModal(opts) {
@@ -216,13 +233,13 @@
     }
 
     root.WR = { WORDS, ERRORS, errorMessage, serverMissing, chip, reasonLabel, filterLines, shopSwitch, newOp, rpc, lineStates,
-                choiceHtml, tagFromForm, pickScope, record, correct, replace, boughtEarly, addReason, counts };
+                choiceHtml, tagFromForm, pickScope, record, correct, replace, boughtEarly, addReason, counts, navCount, phoneStarts, markSeen };
 
     // The red "needs you" count on Requests › Scopes: items that still need a scope.
     if (root.NavCounts) {
         root.NavCounts.register('scopes', async () => {
             const c = await counts();
-            return c ? Number(c.needs_scope) || 0 : null;
+            return navCount(c);
         });
     }
 })(typeof window !== 'undefined' ? window : globalThis);

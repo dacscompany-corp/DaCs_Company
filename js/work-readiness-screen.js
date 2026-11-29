@@ -61,6 +61,26 @@
         };
     }
 
+    // One scope switch a team leader made from the phone.
+    function phoneRow(p) {
+        const word = p.to_state === 'started' ? WR.WORDS.started : WR.WORDS.notStarted;
+        return {
+            id: 'p:' + p.id,
+            title: p.label + ' · ' + word + ' by ' + (p.actor_name || 'a team leader') + ' · ' + RA.formatManila(p.created_at),
+            sub: [p.project_name, p.work_name].filter(Boolean).join(' · '),
+            meta: p.note ? '“' + p.note + '”' : '',
+            pill: { text: word, tone: p.to_state === 'started' ? 'check' : 'gold' },
+        };
+    }
+
+    // The newest created_at among the rows shown: what Seen marks up to, so a
+    // start that arrives after the list loaded stays unseen.
+    function newestAt(rows) {
+        let best = null;
+        for (const r of rows || []) if (r && r.created_at && (!best || new Date(r.created_at) > new Date(best))) best = r.created_at;
+        return best;
+    }
+
     function tagRow(l) {
         const c = WR.chip({ state: 'hold', why: l.why });
         return {
@@ -114,7 +134,10 @@
         let view;
         if (hit && hit.folder === folder) view = hit.view;
         else try { view = await WR.rpc('wr_scopes_view', { p_folder: folder }); } catch (e) { RA.fail(host, e); return; }
-        cache = { host, folders, folder, view };
+        // Switches made from a phone: null when the server cannot answer yet (group hidden).
+        let phone = hit && hit.phone !== undefined ? hit.phone : undefined;
+        if (phone === undefined) { try { phone = await WR.phoneStarts(); } catch (e) { phone = null; } }
+        cache = { host, folders, folder, view, phone };
         const early = !!view.bought_early_allowed;
         if (ui.tab === 'early' && !early) ui.tab = 'scopes';
 
@@ -123,7 +146,7 @@
         if (ui.tab === 'early') {
             try { earlyRows = (await WR.boughtEarly({ folder })) || []; } catch (e) { earlyError = e; }
         }
-        if (!hit) WR.counts().then(c => { if (root.NavCounts && c) root.NavCounts.set('scopes', c.needs_scope); }).catch(() => {});
+        if (!hit) WR.counts().then(c => { if (root.NavCounts && c) root.NavCounts.set('scopes', WR.navCount(c)); }).catch(() => {});
 
         const reload = (o) => { render(host, Object.assign({ refreshPanel: true }, o || {})); };
         const groupsData = view.groups || [];
@@ -144,7 +167,13 @@
                         (left ? ' <button type="button" class="att-btn att-btn--sm" data-wr-startall="' + esc(g.cost_item_id) + '">' + esc(WR.WORDS.startAll) + '</button>' : '') : '',
                     rows: shown.map(scopeCard), empty: scopes.length ? '' : 'This cost item has no scopes.' };
             }).filter(g => g._show);
-            onSelect = (id, panel, so) => scopePanel(panel, id.slice(2), reload, groupsData, so);
+            const phoneRows = (phone || []).filter(p => !text || String(p.label || '').toLowerCase().includes(text));
+            if (phoneRows.length) {
+                groups.unshift({ title: 'Started from a phone (' + phoneRows.length + ')', tone: 'ink',
+                    meta: '<button type="button" class="att-btn att-btn--sm" data-wr-seen>Seen</button>',
+                    rows: phoneRows.map(phoneRow) });
+            }
+            onSelect = (id, panel, so) => id.startsWith('p:') ? phonePanel(panel, id.slice(2), phone) : scopePanel(panel, id.slice(2), reload, groupsData, so);
         } else if (ui.tab === 'tag') {
             groups = [{ title: '', rows: toTag.filter(l => !text || l.description.toLowerCase().includes(text)).map(tagRow) }];
             onSelect = (id, panel) => tagPanel(panel, id.slice(2), toTag, reload);
@@ -191,10 +220,38 @@
             onSelect: (id, panel, so) => { ui.sel = id; onSelect(id, panel, so || {}); },
             onClose: () => { ui.sel = null; },
         }));
+        host.querySelectorAll('[data-wr-seen]').forEach(b => b.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            b.disabled = true;
+            try {
+                await WR.markSeen(WR.newOp(), newestAt(phone));
+                cache = null;
+                render(host, { refreshPanel: true });
+            } catch (err) { b.disabled = false; SV.toast(WR.errorMessage(err)); }
+        }));
         host.querySelectorAll('[data-wr-startall]').forEach(b => b.addEventListener('click', (e) => {
             e.stopPropagation();
             const g = groupsData.find(x => x.cost_item_id === b.dataset.wrStartall);
             if (g) startAll(folder, g, reload);
+        }));
+    }
+
+    // One phone start in the pop-up: facts only; Seen is the group's button.
+    function phonePanel(panel, id, rows) {
+        const p = (rows || []).find(x => String(x.id) === String(id));
+        if (!p) return SV.error(panel, 'This record is no longer listed.');
+        const started = p.to_state === 'started';
+        SV.fill(panel, SV.panelHtml({
+            kicker: 'Started from a phone',
+            title: p.label,
+            pills: [started ? { text: WR.WORDS.started, tone: 'check' } : { text: WR.WORDS.notStarted, tone: 'gold' }],
+            step: '',
+            sections: [SV.section('Facts', SV.facts([
+                ['Project', esc([p.project_name, p.work_name].filter(Boolean).join(' · '))],
+                ['Changed by', esc((p.actor_name || 'A team leader') + ', ' + RA.formatManila(p.created_at))],
+                ['Note', p.note ? esc(p.note) : ''],
+            ]))],
+            nextLabel: 'Next',
         }));
     }
 
