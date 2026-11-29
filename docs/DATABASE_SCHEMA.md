@@ -1363,6 +1363,12 @@ Functions: `wr_line_state` / `wr_lines_state` (Can buy now / On hold per line; t
 - `wr_turn_on` / `wr_turn_off` take the op-id advisory lock like the other `wr_*` writes (a missing op id is `BAD_OPERATION`).
 - A scope card names only active teams.
 
+**0126 (Release 2: the WorkMate phone).** New functions and one new table; nothing returns an amount, nothing writes the BOQ or a money table, no `pur_*` function is touched.
+- `wr_seen`: `office_id` PK -> `profiles`, `owner_id`, `seen_at`. Each office account's mark for "started from a phone". RLS on, no policies, all privileges revoked; reached only through `wr_phone_starts` / `wr_mark_seen` / `wr_counts`.
+- Worker: `wr_my_line_states()` (`{line_id: state}` for the caller's last 100 requests, own or of a team they lead), `wr_my_scopes()` (per project that is on: `scopes`, `contract`, `teams`, `position`, for offline drafting), `wr_pick_scopes(op, client_op, picks)` (`{applied, skipped}`; only a line at source `none` with the scope in `pick_from`).
+- Team leader: `wr_team_scopes()` and `wr_team_set_scope(op, folder, sub_item, started, note)` (event and scope `via 'phone'`). A scope is the leader's when a `wr_assignments.team_id` of it is a team they lead now (`pr_is_current_leader` + role `teamLeader` + active account, on every call); `NOT_TEAM_SCOPE` otherwise.
+- Office: `wr_phone_starts()` (phone events since the caller's Seen), `wr_mark_seen(op)`, `wr_counts()` now `{needs_scope, phone_unseen}`. Internal: `wr_leader_teams()`.
+
 ## Billing Acknowledgement Receipts (0114)
 
 Owner-only and **outside the money model**: nothing feeds these tables into Spent / Earned / Profit. Reached only through the `bar_*` functions from `js/billing-receipts.js`. Terms: `docs/superpowers/specs/2026-11-09-billing-acknowledgement-receipts-mvp-terms.md`.
