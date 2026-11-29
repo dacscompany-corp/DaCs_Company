@@ -240,8 +240,8 @@ test('the Cash tab, the Payments card and "Paid now" are wired in', () => {
   const rec = read('js/purchasing-admin-record.js');
   ok(/\(st\.editId \? '' : paidNowHtml\(me\)\)/.test(rec), '"Paid now" on new purchases only');
   const save = rec.slice(rec.indexOf('async function save('), rec.indexOf('function refreshDocs('));
-  ok(/if \(!st\.editId\) \{[\s\S]*?PA\.paidNowPayments\(st, body\.receipt_total, cashHolder\(me\)\)[\s\S]*?rpc\('pur_record'/.test(save), 'sent with pur_record');
-  ok(!/payments/.test(save.slice(save.indexOf("rpc('pur_correct'"))), 'never with a correction or replacement');
+  ok(/if \(!st\.editId\) \{[\s\S]*?PA\.paidNowPayments\(st, body\.receipt_total, cashHolder\(me\)\)[\s\S]*?sendPurchase\('record', \{ op: st\.opId, body: pays\.length \? Object\.assign\(\{\}, body, \{ payments: pays \}\) : body/.test(save), 'sent with pur_record');
+  ok(!/payments/.test(save.slice(save.indexOf("sendPurchase('correct'"))), 'never with a correction or replacement');
   // R10: supplier credit at the counter — offered only when the supplier has some left, checked against what is left.
   ok(/RA\.rpc\('pur_credits', \{ p_supplier: st\.supplierId \}\)/.test(rec), 'the supplier\'s credits are read');
   ok(/openCredits = \(cr \|\| \[\]\)\.filter\(c => !c\.voided_at && Number\(c\.left\) > 0\);/.test(rec), 'only credits with something left');

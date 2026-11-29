@@ -33,6 +33,64 @@
             (help ? '<p class="pur-sec-help">' + esc(help) + '</p>' : '');
     }
 
+    // ── Work Readiness: "Why buy it before {scope} starts?" ─────────────
+    // A held item (its scope not started, or no scope yet) bought on this
+    // purchase needs one reason. It rides beside the body, never inside it:
+    // the body, the op ids and the payments are exactly what they were.
+    // Without Work Readiness nothing is asked and nothing is blocked.
+    // lines: the form's lines; states: { requestLineId: state|null };
+    // alreadyLinked: request lines the purchase being corrected already covered.
+    function earlyRows(lines, states, alreadyLinked) {
+        const known = states || {};
+        const had = alreadyLinked || [];
+        const rows = [];
+        (lines || []).forEach((l, index) => {
+            const id = l.requestLineId;
+            const s = id ? known[id] : null;
+            if (!s || s.state !== 'hold' || had.indexOf(id) >= 0) return;
+            rows.push({ index, lineId: id, scope: s.why === 'not_started' ? (s.scope_name || null) : null });
+        });
+        return rows;
+    }
+    const earlyText = (l) => String((l && l.earlyReason) || '').trim();
+    function earlyProblem(rows, lines) {
+        const bad = (rows || []).filter(r => { const t = earlyText(lines[r.index]); return t.length < 1 || t.length > 300; });
+        if (!bad.length) return '';
+        return 'Add why you are buying it early: ' +
+            bad.map(r => String(lines[r.index].itemName || '').trim() || lines[r.index].requestName || 'Item').join(', ');
+    }
+    function earlyReasons(rows, lines) {
+        const out = {};
+        (rows || []).forEach(r => { const t = earlyText(lines[r.index]); if (t) out[r.lineId] = t; });
+        return out;
+    }
+    // The readiness of the given request lines; never throws. A line the answer
+    // leaves out, or every line when it fails, has no state (null): no row.
+    async function loadEarlyStates(wr, ids) {
+        if (!wr || typeof wr.lineStates !== 'function' || !ids || !ids.length) return {};
+        const out = {};
+        let got = null;
+        try { got = await wr.lineStates(ids); } catch (_) { got = null; }
+        ids.forEach(id => { out[id] = (got && got[id]) || null; });
+        return out;
+    }
+
+    // The three saves, with the body exactly as the form built it. Through Work
+    // Readiness when it is there (it passes straight on to the same purchasing
+    // function); otherwise the plain call, as before.
+    const PLAIN = { record: 'pur_record', correct: 'pur_correct', replace: 'pur_replace' };
+    function sendPurchase(kind, a) {
+        const W = root.WR;
+        if (W && typeof W[kind] === 'function') {
+            return kind === 'record' ? W.record(a.op, a.body, a.reasons || {})
+                                     : W[kind](a.op, a.purchaseId, a.body, a.reason, a.reasons || {});
+        }
+        return kind === 'record' ? RA.rpc(PLAIN.record, { p_op: a.op, p_body: a.body })
+                                 : RA.rpc(PLAIN[kind], { p_op: a.op, p_purchase: a.purchaseId, p_body: a.body, p_reason: a.reason });
+    }
+    PA.earlyRows = earlyRows; PA.earlyProblem = earlyProblem; PA.earlyReasons = earlyReasons;
+    PA.loadEarlyStates = loadEarlyStates; PA.sendPurchase = sendPurchase;
+
     let ctx = null;   // { requestLines, batchId, purchase, again, onDone }
     let openCredits = [];   // 0102: the chosen supplier's credits with something left (R10)
     let st = null;    // the form
@@ -58,7 +116,7 @@
     function newLine() {
         return { requestLineId: null, requestUnit: '', requestName: '', still: 0, portions: null, portionPicks: [],
                  destination: 'project', folderId: '', folderLabel: '',
-                 itemName: '', category: 'Materials', quantity: 1, unit: '', amount: '', extraReason: '', extraLocation: '',
+                 itemName: '', category: 'Materials', quantity: 1, unit: '', amount: '', extraReason: '', extraLocation: '', earlyReason: '',
                  match: 'same', substituteReason: '', unplannedReason: '', inInventory: false };
     }
 
@@ -83,6 +141,8 @@
         (doc.requests || []).forEach(r => { reqs[r.line] = r; });
         return {
             opId: root.DacsReceipts.newId(), editId: doc.id, editLines: (doc.lines || []).length, reason: '',
+            // The request lines this purchase already covers: no early reason is asked for them again.
+            origLinked: (doc.lines || []).map(l => l.request_line_id).filter(Boolean),
             // Where it was entered stays (a replacement too); a phone
             // purchase's "No receipt" reason goes with it.
             source: doc.source || 'purchasing', noReceiptReason: doc.no_receipt_reason || '',
@@ -183,6 +243,14 @@
             '</div>';
     }
 
+    // The early-buy row of line i: only a held item this purchase did not cover before has one.
+    function earlyHtml(i) {
+        const r = (st.early || []).find(x => x.index === i);
+        if (!r || !root.WR) return '';
+        return '<div class="pur-rec-row" data-early="' + i + '"><label class="att-label pur-w2">' + esc(root.WR.reasonLabel(r.scope)) +
+            '<input class="att-input" data-f="earlyReason" data-i="' + i + '" maxlength="300" value="' + esc(st.lines[i].earlyReason) + '"></label></div>';
+    }
+
     function lineHtml(l, i, folders) {
         const linked = !!l.requestLineId;
         const where = linked
@@ -215,6 +283,7 @@
                 '<option value="warehouse"' + (l.extraLocation === 'warehouse' ? ' selected' : '') + '>Warehouse (cost stays on the project)</option>' +
               '</select></label>' +
             '</div>' +
+            earlyHtml(i) +
             (linked ? '' :
               '<div class="pur-rec-row"><label class="att-label pur-w2">Why was it bought without a request?' +
                 (PA.unplannedReasonNeeded(st.source) ? '' : ' (optional)') + '<input class="att-input" data-f="unplannedReason" data-i="' + i + '" maxlength="300" placeholder="What it was for and why it was not requested" value="' + esc(l.unplannedReason) + '"></label></div>') +
@@ -304,15 +373,17 @@
         const fs = formState();
         const problems = PA.formProblems(fs);
         if (st.editId && !String(st.reason || '').trim()) problems.unshift({ code: 'REASON_REQUIRED' });
+        const early = PA.earlyRows(st.lines, st.wrStates, st.editId ? st.origLinked : []);
+        const earlyMsg = PA.earlyProblem(early, st.lines);
         // "Paid now?" (0102, Q3): new purchases only — a correction never carries payments.
         if (!st.editId) {
             const credit = openCredits.find(c => c.id === st.paidCredit);
             PA.paidNowProblems(st, PA.receiptTotal(PA.buildBody(fs).lines, PA.buildBody(fs).charges), cashHolder(me), credit ? credit.left : null)
               .forEach(code => problems.push({ code }));
         }
-        if (problems.length) {
+        if (problems.length || earlyMsg) {
             box.innerHTML = '<ul>' + problems.map(p => '<li>' + esc((p.line ? 'Line ' + p.line + ': ' : p.charge ? 'Fee/discount ' + p.charge + ': ' : '') +
-                PA.ERRORS[p.code]) + '</li>').join('') + '</ul>';
+                PA.ERRORS[p.code]) + '</li>').join('') + (earlyMsg ? '<li>' + esc(earlyMsg) + '</li>' : '') + '</ul>';
             box.hidden = false;
             return;
         }
@@ -324,14 +395,15 @@
             await uploadDocs();
             body = PA.buildBody(formState());
             let res;
+            const reasons = PA.earlyReasons(early, st.lines);
             if (!st.editId) {
                 // The purchase and its "paid now" payment are accepted together, or neither is.
                 const pays = PA.paidNowPayments(st, body.receipt_total, cashHolder(me));
-                res = await RA.rpc('pur_record', { p_op: st.opId, p_body: pays.length ? Object.assign({}, body, { payments: pays }) : body });
+                res = await PA.sendPurchase('record', { op: st.opId, body: pays.length ? Object.assign({}, body, { payments: pays }) : body, reasons });
             } else if (body.lines.length === st.editLines) {
-                res = await RA.rpc('pur_correct', { p_op: st.opId, p_purchase: st.editId, p_body: body, p_reason: st.reason.trim() });
+                res = await PA.sendPurchase('correct', { op: st.opId, purchaseId: st.editId, body, reason: st.reason.trim(), reasons });
             } else {
-                res = await RA.rpc('pur_replace', { p_op: st.opId, p_purchase: st.editId, p_body: body, p_reason: st.reason.trim() });
+                res = await PA.sendPurchase('replace', { op: st.opId, purchaseId: st.editId, body, reason: st.reason.trim(), reasons });
             }
             const done = ctx && ctx.onDone;
             const goTo = st.editId ? (res && res.purchase_id) || st.editId : null;
@@ -444,6 +516,16 @@
                 charges: [],
             };
         }
+
+        // Work Readiness: which lines are held (asked once per request line; never blocks the form).
+        if (!st.wrStates) st.wrStates = {};
+        const wanted = st.lines.map(l => l.requestLineId).filter(id => id && !(id in st.wrStates));
+        if (wanted.length) {
+            const got = await PA.loadEarlyStates(root.WR, wanted);
+            if (!st) return;
+            wanted.forEach(id => { st.wrStates[id] = got[id] || null; });
+        }
+        st.early = PA.earlyRows(st.lines, st.wrStates, st.editId ? st.origLinked : []);
 
         host.innerHTML =
             (!st.editId && !st.againOf && !(ctx.requestLines || []).length

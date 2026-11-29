@@ -172,6 +172,13 @@
             const r = await root.sbClient.from('purchases').select('id').eq('replaced_by', doc.id).limit(1);
             if (!r.error && r.data && r.data.length) replaces = r.data[0].id;
         } catch (_) { /* only a link */ }
+        // Work Readiness: items on this purchase that were bought before their scope started
+        // (names and reasons only, never a peso). Optional: nothing here when it is not there.
+        let early = [];
+        if (root.WR && root.WR.boughtEarly) {
+            try { early = (await root.WR.boughtEarly({ purchase: doc.id })) || []; } catch (_) { early = []; }
+            if (!showing()) return;
+        }
         const open = doc.status === 'recorded';
         const pending = (doc.change_requests || []).find(r => r.status === 'pending');
         const docs = Object.entries(doc.docs || {}).filter(([, v]) => v);
@@ -197,7 +204,14 @@
             wide: true,
             nextLabel: hooks.nextLabel,
         });
-        const review = reviewLines(doc);
+        const review = reviewLines(doc).concat(early.map(e => {
+            const W = root.WR.WORDS;
+            const where = e.scope_label || 'no scope yet';
+            return e.reason
+                ? { t: W.boughtEarly + ' · ' + where + ': ' + e.reason, s: e.description, pills: [{ text: W.boughtEarly, tone: 'gold' }] }
+                : { t: W.boughtEarly + ' · ' + where + ': ' + W.reasonMissing, s: e.description, pills: [{ text: W.reasonMissing, tone: 'red' }],
+                    acts: e.can_add_reason ? SV.lbtn(W.addReason, 'data-early-reason="' + esc(e.id) + '"', 'primary') : '' };
+        }));
         const history = (doc.history || []).map(h => ({ at: h.at, when: RA.formatManila(h.at), html: '<strong>' + esc(PA.HISTORY_LABEL[h.kind] || h.kind) + '</strong> by ' +
                   esc(h.actor_name) + (h.reason ? ': ' + esc(h.reason) : '') }))
             .concat((doc.change_requests || []).map(r => ({ at: r.requested_at, when: RA.formatManila(r.requested_at), html: '— owner approval asked by ' + esc(r.requested_by_name) +
@@ -249,6 +263,10 @@
         host.querySelectorAll('[data-doc-url]').forEach(a => a.addEventListener('click', (e) => {
             e.preventDefault();
             root.open(a.dataset.docUrl, '_blank');
+        }));
+        host.querySelectorAll('[data-early-reason]').forEach(b => b.addEventListener('click', async () => {
+            const e = early.find(x => String(x.id) === b.dataset.earlyReason);
+            if (e && await root.WR.addReason(e.id, e.scope_label)) reload();
         }));
         const corr = panel.querySelector('[data-correct]');
         if (corr) corr.addEventListener('click', () => PA.openRecord({ purchase: doc }));

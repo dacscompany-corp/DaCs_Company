@@ -308,6 +308,151 @@ test('D3: scope html per reason; tools and off/no_boq show nothing; server text 
   eq(RA.scopeHtml({ id: 'T', kind: 'tool' }, { state: 'hold', why: 'needs_scope' }), '', 'tool');
 });
 
+// ── Task 10: Record purchase — the early-buy reason ──────────────────
+const CORE = require(path.join(JS_DIR, 'purchasing-admin-core.js'));
+function loadRecord(wr, rpcLog) {
+  const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  const sandbox = { console, Promise, setTimeout };
+  sandbox.window = sandbox; sandbox.globalThis = sandbox;
+  sandbox.RequestsAdmin = { esc, rpc: async (name, args) => { rpcLog.push({ name, args }); return { ok: true }; } };
+  sandbox.PurchasingAdmin = { ui: {} };
+  if (wr) sandbox.WR = wr;
+  vm.createContext(sandbox);
+  vm.runInContext(read(path.join(JS_DIR, 'purchasing-admin-record.js')), sandbox, { filename: 'purchasing-admin-record.js' });
+  return sandbox.PurchasingAdmin;
+}
+const HOLD = { state: 'hold', why: 'not_started', scope_name: 'Wall Works' };
+const NOW = { state: 'now', why: 'started', scope_name: 'Wall Works' };
+const mkLines = () => [
+  { requestLineId: 'L1', itemName: 'Cement', requestName: 'Cement 40kg', earlyReason: '' },
+  { requestLineId: 'L2', itemName: 'Sand', requestName: 'Sand', earlyReason: '' },
+  { requestLineId: null, itemName: 'Nails', requestName: '', earlyReason: '' },
+  { requestLineId: 'L3', itemName: 'Rebar', requestName: 'Rebar', earlyReason: '' },
+];
+const STATES = { L1: HOLD, L2: NOW, L3: { state: 'hold', why: 'needs_scope', scope_name: null } };
+
+console.log('\nWR-R: Record purchase asks why a held item is bought early');
+test('R0: only hold lines get a row; a new purchase counts every linked line', () => {
+  const PA = loadRecord(null, []);
+  const rows = PA.earlyRows(mkLines(), STATES, []);
+  eq(rows.map(r => [r.index, r.lineId, r.scope]), [[0, 'L1', 'Wall Works'], [3, 'L3', null]], 'rows');
+});
+test('R0b: a correction skips lines the purchase already linked; added lines count', () => {
+  const PA = loadRecord(null, []);
+  eq(PA.earlyRows(mkLines(), STATES, ['L1']).map(r => r.lineId), ['L3'], 'L1 already covered');
+  eq(PA.earlyRows(mkLines(), STATES, ['L1', 'L3']).length, 0, 'both already covered');
+});
+test('R0c: no states (Work Readiness missing or failed) means no rows', () => {
+  const PA = loadRecord(null, []);
+  eq(PA.earlyRows(mkLines(), {}, []).length, 0, 'empty');
+  eq(PA.earlyRows(mkLines(), null, []).length, 0, 'null');
+  eq(PA.earlyRows(mkLines(), { L1: null }, []).length, 0, 'null state');
+});
+test('R3: the exact refusal while a reason is empty; filled rows pass', () => {
+  const PA = loadRecord(null, []);
+  const lines = mkLines();
+  const rows = PA.earlyRows(lines, STATES, []);
+  eq(PA.earlyProblem(rows, lines), 'Add why you are buying it early: Cement, Rebar', 'both empty');
+  lines[0].earlyReason = '   ';
+  eq(PA.earlyProblem(rows, lines), 'Add why you are buying it early: Cement, Rebar', 'blanks do not count');
+  lines[0].earlyReason = 'Price rises Monday';
+  eq(PA.earlyProblem(rows, lines), 'Add why you are buying it early: Rebar', 'one left');
+  lines[3].earlyReason = 'x'.repeat(301);
+  eq(PA.earlyProblem(rows, lines), 'Add why you are buying it early: Rebar', 'over 300');
+  lines[3].earlyReason = 'x'.repeat(300);
+  eq(PA.earlyProblem(rows, lines), '', 'all given');
+  eq(PA.earlyProblem([], lines), '', 'no rows');
+});
+test('R3b: reasons are keyed by request line, trimmed, only for rows asked', () => {
+  const PA = loadRecord(null, []);
+  const lines = mkLines(); lines[0].earlyReason = ' Price rises '; lines[1].earlyReason = 'ignored';
+  const rows = PA.earlyRows(lines, STATES, []);
+  eq(PA.earlyReasons(rows, lines), { L1: 'Price rises' }, 'reasons');
+});
+test('R3c: save() checks the reasons before it sends anything', () => {
+  const src = read(path.join(JS_DIR, 'purchasing-admin-record.js'));
+  const save = src.slice(src.indexOf('async function save('), src.indexOf('function refreshDocs('));
+  ok(/PA\.earlyProblem\(/.test(save), 'save asks earlyProblem');
+  ok(save.indexOf('PA.earlyProblem(') < save.indexOf('await uploadDocs()'), 'before any upload');
+  ok(save.indexOf('PA.earlyProblem(') < save.indexOf('sendPurchase('), 'before the send');
+});
+atest('R1: the body WR.record gets is exactly the body pur_record got before (payments included)', async () => {
+  const fs0 = { purchaseDate: '2026-11-29', dateTime: '', supplierId: 's1', supplier: '', paymentMethod: 'Cash', notes: '', docs: {}, boughtBy: 'u1',
+    lines: [{ destination: 'project', folderId: 'F1', itemName: 'Cement', category: 'Materials', quantity: 3, unit: 'bag', amount: 600, inInventory: false,
+              requestLineId: 'L1', portionPicks: [], extraReason: '', extraLocation: null, match: 'same', substituteReason: '' }],
+    charges: [] };
+  const mkBody = () => CORE.buildBody(JSON.parse(JSON.stringify(fs0)));
+  const pays = [{ amount: 600, source: 'company', method: 'cash' }];
+  // What the code built before this task: the very same expression.
+  const before = (b, p) => ({ p_op: 'OP1', p_body: p.length ? Object.assign({}, b, { payments: p }) : b });
+  const wrCalls = [];
+  const WR = { record: async (op, body, reasons) => { wrCalls.push(['record', op, body, reasons]); return {}; },
+               correct: async (op, id, body, reason, reasons) => { wrCalls.push(['correct', op, id, body, reason, reasons]); return {}; },
+               replace: async (op, id, body, reason, reasons) => { wrCalls.push(['replace', op, id, body, reason, reasons]); return {}; } };
+  const log = [];
+  const PA = loadRecord(WR, log);
+  for (const p of [pays, []]) {
+    wrCalls.length = 0; log.length = 0;
+    await PA.sendPurchase('record', { op: 'OP1', body: before(mkBody(), p).p_body, reasons: { L1: 'why' } });
+    eq(wrCalls[0][2], before(mkBody(), p).p_body, 'WR body, payments ' + p.length);
+    eq(wrCalls[0].slice(0, 2), ['record', 'OP1'], 'op'); eq(wrCalls[0][3], { L1: 'why' }, 'reasons');
+    eq(log.length, 0, 'no plain call when WR is there');
+    // The fallback sends what the plain call always sent.
+    const log2 = []; const PA2 = loadRecord(null, log2);
+    await PA2.sendPurchase('record', { op: 'OP1', body: before(mkBody(), p).p_body, reasons: {} });
+    eq(log2, [{ name: 'pur_record', args: before(mkBody(), p) }], 'fallback ' + p.length);
+  }
+  wrCalls.length = 0;
+  await PA.sendPurchase('correct', { op: 'OP2', purchaseId: 'P1', body: mkBody(), reason: 'typo', reasons: { L1: 'why' } });
+  eq(wrCalls[0], ['correct', 'OP2', 'P1', mkBody(), 'typo', { L1: 'why' }], 'correct');
+  await PA.sendPurchase('replace', { op: 'OP3', purchaseId: 'P1', body: mkBody(), reason: 'added', reasons: {} });
+  eq(wrCalls[1], ['replace', 'OP3', 'P1', mkBody(), 'added', {}], 'replace');
+  const log3 = []; const PA3 = loadRecord(null, log3);
+  await PA3.sendPurchase('correct', { op: 'OP2', purchaseId: 'P1', body: mkBody(), reason: 'typo', reasons: {} });
+  await PA3.sendPurchase('replace', { op: 'OP3', purchaseId: 'P1', body: mkBody(), reason: 'added', reasons: {} });
+  eq(log3, [{ name: 'pur_correct', args: { p_op: 'OP2', p_purchase: 'P1', p_body: mkBody(), p_reason: 'typo' } },
+            { name: 'pur_replace', args: { p_op: 'OP3', p_purchase: 'P1', p_body: mkBody(), p_reason: 'added' } }], 'plain correct/replace');
+});
+test('R1b: save() builds the payments body with the unchanged expression and sends the same op ids', () => {
+  const src = read(path.join(JS_DIR, 'purchasing-admin-record.js'));
+  const save = src.slice(src.indexOf('async function save('), src.indexOf('function refreshDocs('));
+  ok(save.indexOf('pays.length ? Object.assign({}, body, { payments: pays }) : body') >= 0, 'payments expression kept');
+  ok(/PA\.paidNowPayments\(st, body\.receipt_total, cashHolder\(me\)\)/.test(save), 'payments built as before');
+  ok((save.match(/op: st\.opId/g) || []).length === 3, 'every send uses st.opId');
+  ok(save.indexOf("sendPurchase('correct'") > 0, 'correct goes through sendPurchase');
+  ok(!/payments/.test(save.slice(save.indexOf("sendPurchase('correct'"))), 'never with a correction or replacement');
+});
+atest('R4: a missing WR, or a failing lineStates, gives no rows and never throws', async () => {
+  const PA = loadRecord(null, []);
+  eq(await PA.loadEarlyStates(null, ['L1']), {}, 'no WR');
+  eq(await PA.loadEarlyStates({}, ['L1']), {}, 'no lineStates');
+  eq(await PA.loadEarlyStates({ lineStates: async () => { throw new Error('x'); } }, ['L1']), { L1: null }, 'failure');
+  eq(await PA.loadEarlyStates({ lineStates: async (ids) => ({ L1: HOLD }) }, ['L1', 'L2']), { L1: HOLD, L2: null }, 'answer');
+  let called = 0;
+  eq(await PA.loadEarlyStates({ lineStates: async () => { called++; return {}; } }, []), {}, 'nothing asked');
+  eq(called, 0, 'not called for nothing');
+});
+test('R2: the record file calls no pur_ record function directly and has no wr_ text', () => {
+  const src = read(path.join(JS_DIR, 'purchasing-admin-record.js'));
+  ok(!/rpc\(\s*['"`]pur_(record|correct|replace)['"`]/.test(src), 'a direct pur_record/correct/replace call');
+  ok(!/wr_/.test(src), 'wr_ text');
+  ok(!/wr_/.test(read(path.join(JS_DIR, 'purchasing-admin-purchases.js'))), 'wr_ text in purchases');
+});
+test('R5: the row is in the card beside Why more than needed, and the cache-busters moved', () => {
+  const src = read(path.join(JS_DIR, 'purchasing-admin-record.js'));
+  ok(/data-f="earlyReason"[^>]*maxlength="300"/.test(src), 'the input');
+  ok(/WR\.reasonLabel\(/.test(src), 'the label comes from WR');
+  const html = read(path.join(ROOT, 'admin.html'));
+  ok(!/purchasing-admin-record\.js\?v=20261116b/.test(html), 'record cache-buster');
+  ok(!/purchasing-admin-purchases\.js\?v=20261125c/.test(html), 'purchases cache-buster');
+});
+test('R6: the purchase pop-up lists Bought early lines with Reason missing and Add reason', () => {
+  const src = read(path.join(JS_DIR, 'purchasing-admin-purchases.js'));
+  ok(/WR\.boughtEarly\(\{ purchase: doc\.id \}\)/.test(src), 'reads this purchase');
+  ok(/const W = root\.WR\.WORDS/.test(src) && /W\.boughtEarly/.test(src) && /W\.reasonMissing/.test(src) && /W\.addReason/.test(src), 'words from WR');
+  ok(/can_add_reason/.test(src) && /WR\.addReason\(/.test(src), 'add reason');
+});
+
 Promise.all(pending).then(() => {
   console.log('\n──────────────────────────────────────');
   console.log(passed + ' passed, ' + failed + ' failed');
