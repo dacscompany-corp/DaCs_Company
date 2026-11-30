@@ -142,6 +142,34 @@ async function test(name, fn) {
       for (const label of ['Add Expense', 'Edit']) assert(button(tree, label), label + ' missing for staff');
     } else { assert(text(tree).includes('1,234')); assert(button(tree, 'Export CSV')); assert(button(tree, 'Add Expense')); }
   });
+  // Date range filter (26 Nov 2026). State slots: 0 search, 1 docs, 2 details,
+  // 3 From, 4 To. Days are the ones the Date column shows; backwards reads the same.
+  await test('material date filter keeps only rows in the range', () => {
+    const rows = [['Nails', '2026-10-10T08:00'], ['Wire', '2026-10-12T00:00:00'], ['Tape', '2026-10-15T17:30']]
+      .map(([name, dateTime], i) => ({ ...material, id: 'd' + i, name, dateTime, date: dateTime.slice(0, 10) }));
+    for (const [from, to, want] of [['2026-10-11', '2026-10-12', ['Wire']], ['2026-10-12', '2026-10-11', ['Wire']],
+      ['2026-10-12', '', ['Wire', 'Tape']], ['', '2026-10-10', ['Nails']], ['', '', ['Nails', 'Wire', 'Tape']]]) {
+      const out = text(harness('owner').render('MaterialDrill', { ...materialProps, materialTx: rows }, { 3: from, 4: to }));
+      for (const n of ['Nails', 'Wire', 'Tape']) assert.equal(out.includes(n), want.includes(n), from + '..' + to + ' ' + n + ': ' + out);
+    }
+  });
+  // Search by amount (26 Nov 2026): "2718", "2,718", "₱ 2,718.00" all find it.
+  await test('material search finds a row by its amount', () => {
+    const rows = [{ ...material, id: 'a1', name: 'Wilcon', amount: 2718 }, { ...material, id: 'a2', name: 'Sand haul', amount: 209.5 }];
+    for (const [q, want] of [['2718', ['Wilcon']], ['2,718', ['Wilcon']], ['₱ 2,718.00', ['Wilcon']], ['209.50', ['Sand haul']],
+      ['209.', ['Sand haul']], ['wil', ['Wilcon']], ['999', []]]) {
+      const out = text(harness('owner').render('MaterialDrill', { ...materialProps, materialTx: rows }, { 0: q }));
+      for (const n of ['Wilcon', 'Sand haul']) assert.equal(out.includes(n), want.includes(n), q + ' ' + n + ': ' + out);
+    }
+  });
+  await test('staff searching numbers never finds a stock cost move by its hidden amount', () => {
+    const h = harness('staff');
+    h.window.expIsStockCostRow = (r) => !!(r && r.stkCostMoveId);
+    const rows = [{ ...material, id: 's1', name: 'Tape', amount: 777 },
+      { ...material, id: 's2', name: 'From warehouse — Cement', amount: 4321, stkCostMoveId: 'c1' }];
+    assert(!text(h.render('MaterialDrill', { ...materialProps, materialTx: rows }, { 0: '4321' })).includes('Cement'), 'cost move found by amount');
+    assert(text(h.render('MaterialDrill', { ...materialProps, materialTx: rows }, { 0: '777' })).includes('Tape'), 'staff can search what they see');
+  });
   for (const role of ['staff', 'owner']) await test(role + ' material details and attachments', () => {
     const tree = harness(role).render('ItemDetailsModal', { item: material, billingNum: 1, onClose() {}, onPrint() {} });
     if (role === 'staff') { staffEntrySafe(tree, ['1.23%']); assert(text(tree).includes('1,234')); assert(!button(tree, 'Print Receipt')); assert(button(tree, 'Edit')); }

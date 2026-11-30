@@ -223,7 +223,10 @@ Profit   = Earned − Spent
   `js/reconciliation-admin.js` writes an expense row, payment, billing period or bill, or feeds `_projSpent` /
   `_projEarned` / `_projMargin` / `_recognisedProfit` (§Y of `money-math.test.js`). **A payment is recorded only from the
   person's own choice** — Project Control's "Paid now?" (owner accounts and Buyer staff; default Not paid yet) or
-  Purchasing's Record payment — never from "Paid with", a receipt photo or anything else on record
+  Purchasing's Record payment, or Edit Expense's "Paid now?" (owner accounts, a purchase still Unpaid / Partially
+  paid / not tracked; owner decision 27 Nov 2026 — the correction never carries the payment: Save changes corrects
+  first, then records it with `pur_pay`; a payment alone skips the correction and its reason)
+  — never from "Paid with", a receipt photo or anything else on record
   (`supabase/tests/4_confirmed_payments.sql` stays empty: not needed, the payments were entered by hand).
   **Add Expense records a save once** (`js/expense-pending-save.js`): its id and body are kept in the browser until
   the server answers, one save at a time per account across tabs, and the id is registered (`pur_op_reserve`) before it is

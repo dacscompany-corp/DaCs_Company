@@ -22,7 +22,62 @@ let _ovhdCategory    = '';
 let _ovhdStatus      = '';
 let _ovhdSearch       = '';
 let _ovhdCharts       = {};
-let _ovhdReceiptPending = null;  // { file } staged before save
+// Receipt photos (0123): several per expense. Kept = saved photos still on the
+// entry (an edit can remove some); pending = files picked, uploaded on Save.
+let _ovhdReceiptKept    = [];
+let _ovhdReceiptPending = [];
+const OVHD_MAX_RECEIPTS = 10;
+
+// ── Receipt photos (0123) — shared with Project Control's Overhead tab ──
+// `receiptImages` holds every photo in order; `receiptUrl` keeps the FIRST, so
+// older readers and rows saved before 0123 still work. Always read through this.
+function _ovhdReceiptsOf(row) {
+    const list = row && Array.isArray(row.receiptImages) ? row.receiptImages.filter(u => typeof u === 'string' && u) : [];
+    if (list.length) return list;
+    return row && row.receiptUrl ? [row.receiptUrl] : [];
+}
+// What a save writes. An entry with one photo (or none) and no list yet writes
+// receiptUrl only — exactly as before 0123 — so a single-photo save never needs
+// the new column; the list is written once there is more than one photo to keep.
+function _ovhdReceiptFields(receipts, row) {
+    const had = !!(row && Array.isArray(row.receiptImages) && row.receiptImages.length);
+    const out = { receiptUrl: receipts[0] || '' };
+    if (receipts.length > 1 || had) out.receiptImages = receipts.length ? receipts.slice() : null;
+    return out;
+}
+function _ovhdIsPdf(u) { return /\.pdf($|[?#])/i.test(String(u || '')); }
+// One photo opens as before. Several open the receipt viewer (previous / next);
+// a set holding a PDF, which that viewer cannot show, gets a short list of links.
+function _ovhdOpenReceipts(urls, title, anchor) {
+    const list = (urls || []).filter(Boolean);
+    if (!list.length) return;
+    if (list.length === 1) { window.open(list[0], '_blank'); return; }
+    if (!list.some(_ovhdIsPdf) && window._receiptStore && typeof window.openLightbox === 'function') {
+        window._receiptStore.ovhd_receipts = { images: list, name: title || 'Receipts' };
+        window.openLightbox('ovhd_receipts', 0);
+        return;
+    }
+    const old = document.getElementById('ovhdReceiptLinks');
+    if (old) old.remove();
+    const menu = document.createElement('div');
+    menu.id = 'ovhdReceiptLinks';
+    menu.style.cssText = 'position:fixed;z-index:10000;background:#fff;border:1px solid #e5e7eb;border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,0.15);overflow:hidden;min-width:160px;';
+    list.forEach((u, i) => {
+        const a = document.createElement('a');
+        a.href = u; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        a.textContent = 'Receipt ' + (i + 1) + (_ovhdIsPdf(u) ? ' (PDF)' : '');
+        a.style.cssText = "display:block;padding:10px 16px;font:500 13px 'IBM Plex Sans',sans-serif;color:#111827;text-decoration:none;" + (i ? 'border-top:1px solid #f3f4f6;' : '');
+        menu.appendChild(a);
+    });
+    document.body.appendChild(menu);
+    const r = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { bottom: 120, right: 320 };
+    menu.style.top = (r.bottom + 6) + 'px';
+    menu.style.left = Math.max(8, r.right - 160) + 'px';
+    // Any click closes it — after the link's own click has opened the file.
+    const dismiss = () => { document.removeEventListener('click', dismiss, true); setTimeout(() => menu.remove(), 0); };
+    setTimeout(() => document.addEventListener('click', dismiss, true), 0);
+}
+window.OverheadReceipts = { of: _ovhdReceiptsOf, fields: _ovhdReceiptFields, open: _ovhdOpenReceipts, max: OVHD_MAX_RECEIPTS };
 
 // Same threshold as Project Control's Cover Expenses warning (COVER_LIMIT),
 // kept consistent app-wide for what counts as a "large expense".
@@ -521,7 +576,9 @@ function _ovhdRenderTable(filtered) {
             <td class="ovhd-amt-cell">${_fmtAmt(parseFloat(ex.amount || 0))}</td>
             <td><span class="ovhd-cat-badge" style="--ovhd-dot:${status === 'paid' ? '#157a52' : '#c8a45a'}">${status === 'paid' ? 'Paid' : 'Pending'}</span></td>
             <td style="white-space:nowrap;">
-                ${ex.receiptUrl ? `<a class="exp-icon-btn" href="${_esc(ex.receiptUrl)}" target="_blank" rel="noopener noreferrer" title="View receipt" style="display:inline-flex;align-items:center;text-decoration:none;">
+                ${_ovhdReceiptsOf(ex).length > 1 ? `<button class="exp-icon-btn" onclick="ovhdOpenRowReceipts('${_esc(ex.id)}', this)" title="View ${_ovhdReceiptsOf(ex).length} receipts" style="display:inline-flex;align-items:center;gap:3px;width:auto;padding:0 7px;">
+                    <i data-lucide="paperclip" style="width:14px;height:14px;stroke:currentColor;"></i><span style="font-size:11px;font-weight:700;">${_ovhdReceiptsOf(ex).length}</span>
+                </button>` : ex.receiptUrl ? `<a class="exp-icon-btn" href="${_esc(ex.receiptUrl)}" target="_blank" rel="noopener noreferrer" title="View receipt" style="display:inline-flex;align-items:center;text-decoration:none;">
                     <i data-lucide="paperclip" style="width:14px;height:14px;stroke:currentColor;"></i>
                 </a>` : ''}
                 ${ex.fromPayroll ? '<span style="color:#9ca3af;font-size:11px;">Edit in Payroll</span>' : `
@@ -701,9 +758,9 @@ function openOverheadModal() {
     const form = document.getElementById('overheadExpenseForm');
     if (form) form.reset();
     document.getElementById('ovhdEditingId').value = '';
-    document.getElementById('ovhdReceiptUrl').value = '';
-    document.getElementById('ovhdReceiptBtnLabel').textContent = 'Attach receipt';
-    _ovhdReceiptPending = null;
+    _ovhdReceiptKept = [];
+    _ovhdReceiptPending = [];
+    _ovhdRenderReceiptList();
     onOverheadScopeFieldChange();
     const dateEl = document.getElementById('ovhdExpDate');
     if (dateEl) {
@@ -744,9 +801,9 @@ function openOverheadEditModal(id) {
     document.getElementById('ovhdExpInvoice').value = ex.invoiceNumber || '';
     document.getElementById('ovhdExpStatus').value = ex.status || 'pending';
     document.getElementById('ovhdExpNotes').value = ex.notes || '';
-    document.getElementById('ovhdReceiptUrl').value = ex.receiptUrl || '';
-    document.getElementById('ovhdReceiptBtnLabel').textContent = ex.receiptUrl ? 'Replace receipt' : 'Attach receipt';
-    _ovhdReceiptPending = null;
+    _ovhdReceiptKept = _ovhdReceiptsOf(ex).slice();
+    _ovhdReceiptPending = [];
+    _ovhdRenderReceiptList();
     _ovhdSetupPettyCash(ex.pettyCashBy || null);
     modal.classList.add('active');
 }
@@ -756,13 +813,42 @@ function closeOverheadModal() {
     if (modal) modal.classList.remove('active');
 }
 
+// The photos under the button: saved ones (a link each) and newly picked ones,
+// each with Remove. Removing a saved photo takes effect on Save.
+function _ovhdRenderReceiptList() {
+    const total = _ovhdReceiptKept.length + _ovhdReceiptPending.length;
+    const lbl = document.getElementById('ovhdReceiptBtnLabel');
+    if (lbl) lbl.textContent = total ? 'Add another photo' : 'Attach receipt';
+    const box = document.getElementById('ovhdReceiptList');
+    if (!box) return;
+    const row = (inner, kind, i) => `<div style="display:flex;align-items:center;gap:8px;margin-top:6px;font:500 12px 'IBM Plex Sans',sans-serif;">`
+        + `<span style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#157a52;">${inner}</span>`
+        + `<button type="button" onclick="ovhdRemoveReceipt('${kind}', ${i})" style="border:0;background:none;color:#c0564a;cursor:pointer;font:600 11.5px 'IBM Plex Sans',sans-serif;padding:0;">Remove</button></div>`;
+    box.innerHTML = _ovhdReceiptKept.map((u, i) => row(`<a href="${_esc(u)}" target="_blank" rel="noopener noreferrer" style="color:#157a52;">Saved ${_ovhdIsPdf(u) ? 'PDF' : 'photo'} ${i + 1}</a>`, 'kept', i)).join('')
+        + _ovhdReceiptPending.map((f, i) => row('✓ ' + _esc((f && f.name) || 'Photo'), 'new', i)).join('');
+}
+function ovhdRemoveReceipt(kind, i) {
+    if (kind === 'kept') _ovhdReceiptKept.splice(i, 1); else _ovhdReceiptPending.splice(i, 1);
+    _ovhdRenderReceiptList();
+}
+function ovhdOpenRowReceipts(id, btn) {
+    const ex = _ovhdExpenses.find(e => e.id === id);
+    if (ex) _ovhdOpenReceipts(_ovhdReceiptsOf(ex), 'Receipts — ' + (ex.expenseName || ex.category || 'Overhead'), btn);
+}
+
 // ── Receipt attachment (gallery + camera, matches labor-contract "Add file" UX) ──
+// Several photos (0123): the gallery takes many at once, the camera one at a
+// time; every pick adds to the list, up to OVHD_MAX_RECEIPTS.
 function overheadAddReceipt(btn) {
     const existing = document.getElementById('ovhdReceiptDropdown');
     if (existing) { existing.remove(); return; }
+    if (_ovhdReceiptKept.length + _ovhdReceiptPending.length >= OVHD_MAX_RECEIPTS) {
+        _ovhdToast(`Up to ${OVHD_MAX_RECEIPTS} receipt photos per expense — remove one to add another.`, 'error');
+        return;
+    }
 
     const galleryInput = document.createElement('input');
-    galleryInput.type = 'file'; galleryInput.accept = 'image/*,.pdf';
+    galleryInput.type = 'file'; galleryInput.accept = 'image/*,.pdf'; galleryInput.multiple = true;
     galleryInput.style.cssText = 'position:fixed;top:-9999px;left:-9999px;';
     const cameraInput = document.createElement('input');
     cameraInput.type = 'file'; cameraInput.accept = 'image/*'; cameraInput.capture = 'environment';
@@ -772,13 +858,12 @@ function overheadAddReceipt(btn) {
     const cleanup = () => { galleryInput.remove(); cameraInput.remove(); };
     const handlePick = (input) => {
         input.onchange = () => {
-            const file = input.files && input.files[0];
+            const files = Array.from(input.files || []);
             cleanup();
-            if (file) {
-                _ovhdReceiptPending = { file };
-                const lbl = document.getElementById('ovhdReceiptBtnLabel');
-                if (lbl) lbl.textContent = file.name;
-            }
+            const room = OVHD_MAX_RECEIPTS - _ovhdReceiptKept.length - _ovhdReceiptPending.length;
+            if (files.length > room) _ovhdToast(`Up to ${OVHD_MAX_RECEIPTS} receipt photos per expense — only the first ${Math.max(0, room)} were added.`, 'error');
+            files.slice(0, Math.max(0, room)).forEach(f => _ovhdReceiptPending.push(f));
+            _ovhdRenderReceiptList();
         };
     };
     handlePick(galleryInput); handlePick(cameraInput);
@@ -837,22 +922,25 @@ async function handleSaveOverheadExpense(e) {
     if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
 
     try {
-        let receiptUrl = document.getElementById('ovhdReceiptUrl')?.value || '';
-        if (_ovhdReceiptPending && _ovhdReceiptPending.file) {
-            const file = _ovhdReceiptPending.file;
-            const ext = (file.name.split('.').pop() || 'jpg').toLowerCase();
-            const path = `overheadReceipts/${_ovhdUid()}_${Date.now()}.${ext}`;
-            const ref = window.storage.ref(path);
+        // Upload the new photos FIRST — a failed upload stops the save, so an
+        // entry never claims a photo it doesn't have.
+        const uploaded = [];
+        for (let i = 0; i < _ovhdReceiptPending.length; i++) {
+            const file = _ovhdReceiptPending[i];
+            const extM = /\.([a-z0-9]{1,5})$/i.exec((file && file.name) || '');
+            const ref = window.storage.ref(`overheadReceipts/${_ovhdUid()}_${Date.now()}_${i}.${extM ? extM[1].toLowerCase() : 'jpg'}`);
             await ref.put(file);
-            receiptUrl = await ref.getDownloadURL();
+            uploaded.push(await ref.getDownloadURL());
         }
+        const receipts = _ovhdReceiptKept.concat(uploaded);
+        const receiptRow = editingId ? _ovhdExpenses.find(e => e.id === editingId) : null;
 
         const amount = parseFloat(amountRaw);
         const payload = {
             userId: _ovhdUid(), scope, folderId: folderId || null,
             billingPeriodId: _ovhdBillingPeriodId(folderId, document.getElementById('ovhdExpBillingPeriod')?.value),
             expenseName, category, amount, date, description,
-            supplier, invoiceNumber, receiptUrl,
+            supplier, invoiceNumber, ..._ovhdReceiptFields(receipts, receiptRow),
             status: _opc.holder ? 'paid' : status,
             ...(_opc.changed && { pettyCashBy: _opc.holder }),
             notes,
@@ -869,6 +957,7 @@ async function handleSaveOverheadExpense(e) {
                     const newV = payload[f] != null ? payload[f] : (f === 'folderId' || f === 'billingPeriodId' ? null : '');
                     if (String(oldV) !== String(newV)) changed.push(f);
                 });
+                if (JSON.stringify(_ovhdReceiptsOf(existing)) !== JSON.stringify(receipts)) changed.push('receipts');
             }
             if (changed.length) {
                 history.push({ fields: changed, at: new Date().toISOString(), note: 'Edited: ' + changed.join(', ') });

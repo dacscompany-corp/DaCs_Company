@@ -2771,14 +2771,6 @@ function setupExpenseFormListeners() {
     const recalc = () => { if (amt) { amt.value = fmtBudgetVal((parseFloat(qty?.value) || 1) * (parseFloat((cost?.value||'').replace(/,/g,'')) || 0)); _updateExpSplitPreview(); } };
     qty?.addEventListener('input', recalc);
     cost?.addEventListener('input', recalc);
-    // A required field (the date) lives inside the collapsed "More details" panel.
-    // The browser cannot focus a hidden invalid control, so it would refuse to submit
-    // with no visible reason. Open the panel first so the message is shown.
-    form.addEventListener('invalid', (ev) => {
-        if (document.getElementById('expMoreDetails')?.contains(ev.target)) {
-            window.expSetMoreDetails(true);
-        }
-    }, true);
     form.addEventListener('submit', handleAddExpense);
 }
 
@@ -3424,20 +3416,6 @@ window.expToggleInventoryFields = function () {
     if (box) box.style.display = on ? 'block' : 'none';
 };
 
-// "More details" disclosure on the Add Expense modal (payment method, date, notes,
-// inventory). Pass `true`/`false` to force a state, or nothing to flip it.
-window.expSetMoreDetails = function (open) {
-    const box    = document.getElementById('expMoreDetails');
-    const toggle = document.getElementById('expMoreToggle');
-    const label  = document.getElementById('expMoreLabel');
-    if (!box) return;
-    if (open === undefined) open = box.style.display === 'none';
-    box.style.display = open ? 'block' : 'none';
-    if (toggle) { toggle.classList.toggle('open', open); toggle.setAttribute('aria-expanded', open ? 'true' : 'false'); }
-    if (label) label.textContent = open ? 'Fewer details' : 'More details — payment, date, notes';
-};
-window.expToggleMoreDetails = function () { window.expSetMoreDetails(); };
-
 // ════════════════════════════════════════════════════════════
 // "PAID NOW?" AND SUPPLIER ON ADD EXPENSE (WorkMate Stage 4, Q7)
 // For accounts that may record payments — owner accounts and Buyer staff
@@ -3486,6 +3464,17 @@ function _expSupplierBody(typed, suppliers) {
     const hit = text && (suppliers || []).find(s => _expSupplierLabel(s).toLowerCase() === text.toLowerCase());
     return hit ? { supplier: '', supplier_id: hit.id } : { supplier: text.slice(0, 200) };
 }
+// The active suppliers for the Supplier box — Add and Edit Expense share one
+// list (#expSupplierList). Buyers only: pur_suppliers refuses everyone else.
+async function _expLoadSuppliers() {
+    try {
+        const { data, error } = await window.sbClient.rpc('pur_suppliers');
+        if (error) throw error;
+        _expSuppliers = (data || []).filter(s => s.active);
+        const list = document.getElementById('expSupplierList');
+        if (list) list.innerHTML = _expSuppliers.map(s => '<option value="' + _mvpEsc(_expSupplierLabel(s)) + '"></option>').join('');
+    } catch (err) { _expSuppliers = []; console.warn('suppliers:', err); }
+}
 window.expTogglePaidNow = function () {
     const choice = document.getElementById('expPaidNow')?.value || 'none';
     const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
@@ -3520,13 +3509,7 @@ async function _expSetupPaidNow() {
     const sup = document.getElementById('expSupplier'); if (sup) sup.value = '';
     window.expTogglePaidNow();
     if (!can) return;
-    try {
-        const { data, error } = await window.sbClient.rpc('pur_suppliers');
-        if (error) throw error;
-        _expSuppliers = (data || []).filter(s => s.active);
-        const list = document.getElementById('expSupplierList');
-        if (list) list.innerHTML = _expSuppliers.map(s => '<option value="' + _mvpEsc(_expSupplierLabel(s)) + '"></option>').join('');
-    } catch (err) { _expSuppliers = []; console.warn('suppliers:', err); }
+    await _expLoadSuppliers();
     // The main owner: the staff buyers whose petty cash or own money may have paid
     // (the same list as Record payment). The server checks it again on save.
     if (window.currentUserRole === 'staff' || !window.currentStockMainOwner || !from || !people) return;
@@ -4839,6 +4822,171 @@ function viewReceipt(expenseId) {
 // EDIT EXPENSE
 // ════════════════════════════════════════════════════════════
 let _editingExpenseId = null;
+let _editExpSeq = 0;   // a later opening wins over an earlier one's slow payment read
+
+// Edit Expense → "Payment (read only)": how a purchase-made row was paid, from
+// pur_purchase_payments (the same read as Purchasing's Payments card). Owner
+// accounts only, like the Unpaid / Paid tags. Words only: nothing here records,
+// changes or totals a payment, and a payment never changes Spent.
+async function _editExpLoadPayment(purchaseId, seq) {
+    const box = document.getElementById('editExpPayBox');
+    if (!box) return;
+    let data;
+    try {
+        const res = await window.sbClient.rpc('pur_purchase_payments', { p_purchase: purchaseId });
+        if (res.error) throw res.error;
+        data = res.data || {};
+    } catch (err) {
+        if (seq !== _editExpSeq) return;
+        console.warn('edit expense payment:', err);
+        box.innerHTML = '<div class="eer-pay-detail">Couldn’t load the payment. Open this purchase in Requests → Purchasing to see it.</div>';
+        return;
+    }
+    if (seq !== _editExpSeq) return;
+    const PA = window.PurchasingAdmin || {};
+    const esc = _mvpEsc;
+    const pay = data.pay || {};
+    const label = PA.payLabel ? PA.payLabel(pay) : null;
+    const tone = { paid: 'ok', partial: 'part', unpaid: 'bad', overpaid: 'bad', void_paid: 'bad' }[pay.state] || '';
+    const day = s => {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(s || ''));
+        return m ? new Date(+m[1], +m[2] - 1, +m[3]).toLocaleDateString('en-PH', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+    };
+    const source = p => {
+        const name = p.person_name || '';
+        if (p.source === 'company') return 'Company (paid directly)' + (name ? ', handed over by ' + name : '');
+        const base = (PA.PAY_SOURCE && PA.PAY_SOURCE[p.source]) || p.source || '';
+        const review = p.source === 'own_money' && !p.authorized
+            ? (p.accepted_at ? ' (accepted by the owner)' : p.rejected_at ? ' (rejected by the owner — not owed)' : ' (owner review)') : '';
+        return base + (name ? ' — ' + name : '') + review;
+    };
+    const live = (data.payments || []).filter(p => !p.voided_at);
+    const purchase = _editingPurchase && _editingPurchase.purchase;
+    const canPayNow = ['unpaid', 'partial', 'not_tracked'].includes(pay.state) && !!purchase && purchase.id === purchaseId;
+    // Already paid (or overpaid): "Paid now?" still shows, locked on "Paid in full".
+    const paidLocked = ['paid', 'overpaid'].includes(pay.state) && !!purchase && purchase.id === purchaseId;
+    box.innerHTML =
+        '<div class="eer-pay-state"><span class="eer-pay-pill ' + tone + '">' + esc(label ? label.text : (pay.state || 'Unknown')) + '</span>' +
+            (label && label.detail ? '<span class="eer-pay-detail">' + esc(label.detail) + '</span>' : '') + '</div>' +
+        (live.length ? '<ul class="eer-pay-list">' + live.map(p =>
+            '<li>₱' + esc(formatNum(p.amount)) + ' · ' + esc(p.source === 'credit' ? 'Credit' : ((PA.PAY_METHOD && PA.PAY_METHOD[p.method]) || p.method || '')) +
+            ' · ' + esc(source(p)) + '<small>Paid on ' + esc(day(p.paid_on)) + '</small></li>').join('') + '</ul>' : '') +
+        '<div class="eer-pay-hint">' + (canPayNow ? 'To change or void a payment' : 'To record or change a payment') +
+            ', open this purchase in Requests → Purchasing.</div>';
+    _editPayPaid = Number(pay.paid) || 0;
+    _editExpSetupPaidNow(canPayNow || paidLocked, pay.state, data, seq, paidLocked);
+}
+
+// ── "Paid now?" on Edit Expense (owner, 27 Nov 2026) ─────────────────────
+// The same choice as Add, for owner accounts on a purchase-made row that still
+// has something to pay. A correction never carries a payment (pur_header_ok:
+// BAD_PAY), so Save changes corrects the purchase first, then records the payment
+// with pur_pay — Purchasing's own Record payment. Only the person's choice
+// records one ("Paid with" alone never does), and a payment never changes Spent.
+let _editPayPaid  = 0;      // already paid on this purchase (pur_pay_state.paid)
+let _editPayOpId  = null;   // pur_pay operation id, kept until the server answers
+function _expLocalToday() {
+    const n = new Date();   // local parts — toISOString() rolls back a day in UTC+8
+    return n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+}
+window.editExpTogglePaidNow = function () {
+    const sel = document.getElementById('editExpPaidNow');
+    const locked = !!(sel && sel.disabled);   // already paid: nothing to fill in
+    const choice = locked ? 'none' : (sel?.value || 'none');
+    const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+    show('editExpPaidAmountWrap', choice === 'part');
+    const paying = choice === 'full' || choice === 'part';
+    show('editExpPaidFromRow', paying);
+    show('editExpPaidOnRow', paying);
+    // "Whose money": only when the main owner chose a buyer's petty cash or own money.
+    const src = document.getElementById('editExpPaidFrom')?.value;
+    const people = document.getElementById('editExpPaidPerson');
+    show('editExpPaidPersonWrap', paying && (src === 'petty_cash' || src === 'own_money') && !!(people && people.options.length));
+    const how = document.getElementById('editExpPaidHow');
+    if (how && !how.dataset.touched) how.value = _expPayHowOf(document.getElementById('editExpPaymentMethod')?.value);
+};
+// Every opening: hidden and back to "Not paid yet" until the payment is read.
+function _editExpResetPaidNow() {
+    _editPayPaid = 0;
+    _editPayOpId = null;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+    const sel = document.getElementById('editExpPaidNow'); if (sel) sel.disabled = false;
+    set('editExpPaidNow', 'none');
+    set('editExpPaidAmount', '');
+    set('editExpPaidOn', _expLocalToday());
+    const on = document.getElementById('editExpPaidOn'); if (on) on.max = _expLocalToday();
+    const how = document.getElementById('editExpPaidHow'); if (how) delete how.dataset.touched;
+    const wrap = document.getElementById('editExpPaidNowWrap'); if (wrap) wrap.style.display = 'none';
+    const hint = document.getElementById('editExpReasonPayHint'); if (hint) hint.style.display = 'none';
+    window.editExpTogglePaidNow();
+}
+async function _editExpSetupPaidNow(show, state, data, seq, locked) {
+    const wrap = document.getElementById('editExpPaidNowWrap');
+    if (!wrap) return;
+    wrap.style.display = show ? '' : 'none';
+    const hint = document.getElementById('editExpReasonPayHint'); if (hint) hint.style.display = show && !locked ? '' : 'none';
+    const payHint = document.getElementById('editExpPaidNowHint'); if (payHint) payHint.style.display = locked ? 'none' : '';
+    const lockNote = document.getElementById('editExpPaidLockedNote'); if (lockNote) lockNote.style.display = locked ? '' : 'none';
+    const full = document.querySelector('#editExpPaidNow option[value="full"]');
+    if (full) full.textContent = state === 'partial' ? 'Paid the rest' : 'Paid in full';
+    const sel = document.getElementById('editExpPaidNow');
+    if (sel) { sel.value = locked ? 'full' : 'none'; sel.disabled = !!locked; }
+    window.editExpTogglePaidNow();
+    if (!show || locked) return;
+    const from = document.getElementById('editExpPaidFrom');
+    const people = document.getElementById('editExpPaidPerson');
+    if (from) from.innerHTML = '<option value="company">Company (paid directly)</option>';
+    if (people) people.innerHTML = '';
+    window.editExpTogglePaidNow();
+    // The main owner may also enter a staff buyer's petty cash or own money, choosing
+    // whose (the same list as Record payment; 0102). The server checks it again.
+    if (!(data && data.me && data.me.main_owner) || !from || !people) return;
+    try {
+        const { data: cash, error } = await window.sbClient.rpc('pur_cash_tracker');
+        if (error) throw error;
+        if (seq !== _editExpSeq) return;
+        const buyers = ((cash && cash.buyers) || []).filter(b => b.can_buy || Number(b.recorded) !== 0);
+        if (!buyers.length) return;
+        from.insertAdjacentHTML('beforeend', '<option value="petty_cash">Petty cash</option><option value="own_money">Own money</option>');
+        people.innerHTML = buyers.map(b => '<option value="' + _mvpEsc(b.buyer_id) + '">' + _mvpEsc(b.name) + '</option>').join('');
+        window.editExpTogglePaidNow();
+    } catch (err) { console.warn('petty cash buyers:', err); }
+}
+// The payment chosen in Edit's "Paid now?", checked before anything is sent:
+// null (none chosen), { problem } or { body } for pur_pay. `total` is the
+// form's total — Paid in full pays what is left of it.
+function _editExpPaidNowPayment(total) {
+    const wrap = document.getElementById('editExpPaidNowWrap');
+    const sel = document.getElementById('editExpPaidNow');
+    // Hidden, or locked on "Paid in full" because it is already paid → no payment.
+    const choice = wrap && wrap.style.display !== 'none' && sel && !sel.disabled ? (sel.value || 'none') : 'none';
+    if (choice !== 'full' && choice !== 'part') return null;
+    const left = Math.round(((Number(total) || 0) - _editPayPaid) * 100) / 100;
+    if (!(left > 0)) return { problem: 'Nothing is left to pay at this total.' };
+    const part = document.getElementById('editExpPaidAmount')?.value || '';
+    const problem = _expPaidNowProblem(choice, left, part);
+    if (problem) return { problem };
+    const paidOn = document.getElementById('editExpPaidOn')?.value || '';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)) return { problem: 'Enter the date it was paid.' };
+    if (paidOn > _expLocalToday()) return { problem: 'The payment date cannot be in the future.' };
+    const body = _expPaidNowPayments(choice, left, part, document.getElementById('editExpPaidFrom')?.value,
+                                     document.getElementById('editExpPaidHow')?.value, paidOn,
+                                     document.getElementById('editExpPaidPerson')?.value)[0];
+    return { body };
+}
+// Did the person change the purchase itself? A payment chosen with nothing else
+// changed records only the payment — no correction, so no reason and no
+// "corrected" entry in the purchase's history.
+function _purEditChanged(pur, v) {
+    const n = s => String(s == null ? '' : s).trim();
+    const when = s => { const t = n(s).replace(' ', 'T'); return (t.length === 10 ? t + 'T00:00' : t).slice(0, 16); };
+    return v.docs || v.supplierChanged
+        || n(v.name) !== n(pur.line.item_name) || n(v.category) !== n(pur.line.category)
+        || Math.abs(v.quantity - (Number(pur.line.quantity) || 0)) > 0.0005
+        || Math.abs(v.amount - (Number(pur.line.gross_amount) || 0)) > 0.005
+        || when(v.dateTime) !== when(pur.purchase.date_time || pur.purchase.purchase_date)
+        || n(v.notes) !== n(pur.purchase.notes) || n(v.paymentMethod) !== n(pur.purchase.payment_method);
+}
 
 async function openEditExpenseModal(id) {
     // Try the in-memory cache first; if missing (e.g. user came from Project Control
@@ -4876,13 +5024,28 @@ async function openEditExpenseModal(id) {
               paymentMethod: pur.purchase.payment_method, poImageUrl: d.po_image_url, deliveryReceiptUrl: d.delivery_receipt_url,
               supplierInvoiceUrl: d.supplier_invoice_url, paymentReceiptUrl: d.payment_receipt_url };
     }
-    const _fsGroup = document.getElementById('editExpFundingSource')?.closest('.exp-form-group');
+    const _fsGroup = document.getElementById('editExpFundingGroup');
     if (_fsGroup) _fsGroup.style.display = _editingPurchase ? 'none' : '';
     const _reasonGroup = document.getElementById('editExpReasonGroup');
     if (_reasonGroup) _reasonGroup.style.display = _editingPurchase ? '' : 'none';
     const _reasonEl = document.getElementById('editExpReason');
     if (_reasonEl) _reasonEl.value = '';
     _editingExpenseId = id;
+
+    // Supplier (owner accounts + Buyer staff, as in Add) and the read-only payment
+    // (owner accounts) — a purchase-made row only; the supplier lives on the purchase.
+    const _seq = ++_editExpSeq;
+    const _canSupplier = !!_editingPurchase && !!window.currentCanBuy;
+    const _canPayment  = !!_editingPurchase && window.currentUserRole === 'owner';
+    const _supWrap = document.getElementById('editExpSupplierWrap');
+    if (_supWrap) _supWrap.style.display = _canSupplier ? '' : 'none';
+    const _supEl = document.getElementById('editExpSupplier');
+    if (_supEl) _supEl.value = _canSupplier ? (_editingPurchase.purchase.supplier || '') : '';
+    const _payWrap = document.getElementById('editExpPayWrap');
+    if (_payWrap) _payWrap.style.display = _canPayment ? '' : 'none';
+    const _payBox = document.getElementById('editExpPayBox');
+    if (_payBox) _payBox.innerHTML = _canPayment ? '<div class="eer-pay-detail">Loading…</div>' : '';
+    _editExpResetPaidNow();   // "Paid now?" stays hidden until the payment is read
 
     // Populate funding source dropdown (with remaining budget like Add Expense)
     const fsSel = document.getElementById('editExpFundingSource');
@@ -4898,7 +5061,8 @@ async function openEditExpenseModal(id) {
             const budget  = parseFloat(p.monthlyBudget) || 0;
             const remain  = budget - spent;
             const fundLbl = _fundingLabel(p);
-            const remTxt  = budget > 0 ? ' — ₱' + formatNum(remain) + ' left' : '';
+            // Staff never see billing budgets (CLAUDE.md) — the period name only.
+            const remTxt  = budget > 0 && window.currentUserRole !== 'staff' ? ' — ₱' + formatNum(remain) + ' left' : '';
             const lbl     = (p.month || '') + ' ' + (p.year || '') + ' · ' + fundLbl + remTxt;
             return `<option value="${p.id}"${p.id === e.projectId ? ' selected' : ''}>${lbl.trim()}</option>`;
         }).join('');
@@ -4911,7 +5075,10 @@ async function openEditExpenseModal(id) {
     document.getElementById('editExpDate').value = _editExpDT
         ? `${_editExpDT.getFullYear()}-${String(_editExpDT.getMonth()+1).padStart(2,'0')}-${String(_editExpDT.getDate()).padStart(2,'0')}`
         : '';
-    document.getElementById('editExpTime').value = _editExpDT ? _editExpDT.toTimeString().slice(0,5) : '';
+    // No time entered is stored as midnight — show it as blank, not "12:00 AM".
+    // A blank time saves as T00:00:00 again (_buildDateTime), so nothing moves.
+    const _editExpHM = _editExpDT ? _editExpDT.toTimeString().slice(0,5) : '';
+    document.getElementById('editExpTime').value = _editExpHM === '00:00' ? '' : _editExpHM;
     document.getElementById('editExpQty').value      = e.quantity || 1;
     var _unitCost = e.quantity && e.amount ? (e.amount / e.quantity) : (e.amount || 0);
     document.getElementById('editExpUnitCost').value = fmtBudgetVal(_unitCost);
@@ -4945,6 +5112,8 @@ async function openEditExpenseModal(id) {
     });
 
     openExpModal('editExpenseModal');
+    if (_canSupplier) _expLoadSuppliers();
+    if (_canPayment) _editExpLoadPayment(_editingPurchase.purchase.id, _seq);
 }
 
 function setupEditExpenseFormListeners() {
@@ -4966,44 +5135,94 @@ function setupEditExpenseFormListeners() {
 async function _purSaveCorrection() {
     const pur = _editingPurchase;
     const reason = (document.getElementById('editExpReason')?.value || '').trim();
-    if (!reason) { showExpNotif('Please give a reason for the change.', 'error'); document.getElementById('editExpReason')?.focus(); return; }
+    const amount   = Math.round((parseFloat((document.getElementById('editExpAmount').value || '').replace(/,/g, '')) || 0) * 100) / 100;
+    const dateTime = _buildDateTime('editExpDate', 'editExpTime');
+    const purchaseDate = dateTime ? dateTime.slice(0, 10) : pur.purchase.purchase_date;
+    const quantity = Math.round((parseFloat(document.getElementById('editExpQty').value) || 1) * 1000) / 1000 || 1;
+    const itemName = document.getElementById('editExpName').value.trim();
+    const category = document.getElementById('editExpCategory').value;
+    const notes    = document.getElementById('editExpNotes').value.trim();
+    const paymentMethod = (document.getElementById('editExpPaymentMethod')?.value || '').trim();
+    // "Paid now?" (owner): checked first — nothing is sent while it is wrong.
+    const payNow = _editExpPaidNowPayment(amount);
+    if (payNow && payNow.problem) { showExpNotif(payNow.problem, 'error'); return; }
+    // Supplier: unchanged (or not shown) → sent as stored, and the server keeps its
+    // supplier link (pur_inherit). Changed → the list's supplier by id, else the typed
+    // name with supplier_id null — without it pur_inherit would keep the OLD link
+    // under the new name.
+    const supEl = document.getElementById('editExpSupplier');
+    const supShown = document.getElementById('editExpSupplierWrap')?.style.display !== 'none';
+    const supTyped = window.currentCanBuy && supEl && supShown ? supEl.value.trim() : null;
+    let supplierPart = { supplier: pur.purchase.supplier || '' };
+    const supplierChanged = supTyped !== null && supTyped !== (pur.purchase.supplier || '').trim();
+    if (supplierChanged) {
+        const sb = _expSupplierBody(supTyped, _expSuppliers);
+        supplierPart = sb.supplier_id ? sb : { supplier: sb.supplier, supplier_id: null };
+    }
+    // Supporting docs: only the ones re-attached are replaced.
+    const _map = { po_image_url: 'editExpDocPO', delivery_receipt_url: 'editExpDocDR', supplier_invoice_url: 'editExpDocSI', payment_receipt_url: 'editExpDocPR' };
+    const newDocs = Object.values(_map).some(id => document.getElementById(id)?.files?.[0]);
+    // Only a payment chosen, nothing else changed → record the payment alone.
+    const correct = !payNow || _purEditChanged(pur, { docs: newDocs, supplierChanged, name: itemName, category, quantity,
+                                                      amount, dateTime: dateTime || purchaseDate, notes, paymentMethod });
+    if (correct && !reason) { showExpNotif('Please give a reason for the change.', 'error'); document.getElementById('editExpReason')?.focus(); return; }
+    let corrected = false;
     try {
         showExpLoading('editExpenseBtn', true);
-        const amount   = Math.round((parseFloat((document.getElementById('editExpAmount').value || '').replace(/,/g, '')) || 0) * 100) / 100;
-        const dateTime = _buildDateTime('editExpDate', 'editExpTime');
-        const purchaseDate = dateTime ? dateTime.slice(0, 10) : pur.purchase.purchase_date;
-        // Supporting docs: only the ones re-attached are replaced.
-        const docs = {};
-        const _map = { po_image_url: 'editExpDocPO', delivery_receipt_url: 'editExpDocDR', supplier_invoice_url: 'editExpDocSI', payment_receipt_url: 'editExpDocPR' };
-        for (const [field, inputId] of Object.entries(_map)) {
-            const file = document.getElementById(inputId)?.files?.[0];
-            if (file) docs[field] = await _uploadReceiptFile('expense', file);
+        let replayed = false;
+        if (correct) {
+            const docs = {};
+            for (const [field, inputId] of Object.entries(_map)) {
+                const file = document.getElementById(inputId)?.files?.[0];
+                if (file) docs[field] = await _uploadReceiptFile('expense', file);
+            }
+            if (!_purEditOpId) _purEditOpId = DacsReceipts.newId();
+            const body = {
+                purchase_date: purchaseDate,
+                date_time: dateTime || purchaseDate,
+                ...supplierPart,
+                receipt_total: amount,
+                notes,
+                payment_method: paymentMethod,
+                docs,
+                lines: [{ destination: 'project', folder_id: pur.line.folder_id, item_name: itemName,
+                          category,
+                          quantity,
+                          unit: pur.line.unit || '', amount, in_inventory: !!pur.line.in_inventory,
+                          min_stock: Number(pur.line.min_stock) || 0 }],
+                charges: [],
+            };
+            _purLastBody = body;
+            const { data, error } = await window.sbClient.rpc('pur_correct', { p_op: _purEditOpId, p_purchase: pur.purchase.id, p_body: body, p_reason: reason });
+            if (error) throw error;
+            _purEditOpId = null;
+            corrected = true;
+            replayed = !!(data && data.replayed);
         }
-        if (!_purEditOpId) _purEditOpId = DacsReceipts.newId();
-        const body = {
-            purchase_date: purchaseDate,
-            date_time: dateTime || purchaseDate,
-            supplier: pur.purchase.supplier || '',
-            receipt_total: amount,
-            notes: document.getElementById('editExpNotes').value.trim(),
-            payment_method: (document.getElementById('editExpPaymentMethod')?.value || '').trim(),
-            docs,
-            lines: [{ destination: 'project', folder_id: pur.line.folder_id, item_name: document.getElementById('editExpName').value.trim(),
-                      category: document.getElementById('editExpCategory').value,
-                      quantity: Math.round((parseFloat(document.getElementById('editExpQty').value) || 1) * 1000) / 1000 || 1,
-                      unit: pur.line.unit || '', amount, in_inventory: !!pur.line.in_inventory,
-                      min_stock: Number(pur.line.min_stock) || 0 }],
-            charges: [],
-        };
-        _purLastBody = body;
-        const { data, error } = await window.sbClient.rpc('pur_correct', { p_op: _purEditOpId, p_purchase: pur.purchase.id, p_body: body, p_reason: reason });
-        if (error) throw error;
-        _purEditOpId = null;
+        // The payment, after the correction (the purchase id stays the same). Not after a
+        // replayed correction: what was saved then is not what this form shows now.
+        let payMsg = '', payFailed = false;
+        if (payNow && replayed) {
+            payMsg = ' The payment was not recorded — record it in Requests → Purchasing.'; payFailed = true;
+        } else if (payNow) {
+            if (!_editPayOpId) _editPayOpId = DacsReceipts.newId();
+            const r = await window.sbClient.rpc('pur_pay', { p_op: _editPayOpId, p_purchase: pur.purchase.id, p_payment: payNow.body });
+            if (r.error) {
+                if (!corrected) throw r.error;   // nothing saved yet: the form stays open to retry
+                payMsg = ' But the payment was NOT recorded (' + _purErrorText(r.error) + ') — record it in Requests → Purchasing.'; payFailed = true;
+            } else {
+                _editPayOpId = null;
+                payMsg = (r.data && r.data.replayed) ? ' The payment was already recorded by an earlier press.' : '';
+            }
+        }
         _editingPurchase = null;
         _editingExpenseId = null;
-        showExpNotif((data && data.replayed)
+        const head = replayed
             ? 'An earlier attempt of this correction was already saved — check the list; changes made since were not applied.'
-            : 'Purchase corrected ✓', 'success');
+            : !correct ? 'Payment recorded ✓'
+            : payNow && !payFailed ? 'Purchase corrected and payment recorded ✓'
+            : 'Purchase corrected ✓';
+        showExpNotif(head + payMsg, payFailed ? 'error' : 'success', payFailed ? 12000 : 3500);
         refreshOvAllData();
         _purLoadReviewFlags();
         closeExpModal('editExpenseModal');
@@ -5244,15 +5463,14 @@ function openExpModal(id)  {
     }
     _legacyModalOpen = false;
     if (id === 'addExpenseModal') {
-        // Start collapsed, and default the date to today. The date input is `required`
-        // but sits inside that collapsed panel, so it must never open empty.
+        // Default the date to today — the date input is `required`, so it never opens empty.
+        // (Payment, date and notes are always shown — no "More details" fold since 27 Nov 2026.)
         const d = document.getElementById('expDate');
         if (d && !d.value) {
             // Build from local parts — toISOString() would roll back a day in UTC+8.
             const n = new Date();
             d.value = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
         }
-        if (typeof window.expSetMoreDetails === 'function') window.expSetMoreDetails(false);
         // One stock path (0104, Q29): no "Add to inventory" once Stock is on.
         const inv = document.getElementById('expToInventory');
         const box = inv && inv.closest('.aer-inv');
@@ -5518,18 +5736,29 @@ function _buildDateTime(dateId, timeId) {
     const timeVal = (document.getElementById(timeId)?.value || '').trim();
     return timeVal ? dateVal + 'T' + timeVal : dateVal + 'T00:00:00';
 }
-function showExpNotif(msg, type = 'success') {
+function showExpNotif(msg, type = 'success', ms = 3500) {
     const n = document.getElementById('expNotification');
     if (!n) return;
     n.textContent = msg;
     n.className = 'exp-notification ' + type + ' show';
-    setTimeout(() => n.classList.remove('show'), 3500);
+    clearTimeout(showExpNotif._t);   // a newer message keeps its own full time
+    showExpNotif._t = setTimeout(() => n.classList.remove('show'), ms);
 }
 function showExpLoading(btnId, loading) {
     const btn = document.getElementById(btnId);
     if (!btn) return;
     btn.disabled = loading;
-    btn.textContent = loading ? 'Saving…' : (btn.dataset.label || 'Save');
+    // Keep the button's own markup (its ✓ icon) to put back after "Saving…" — taken
+    // fresh at each save, since some labels change between saves (editProjectBtn).
+    if (loading) {
+        if (!btn._expBusy) btn._expIdleHtml = btn.innerHTML;
+        btn._expBusy = true;
+        btn.textContent = 'Saving…';
+    } else {
+        btn._expBusy = false;
+        if (btn._expIdleHtml !== undefined) btn.innerHTML = btn._expIdleHtml;
+        else btn.textContent = btn.dataset.label || 'Save';
+    }
 }
 
 console.log('✅ Expenses Tracker Module Loaded');

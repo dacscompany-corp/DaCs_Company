@@ -1848,3 +1848,99 @@
   .pc-needs-row, .pc-money-budget { align-items: flex-start; }
   .pc-money-row-head { gap: 10px; }
 }
+
+/* ── Project Control · Add / Edit Overhead Expense (owner design, 26 Nov 2026) ──
+   OverheadDrill in js/portal-app.compiled.js. Fixed header and footer around a
+   scrolling body; a bottom sheet on a phone. Scoped under .ovx-box so
+   `.dacs-portal-scope button` (0,1,1) cannot flatten the buttons. */
+.ovx-overlay { position: fixed; inset: 0; z-index: 9999; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(20,22,18,.48); }
+.ovx-box { width: 100%; max-width: 680px; max-height: calc(100vh - 48px); display: flex; flex-direction: column; overflow: hidden; background: #fff; border-radius: 16px; box-shadow: 0 24px 64px rgba(0,0,0,.28); color: #1c1c1a; font: 400 15px/1.45 'IBM Plex Sans', var(--sans); text-align: left; }
+.ovx-box, .ovx-box *, .ovx-box *::before, .ovx-box *::after { box-sizing: border-box; }
+.ovx-grab { display: none; }
+.ovx-head { flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 24px 28px 20px; border-bottom: 1px solid #eceae3; }
+.ovx-head-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ovx-eyebrow { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: #5f5f59; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovx-box .ovx-title { margin: 0; font: 700 22px/1.2 'IBM Plex Sans', var(--sans); letter-spacing: -.01em; color: #1c1c1a; }
+.ovx-box .ovx-x { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; padding: 0; border: 1px solid #e2e0d8; border-radius: 10px; background: #fff; color: #3a3a36; cursor: pointer; }
+.ovx-box .ovx-x:hover { background: #f5f4f0; }
+.ovx-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: 24px 28px; display: flex; flex-direction: column; gap: 22px; }
+.ovx-note { display: flex; gap: 12px; padding: 12px 14px; border-radius: 10px; background: #f3f6f2; color: #2e3b32; font-size: 13px; line-height: 1.5; }
+.ovx-note svg { flex: none; margin-top: 1px; color: var(--brand-green); }
+.ovx-row2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.ovx-field { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.ovx-label-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.ovx-box .ovx-label { font-size: 13px; font-weight: 600; color: #1c1c1a; }
+.ovx-opt { font-weight: 400; color: #5f5f59; }
+.ovx-count { font-size: 12px; color: #5f5f59; font-variant-numeric: tabular-nums; }
+.ovx-box .ovx-in { width: 100%; height: 48px; padding: 0 14px; border: 1px solid #dcdad2; border-radius: 10px; background: #fff; font: 400 15px 'IBM Plex Sans', var(--sans); color: #1c1c1a; }
+.ovx-box .ovx-in::placeholder { color: #8a8a84; }
+.ovx-box .ovx-in:focus { outline: none; border-color: var(--brand-green); box-shadow: 0 0 0 3px rgba(26,92,58,.15); }
+.ovx-box button:focus-visible, .ovx-box a:focus-visible { outline: 3px solid rgba(26,92,58,.45); outline-offset: 2px; }
+.ovx-selwrap { position: relative; }
+.ovx-box .ovx-selwrap .ovx-in { padding-right: 44px; }
+.ovx-box .ovx-selwrap select.ovx-in { appearance: none; -webkit-appearance: none; }
+.ovx-chev { position: absolute; right: 14px; top: 15px; pointer-events: none; color: #5f5f59; }
+.ovx-sum { height: 48px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 6px 0 14px; border: 1px solid #dcdad2; border-radius: 10px; background: #fafaf7; }
+.ovx-sum-val { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ovx-box .ovx-sum-btn { flex: none; height: 36px; padding: 0 12px; border-radius: 8px; color: var(--brand-green); font: 600 13px 'IBM Plex Sans', var(--sans); cursor: pointer; }
+.ovx-box .ovx-sum-btn:hover { background: #eef4f0; }
+.ovx-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ovx-chips-lbl { font-size: 12px; color: #5f5f59; }
+.ovx-box .ovx-chip { height: 32px; padding: 0 12px; border: 1px solid #dcdad2; border-radius: 16px; background: #fff; color: #3a3a36; font: 500 13px 'IBM Plex Sans', var(--sans); cursor: pointer; }
+.ovx-box .ovx-chip:hover { border-color: #b9b7ae; }
+.ovx-box .ovx-chip.on { border-color: var(--brand-green); background: var(--brand-green); color: #fff; }
+.ovx-amt { position: relative; }
+.ovx-amt-sign { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); font-weight: 600; color: #5f5f59; pointer-events: none; }
+.ovx-box .ovx-in-amt { padding-left: 32px; font-weight: 600; font-size: 17px; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
+.ovx-box .ovx-in-amt::-webkit-inner-spin-button, .ovx-box .ovx-in-amt::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.ovx-drop { position: relative; display: flex; align-items: center; gap: 14px; padding: 16px; border: 1.5px dashed #c9c7be; border-radius: 12px; background: #fafaf7; cursor: pointer; }
+.ovx-drop:hover, .ovx-drop.over { border-color: var(--brand-green); background: #f3f6f2; }
+.ovx-drop:focus-within { border-color: var(--brand-green); box-shadow: 0 0 0 3px rgba(26,92,58,.15); }
+.ovx-drop.full { cursor: default; opacity: .7; }
+.ovx-drop-ico { flex: none; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; border-radius: 10px; background: #e7efe9; color: var(--brand-green); }
+.ovx-drop-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ovx-drop-main { font-size: 14px; font-weight: 600; }
+.ovx-link { color: var(--brand-green); text-decoration: underline; }
+.ovx-drop-sub { font-size: 12px; color: #5f5f59; }
+.ovx-drop .phone { display: none; }
+.ovx-box .ovx-file { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.ovx-thumbs { display: flex; flex-wrap: wrap; gap: 12px; padding-top: 4px; }
+.ovx-thumb { position: relative; width: 72px; height: 72px; }
+.ovx-box .ovx-thumb-link { width: 72px; height: 72px; display: flex; align-items: center; justify-content: center; overflow: hidden; border-radius: 10px; background: #e9e6dd; color: #5f5f59; font-size: 0; text-align: center; text-decoration: none; }
+.ovx-thumb-link img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ovx-box .ovx-thumb-link.text, .ovx-box .ovx-thumb-link.broken { font-size: 10.5px; font-weight: 600; line-height: 1.25; padding: 6px; word-break: break-word; }
+.ovx-thumb-link.broken img { display: none; }
+.ovx-thumb-new { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 6px; background: var(--brand-green); color: #fff; font-size: 10px; font-weight: 600; }
+.ovx-box .ovx-thumb-x { position: absolute; top: -8px; right: -8px; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; padding: 0; border: 2px solid #fff; border-radius: 12px; background: #3a3a36; color: #fff; cursor: pointer; }
+.ovx-box .ovx-thumb-x:hover { background: #c0564a; }
+.ovx-foot { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 28px; border-top: 1px solid #eceae3; background: #fcfbf8; }
+.ovx-foot-note { font-size: 13px; color: #5f5f59; min-width: 0; }
+.ovx-foot-note strong { color: #1c1c1a; }
+.ovx-foot-btns { display: flex; gap: 10px; flex: none; }
+.ovx-box .ovx-btn { height: 44px; padding: 0 20px; border: 1px solid #dcdad2; border-radius: 10px; background: #fff; color: #1c1c1a; font: 600 14px 'IBM Plex Sans', var(--sans); cursor: pointer; }
+.ovx-box .ovx-btn:hover { background: #f5f4f0; }
+.ovx-box .ovx-btn.primary { padding: 0 22px; border-color: var(--brand-green); background: var(--brand-green); color: #fff; }
+.ovx-box .ovx-btn.primary:hover { background: var(--brand-green-dark); }
+.ovx-box .ovx-btn:disabled { opacity: .6; cursor: default; }
+@media (max-width: 600px) {
+  .ovx-overlay { align-items: flex-end; padding: 48px 0 0; }
+  .ovx-box { max-width: none; max-height: 100%; border-radius: 20px 20px 0 0; box-shadow: 0 -8px 32px rgba(0,0,0,.2); }
+  .ovx-grab { display: block; flex: none; width: 40px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: #d3d1c9; }
+  .ovx-head { padding: 12px 20px 14px; align-items: center; }
+  .ovx-eyebrow { font-size: 11px; }
+  .ovx-box .ovx-title { font-size: 19px; }
+  .ovx-body { padding: 18px 20px; gap: 18px; }
+  .ovx-note { order: 99; padding: 0; background: none; color: #5f5f59; font-size: 12px; }
+  .ovx-note svg { display: none; }
+  .ovx-box .ovx-in { font-size: 16px; }
+  .ovx-chips { flex-wrap: nowrap; overflow-x: auto; }
+  .ovx-box .ovx-chip { flex: none; }
+  .ovx-drop .desk { display: none; }
+  .ovx-drop .phone { display: inline; }
+  .ovx-drop svg.phone { display: block; }
+  .ovx-foot { padding: 12px 20px calc(16px + env(safe-area-inset-bottom)); }
+  .ovx-foot-note { display: none; }
+  .ovx-foot-btns { flex: 1; display: grid; grid-template-columns: 1fr 2fr; }
+  .ovx-box .ovx-btn { height: 48px; font-size: 15px; }
+}
+@media (max-width: 420px) { .ovx-row2 { grid-template-columns: 1fr; gap: 18px; } }

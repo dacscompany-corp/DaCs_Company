@@ -560,6 +560,94 @@ async function testOverheadUploadFreshness() {
   }
 }
 
+// Several receipt photos per overhead expense (0123, 26 Nov 2026). The list holds
+// every photo, receiptUrl the first; one photo (or none) on a row with no list
+// writes receiptUrl only, exactly as before 0123.
+async function testOverheadReceiptPhotos() {
+  const plain = v => JSON.parse(JSON.stringify(v));   // arrays made inside the vm
+  const store = () => { let n = 0; const paths = []; return { paths, ref: path => { paths.push(path); const url = 'https://example.test/r' + (++n) + '.jpg'; return { put: async () => {}, getDownloadURL: async () => url }; } }; };
+  const fill = d => {
+    d.find(n => n.type === 'button' && n.children.includes('+ Add Expense')).props.onClick();
+    d.find(n => n.type === 'input' && n.props.list === 'ovhdDrillCatList').props.onChange({ target:{ value:'Fuel' } });
+    d.find(n => n.type === 'input' && n.props.type === 'number').props.onChange({ target:{ value:'150' } });
+  };
+  const pick = (d, ...names) => d.find(n => n.type === 'input' && n.props.type === 'file').props.onChange({ target:{ files:names.map(name => ({ name })) } });
+  const save = (d, label) => d.find(n => n.type === 'button' && n.children.includes(label)).props.onClick();
+
+  // Project Control: three photos, picked in two goes.
+  let s = store(), d = drillHarness(s);
+  fill(d); pick(d, 'a.jpg', 'b.png'); pick(d, 'c.jpeg');
+  assert.ok(d.find(n => n.props && n.props.multiple === true && n.props.type === 'file'), 'the picker takes several at once');
+  assert.ok(!d.find(n => n.props && n.props.type === 'file' && n.props.capture), 'no capture, so a phone offers the gallery too');
+  await save(d, 'Save Expense');
+  eq(plain(d.writes[0].receiptImages), ['https://example.test/r1.jpg', 'https://example.test/r2.jpg', 'https://example.test/r3.jpg'], 'every photo, in order');
+  eq(d.writes[0].receiptUrl, 'https://example.test/r1.jpg', 'receiptUrl keeps the first');
+  eq(s.paths.map(p => p.replace(/_\d+_/, '_T_')), ['overheadReceipts/owner_T_0.jpg', 'overheadReceipts/owner_T_1.png', 'overheadReceipts/owner_T_2.jpeg'], 'one file each, its own extension');
+
+  // One photo: exactly as before 0123 — no list, so the save never needs the new column.
+  d = drillHarness(store()); fill(d); pick(d, 'only.jpg'); await save(d, 'Save Expense');
+  eq(d.writes[0].receiptUrl, 'https://example.test/r1.jpg');
+  assert.ok(!('receiptImages' in d.writes[0]), 'a single photo writes no list');
+  d = drillHarness(store()); fill(d); await save(d, 'Save Expense');
+  eq([d.writes[0].receiptUrl, 'receiptImages' in d.writes[0]], ['', false], 'no photo: as before');
+
+  // Editing: remove the second saved photo, add a new one.
+  const row = { id:'e1', folderId:'f1', billingPeriodId:'p1', category:'Fuel', amount:100, date:'2026-09-01', history:[],
+    receiptUrl:'https://example.test/x.jpg', receiptImages:['https://example.test/x.jpg', 'https://example.test/y.jpg', 'https://example.test/z.pdf'] };
+  d = drillHarness(store()); d.props.overheadTx = [row];
+  const rowBtn = d.find(n => n.type === 'button' && n.props.title === 'View 3 receipts');
+  assert.ok(rowBtn && rowBtn.children.join('') === 'Receipts · 3', 'the row offers all three');
+  d.find(n => n.type === 'button' && n.props.title === 'Edit').props.onClick();
+  assert.ok(d.find(n => n.type === 'a' && n.children.includes('Saved PDF 3')), 'saved photos are listed');
+  d.find(n => n.type === 'button' && n.props.title === 'Remove saved photo 2').props.onClick();
+  pick(d, 'new.jpg');
+  await save(d, 'Save Changes');
+  eq(plain(d.writes[0].receiptImages), ['https://example.test/x.jpg', 'https://example.test/z.pdf', 'https://example.test/r1.jpg']);
+  eq(d.writes[0].receiptUrl, 'https://example.test/x.jpg');
+  assert.ok(d.writes[0].history.at(-1).fields.includes('receipts'), 'a photo change is audited');
+
+  // An edit that leaves the photos alone never touches them.
+  d = drillHarness(store()); d.props.overheadTx = [row];
+  d.find(n => n.type === 'button' && n.props.title === 'Edit').props.onClick();
+  await save(d, 'Save Changes');
+  assert.ok(!('receiptUrl' in d.writes[0]) && !('receiptImages' in d.writes[0]), 'untouched photos are not rewritten');
+
+  // Removing every photo of a listed row clears both fields.
+  d = drillHarness(store()); d.props.overheadTx = [row];
+  d.find(n => n.type === 'button' && n.props.title === 'Edit').props.onClick();
+  for (let i = 0; i < 3; i++) d.find(n => n.type === 'button' && n.props.title === 'Remove saved photo 1').props.onClick();
+  await save(d, 'Save Changes');
+  eq(plain([d.writes[0].receiptUrl, d.writes[0].receiptImages]), ['', null]);
+
+  // A row with one photo still shows the plain Receipt link.
+  d = drillHarness(store()); d.props.overheadTx = [{ ...row, receiptImages:null }];
+  assert.ok(d.find(n => n.type === 'a' && n.props.href === 'https://example.test/x.jpg' && n.children.includes('Receipt')), 'one photo: as before');
+
+  // The Overhead page: same rules.
+  const a = overheadHarness();
+  a.context.window.storage = store();
+  vm.runInContext("_ovhdReceiptPending = [{ name:'a.jpg' }, { name:'b.jpg' }];", a.context);
+  await a.context.handleSaveOverheadExpense();
+  eq(plain(a.writes[0].receiptImages), ['https://example.test/r1.jpg', 'https://example.test/r2.jpg']);
+  eq(a.writes[0].receiptUrl, 'https://example.test/r1.jpg');
+  const b = overheadHarness();
+  b.context.window.storage = store();
+  vm.runInContext("_ovhdReceiptPending = [{ name:'a.jpg' }];", b.context);
+  await b.context.handleSaveOverheadExpense();
+  assert.ok(!('receiptImages' in b.writes[0]) && b.writes[0].receiptUrl === 'https://example.test/r1.jpg', 'Overhead page: one photo writes no list');
+  const c = overheadHarness();
+  vm.runInContext(`_ovhdExpenses = [{ id:'e1', folderId:'f1', billingPeriodId:'p1', amount:100, date:'2026-09-01', history:[],
+    receiptUrl:'u1.jpg', receiptImages:['u1.jpg', 'u2.jpg', 'u3.jpg'] }]; _ovhdReceiptKept = ['u1.jpg', 'u2.jpg', 'u3.jpg']; _ovhdReceiptPending = [];`, c.context);
+  c.context.ovhdRemoveReceipt('kept', 0);
+  assert.match(c.el('ovhdReceiptList').innerHTML, /Saved photo 2/);
+  eq(c.el('ovhdReceiptBtnLabel').textContent, 'Add another photo');
+  c.el('ovhdEditingId').value = 'e1';
+  await c.context.handleSaveOverheadExpense();
+  eq(plain([c.writes[0].receiptUrl, c.writes[0].receiptImages]), ['u2.jpg', ['u2.jpg', 'u3.jpg']], 'Overhead page edit keeps the rest, first one moves up');
+  assert.ok(c.writes[0].history.at(-1).fields.includes('receipts'), 'Overhead page audits a photo change');
+  c.context._ovhdRenderTable(c.context._ovhdRows ? c.context._ovhdRows() : []);
+}
+
 function testOverheadCsvFormulas() {
   const h = overheadHarness();
   h.context.expFolders[0].name = '@job';
@@ -1715,7 +1803,7 @@ async function testReportsForgetTheCopyOnSignIn() {
   assert.doesNotMatch(inFlight.h.el('rptExpDetailTbody').innerHTML, /=1\+1/, 'nor may its read still on the way land after it');
 }
 
-Promise.allSettled([testOverheadAttribution(), testOverheadUploadFreshness(), Promise.resolve().then(testOverheadCsvFormulas), Promise.resolve().then(testAllocationDashboard), Promise.resolve().then(testProjectLedger), Promise.resolve().then(testAllocationPrint), Promise.resolve().then(testAllocationRootDateScope), Promise.resolve().then(testExpenseReportModel), Promise.resolve().then(testExpenseReportOutputs), testExpenseReportLoading(), testReportsShowTheServersFigures(), testReportsNeverShowOldFiguresWhileReading(), testReportsSayWhenTheReadFails(), testReportsNewestReadWins(), testReportsReadOnlyWhenAsked(), testReportNoteIsReadWithTheFigures(), testReportsFreshForStaffShowsNoMoney(), testReportsForgetTheCopyOnSignIn(), testReportLabelNamesTheChosenFolder(), ...[testReportChartCategoryCollisions, testStaffReportDateScope, testFolderlessPeriodPrintScope, testDeletedPeriodDetailTeardown, testPublicPrintContracts, testPrintMetadataAndTotals].map(test => Promise.resolve().then(test))])
+Promise.allSettled([testOverheadAttribution(), testOverheadUploadFreshness(), testOverheadReceiptPhotos(), Promise.resolve().then(testOverheadCsvFormulas), Promise.resolve().then(testAllocationDashboard), Promise.resolve().then(testProjectLedger), Promise.resolve().then(testAllocationPrint), Promise.resolve().then(testAllocationRootDateScope), Promise.resolve().then(testExpenseReportModel), Promise.resolve().then(testExpenseReportOutputs), testExpenseReportLoading(), testReportsShowTheServersFigures(), testReportsNeverShowOldFiguresWhileReading(), testReportsSayWhenTheReadFails(), testReportsNewestReadWins(), testReportsReadOnlyWhenAsked(), testReportNoteIsReadWithTheFigures(), testReportsFreshForStaffShowsNoMoney(), testReportsForgetTheCopyOnSignIn(), testReportLabelNamesTheChosenFolder(), ...[testReportChartCategoryCollisions, testStaffReportDateScope, testFolderlessPeriodPrintScope, testDeletedPeriodDetailTeardown, testPublicPrintContracts, testPrintMetadataAndTotals].map(test => Promise.resolve().then(test))])
   .then(results => {
     const failures = results.filter(result => result.status === 'rejected');
     if (failures.length) { failures.forEach(result => console.error(result.reason)); process.exitCode = 1; }

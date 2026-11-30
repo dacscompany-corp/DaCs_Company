@@ -2234,7 +2234,8 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
   const defaultPeriodId = _ovhdDefaultPeriodId(periods);
   const periodContextRef = React.useRef(null);
   periodContextRef.current = { folderId, periods };
-  React.useEffect(() => () => { periodContextRef.current = null; }, []);
+  // previewRef is declared below with the receipt state; by unmount it exists.
+  React.useEffect(() => () => { periodContextRef.current = null; previewRef.current.forEach((u) => { try { if (u) URL.revokeObjectURL(u); } catch (_) {} }); }, []);
   const billingPeriodId = periods.some(p => p.id === form.billingPeriodId) ? form.billingPeriodId : null;
   React.useEffect(() => {
     if (form.billingPeriodId && !billingPeriodId) setForm(current => ({ ...current, billingPeriodId: "" }));
@@ -2250,7 +2251,44 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
   // the whole job, which belongs in Unallocated.
   const [periodOpen, setPeriodOpen] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-  const [receiptFile, setReceiptFile] = React.useState(null);   // staged until save
+  // Receipt photos (0123): several per expense. keptReceipts = saved photos still
+  // on the entry (an edit can remove some); receiptFiles = picked, uploaded on Save.
+  const [receiptFiles, setReceiptFiles] = React.useState([]);
+  const [keptReceipts, setKeptReceipts] = React.useState([]);
+  const MAX_RECEIPTS = 10;
+  // Drop zone highlight, and on-screen previews of picked photos (object URLs —
+  // nothing is uploaded until Save). A preview is let go as soon as its file
+  // leaves the list: removed, saved, or the form closed.
+  const [dragOver, setDragOver] = React.useState(false);
+  const previewRef = React.useRef(new Map());
+  previewRef.current.forEach((u, f) => {
+    if (receiptFiles.indexOf(f) < 0) { try { if (u) URL.revokeObjectURL(u); } catch (_) {} previewRef.current.delete(f); }
+  });
+  const previewOf = (f) => {
+    if (previewRef.current.has(f)) return previewRef.current.get(f);
+    let u = "";
+    try { if (f && /^image\//.test(f.type || "") && typeof URL !== "undefined" && URL.createObjectURL) u = URL.createObjectURL(f); } catch (_) { u = ""; }
+    previewRef.current.set(f, u);
+    return u;
+  };
+  // Same rules as overhead-module.js (_ovhdReceiptsOf / _ovhdReceiptFields): the
+  // list holds every photo, receiptUrl the first; an entry with one photo (or
+  // none) and no list yet writes receiptUrl only, exactly as before 0123.
+  const ovhdReceiptsOf = (row) => {
+    const list = row && Array.isArray(row.receiptImages) ? row.receiptImages.filter(u => typeof u === "string" && u) : [];
+    return list.length ? list : row && row.receiptUrl ? [row.receiptUrl] : [];
+  };
+  const receiptFields = (receipts, row) => {
+    const had = !!(row && Array.isArray(row.receiptImages) && row.receiptImages.length);
+    const out = { receiptUrl: receipts[0] || "" };
+    if (receipts.length > 1 || had) out.receiptImages = receipts.length ? receipts.slice() : null;
+    return out;
+  };
+  const addReceiptFiles = (files) => {
+    const room = MAX_RECEIPTS - keptReceipts.length - receiptFiles.length;
+    if (files.length > room) alert("Up to " + MAX_RECEIPTS + " receipt photos per expense — only the first " + Math.max(0, room) + " were added.");
+    if (room > 0) setReceiptFiles(receiptFiles.concat(files.slice(0, room)));
+  };
   // Set while editing an existing row — the same modal serves add and edit.
   const [editingId, setEditingId] = React.useState(null);
   // Paid from (0122): only the main owner may say a staff buyer's petty cash paid
@@ -2264,7 +2302,7 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
     ? window.DacsPettyCash.choices({ role: window.currentUserRole, mainOwner: !!window.currentStockMainOwner, canBuy: !!window.currentCanBuy, buyers: pcBuyers, overhead: true })
     : [];
   const pcShown = pcOpts.length > 1;
-  const closeModal = () => { setAdding(false); setEditingId(null); setReceiptFile(null); };
+  const closeModal = () => { setAdding(false); setEditingId(null); setReceiptFiles([]); setKeptReceipts([]); };
   const OVHD_PALETTE = ["#157a52", "#c8a45a", "#7f9cb0", "#9fb98a", "#b0907f", "#8a7fb0", "#5e9d80", "#c0564a"];
   const catColor = (name) => { let n = 0; const x = String(name || ""); for (let i = 0; i < x.length; i++) n = (n * 31 + x.charCodeAt(i)) >>> 0; return OVHD_PALETTE[n % OVHD_PALETTE.length]; };
   // Overhead = the support people (payroll tagged Overhead / Indirect Labor) + the
@@ -2306,15 +2344,17 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
     setSaving(true);
     try {
       const uid = window.currentDataUserId || (firebase.auth().currentUser && firebase.auth().currentUser.uid) || null;
-      // Upload the receipt FIRST — if storage fails we abort instead of saving an
+      // Upload the photos FIRST — if storage fails we abort instead of saving an
       // expense that claims a receipt it doesn't have.
-      let receiptUrl = "";
-      if (receiptFile) {
-        const ext = (receiptFile.name.split(".").pop() || "jpg").toLowerCase();
-        const ref = window.storage.ref("overheadReceipts/" + uid + "_" + Date.now() + "." + ext);
-        await ref.put(receiptFile);
-        receiptUrl = await ref.getDownloadURL();
+      const uploaded = [];
+      for (let i = 0; i < receiptFiles.length; i++) {
+        const file = receiptFiles[i];
+        const extM = /\.([a-z0-9]{1,5})$/i.exec((file && file.name) || "");
+        const ref = window.storage.ref("overheadReceipts/" + uid + "_" + Date.now() + "_" + i + "." + (extM ? extM[1].toLowerCase() : "jpg"));
+        await ref.put(file);
+        uploaded.push(await ref.getDownloadURL());
       }
+      const receipts = keptReceipts.concat(uploaded);
       // Upload can outlive a render or the folder drill itself. Validate again
       // against current membership before either write, with no await in between.
       const latest = periodContextRef.current;
@@ -2327,11 +2367,19 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
         if (_pcHolder) patch.status = "paid";
         const existing = overheadTx.find(x => x.id === editingId);
         const history = Array.isArray(existing?.history) ? existing.history.slice() : [];
-        if ((existing?.billingPeriodId || null) !== savedBillingPeriodId) {
-          history.push({ fields: ["billingPeriodId"], at: new Date().toISOString(), note: "Edited: billingPeriodId" });
+        const changed = [];
+        if ((existing?.billingPeriodId || null) !== savedBillingPeriodId) changed.push("billingPeriodId");
+        // Receipt fields are written only when the photos changed — an edit that
+        // leaves them alone never touches them.
+        const before = ovhdReceiptsOf(existing);
+        if (before.length !== receipts.length || before.some((u, i) => u !== receipts[i])) {
+          Object.assign(patch, receiptFields(receipts, existing));
+          changed.push("receipts");
+        }
+        if (changed.length) {
+          history.push({ fields: changed, at: new Date().toISOString(), note: "Edited: " + changed.join(", ") });
           patch.history = history;
         }
-        if (receiptUrl) patch.receiptUrl = receiptUrl;
         await db.collection("overheadExpenses").doc(editingId).update(patch);
       } else {
         await db.collection("overheadExpenses").add({
@@ -2342,7 +2390,7 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
           // Paid from petty cash (0122) means it was paid: status 'paid'.
           folderId, scope: "project", billingPeriodId: savedBillingPeriodId,
           category, amount: amt, date: form.date, description: form.description || "",
-          receiptUrl,
+          ...receiptFields(receipts, null),
           ...(_pcHolder && { pettyCashBy: _pcHolder, status: "paid" }),
           createdAt: firebase.firestore.FieldValue.serverTimestamp()
         });
@@ -2350,7 +2398,8 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
       setAdding(false);
       setEditingId(null);
       setForm({ category: "", amount: "", date: _ovhdLocalToday(), description: "", billingPeriodId: defaultPeriodId });
-      setReceiptFile(null);
+      setReceiptFiles([]);
+      setKeptReceipts([]);
     } catch (err) { alert("Save failed: " + (window.DacsPettyCash && window.DacsPettyCash.errorText(err) || err.message || err)); }
     setSaving(false);
   };
@@ -2378,7 +2427,8 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
       paidFrom: x.pettyCashBy ? "petty_cash" : "company", pettyPerson: x.pettyCashBy || "", pcOpened: x.pettyCashBy || null
     });
     loadPcBuyers();
-    setReceiptFile(null);
+    setReceiptFiles([]);
+    setKeptReceipts(ovhdReceiptsOf(x));
     setPeriodOpen(false);
     setEditingId(x.id);
     setAdding(true);
@@ -2481,8 +2531,13 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
           x.pettyCashBy ? h("span", { className: "lc2-mile lc2-petty", title: "Paid from a staff buyer's petty cash", style: { marginLeft: 6 } }, _pcTag(x.pettyCashBy)) : null),
         h("td", { style: { padding: "12px 16px", fontWeight: 600 } }, _staff() ? share(x.amount) : "\u20B1 " + peso(x.amount)),
         h("td", { style: { padding: "12px 16px", textAlign: "right", whiteSpace: "nowrap" } },
-          !_staff() && x.receiptUrl ? h("a", {
-            href: x.receiptUrl, target: "_blank", rel: "noopener noreferrer", title: "View receipt",
+          // One photo opens as before; several open the receipt viewer (0123).
+          _staff() || x.fromPayroll ? null : ovhdReceiptsOf(x).length > 1 ? h("button", {
+            type: "button", title: "View " + ovhdReceiptsOf(x).length + " receipts",
+            onClick: (ev) => { const list = ovhdReceiptsOf(x); if (window.OverheadReceipts) window.OverheadReceipts.open(list, "Receipts — " + (x.category || "Overhead"), ev.currentTarget); else window.open(list[0], "_blank"); },
+            style: { display: "inline-flex", alignItems: "center", gap: 5, marginRight: 6, padding: "6px 9px", borderRadius: 8, border: 0, background: "#eef6f1", color: "var(--brand-green)", cursor: "pointer", font: "600 11.5px 'IBM Plex Sans'" }
+          }, "Receipts \xB7 " + ovhdReceiptsOf(x).length) : ovhdReceiptsOf(x).length ? h("a", {
+            href: ovhdReceiptsOf(x)[0], target: "_blank", rel: "noopener noreferrer", title: "View receipt",
             style: { display: "inline-flex", alignItems: "center", gap: 5, marginRight: 6, padding: "6px 9px", borderRadius: 8, background: "#eef6f1", color: "var(--brand-green)", textDecoration: "none", font: "600 11.5px 'IBM Plex Sans'" }
           }, "Receipt") : null,
           _staff() ? null : (x.fromPayroll
@@ -2501,67 +2556,150 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
 
   const body = h("div", { style: { display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap", marginTop: 8 } }, byCatPanel, recordsPanel);
 
-  const field = (label, input) => h("div", { style: { marginBottom: 12 } },
-    h("label", { htmlFor: input.props && input.props.id, style: { font: "600 12px 'IBM Plex Sans'", display: "block", marginBottom: 4 } }, label), input);
-  const inStyle = { width: "100%", padding: "9px 11px", border: "1.5px solid #e5e7eb", borderRadius: 9, font: "400 14px 'IBM Plex Sans'", boxSizing: "border-box" };
+  // ── Add / Edit form — the owner's "Overhead Expense Modal" design (Design canvas,
+  // 26 Nov 2026): a fixed header and footer around a scrolling body, two fields to a
+  // row, quick-pick categories, a photo drop zone with thumbnails, and a bottom sheet
+  // on a phone. Every style is an .ovx-* class in css/dacs-portal.css so the phone
+  // layout can restack it. Owner accounts only — staff never open it.
+  const ovxIcon = (paths, cls, size) => h("svg", { className: cls || null, width: size || 18, height: size || 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", focusable: "false" },
+    [].concat(paths).map((d, i) => h("path", { key: i, d })));
+  const OVX_X = ["M6 6l12 12", "M18 6L6 18"];
+  const field = (label, control, htmlFor) => h("div", { className: "ovx-field" },
+    h("label", { htmlFor: htmlFor || undefined, className: "ovx-label" }, label), control);
+  const opt = () => h("span", { className: "ovx-opt" }, "(optional)");
+  const selWrap = (control) => h("div", { className: "ovx-selwrap" }, control, ovxIcon("M6 9l6 6 6-6", "ovx-chev"));
 
-  const modal = adding && !_staff() ? h("div", { style: { position: "fixed", inset: 0, background: "rgba(0,0,0,.45)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 9999, padding: 16 }, onClick: (ev) => { if (ev.target === ev.currentTarget) closeModal(); } },
-    h("div", { style: { background: "#fff", borderRadius: 16, width: "100%", maxWidth: 460, padding: 24 } },
-      h("h3", { style: { font: "700 16px 'IBM Plex Sans'", margin: "0 0 16px" } }, editingId ? "Edit Overhead Expense" : "Add Overhead Expense"),
-      field("Billing Period", periodOpen
-        ? h("select", { id: "ovhdDrillBillingPeriod", name: "billingPeriodId", value: billingPeriodId || "", onChange: ev => setForm({ ...form, billingPeriodId: ev.target.value }), style: inStyle },
-            h("option", { value: "" }, "Unallocated"), periods.map(p => h("option", { key: p.id, value: p.id }, p.name || [p.month, p.year].filter(Boolean).join(" ") || p.id)))
-        : h(React.Fragment, null,
-            h("div", { style: { display: "flex", alignItems: "center", gap: 10, padding: "9px 11px", border: "1.5px solid #e5e7eb", borderRadius: 9, background: "#faf9f7" } },
-              h("span", { id: "ovhdDrillBillingPeriodLabel", style: { font: "600 14px 'IBM Plex Sans'", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, periodLabel(billingPeriodId)),
-              h("button", { type: "button", id: "ovhdDrillBillingPeriodChange", onClick: () => setPeriodOpen(true), style: { border: 0, background: "none", color: "var(--brand-green)", font: "600 12.5px 'IBM Plex Sans'", cursor: "pointer", padding: 0, flex: "none" } }, "Change")),
-            h("div", { style: { font: "400 11px 'IBM Plex Sans'", color: "#6b7280", marginTop: 5, lineHeight: 1.45 } },
-              "Costs that span the whole job — rent, permits, security — belong in Unallocated."))),
-      // Free text + suggestions: type any category, or pick one you've used before.
-      // The old "Indirect Support (Supervisor/Foreman/Admin/Engineer)" shortcut is gone
-      // on purpose \u2014 those people are paid through Expenses -> Payroll as Overhead /
-      // Indirect Labor and already flow into this total. Recording them here too would
-      // count them twice.
-      field("Category", h(React.Fragment, null,
-        h("input", {
-          type: "text", list: "ovhdDrillCatList", value: form.category,
-          onChange: (ev) => setForm({ ...form, category: ev.target.value }),
-          placeholder: "Type or pick a category\u2026", style: inStyle
-        }),
-        h("datalist", { id: "ovhdDrillCatList" }, catSuggestions.map((c) => h("option", { key: c, value: c }))),
-        h("div", { style: { font: "400 11px 'IBM Plex Sans'", color: "#6b7280", marginTop: 5, lineHeight: 1.45 } },
-          "Type any category \u2014 new ones are remembered and suggested next time. Coordinator, site supervision and procurement pay belongs in Expenses \u2192 Payroll (Overhead / Indirect Labor), not here.")
-      )),
-      field("Amount (\u20B1)", h("input", { type: "number", value: form.amount, onChange: (ev) => setForm({ ...form, amount: ev.target.value }), placeholder: "0.00", style: inStyle })),
-      pcShown && field("Paid from", h("select", { id: "ovhdDrillPaidFrom", value: form.paidFrom || "company", onChange: (ev) => setForm({ ...form, paidFrom: ev.target.value, pettyPerson: form.pettyPerson || (pcBuyers[0] ? pcBuyers[0].buyer_id : "") }), style: inStyle },
-        pcOpts.map((o) => h("option", { key: o.value, value: o.value }, o.label)))),
-      pcShown && form.paidFrom === "petty_cash" && field("Whose petty cash", h("select", { id: "ovhdDrillPaidPerson", value: form.pettyPerson || "", onChange: (ev) => setForm({ ...form, pettyPerson: ev.target.value }), style: inStyle },
-        pcBuyers.map((b) => h("option", { key: b.buyer_id, value: b.buyer_id }, b.name)))),
-      field("Date", h("input", { type: "date", value: form.date, onChange: (ev) => setForm({ ...form, date: ev.target.value }), style: inStyle })),
-      field("Description (optional)", h("input", { type: "text", value: form.description, onChange: (ev) => setForm({ ...form, description: ev.target.value }), placeholder: "e.g. June electricity bill", style: inStyle })),
-      // Receipt: accept="image/*,.pdf" + capture lets a phone offer the camera directly,
-      // while a desktop opens the file picker.
-      field(editingId ? "Replace receipt (optional)" : "Receipt (optional)", h(React.Fragment, null,
-        h("input", {
-          type: "file", accept: "image/*,.pdf", capture: "environment",
-          onChange: (ev) => setReceiptFile((ev.target.files && ev.target.files[0]) || null),
-          style: { ...inStyle, padding: "7px 9px", font: "400 12.5px 'IBM Plex Sans'" }
-        }),
-        receiptFile ? h("div", { style: { display: "flex", alignItems: "center", gap: 8, marginTop: 6 } },
-          h("span", { style: { font: "500 11.5px 'IBM Plex Sans'", color: "#157a52", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, "✓ " + receiptFile.name),
-          h("button", { type: "button", onClick: () => setReceiptFile(null), style: { border: 0, background: "none", color: "#c0564a", cursor: "pointer", font: "600 11.5px 'IBM Plex Sans'", padding: 0, flex: "none" } }, "Remove")
-        ) : null
-      )),
-      h("div", { style: { display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 6 } },
-        h("button", { onClick: closeModal, style: { padding: "9px 16px", borderRadius: 9, border: "1px solid #e5e7eb", background: "#fff", cursor: "pointer", font: "600 13px 'IBM Plex Sans'" } }, "Cancel"),
-        h("button", { onClick: saveEntry, disabled: saving, style: { padding: "9px 18px", borderRadius: 9, border: 0, background: "var(--brand-green)", color: "#fff", cursor: "pointer", font: "700 13px 'IBM Plex Sans'" } }, saving ? "Saving\u2026" : editingId ? "Save Changes" : "Save Expense")))) : null;
+  // Quick picks under Category: this project's own most recent categories first,
+  // then common ones, five in all. A pick only fills the box — any text still goes.
+  const quickCats = [];
+  const addQuickCat = (c) => { c = String(c || "").trim(); if (c && quickCats.length < 5 && !quickCats.some((q) => q.toLowerCase() === c.toLowerCase())) quickCats.push(c); };
+  overheadTx.slice().sort((a, b) => (b.date || "").localeCompare(a.date || "")).forEach((x) => addQuickCat(x.category));
+  ["Electricity", "Water", "Internet", "Fuel", "Office Supplies"].forEach(addQuickCat);
+  const catPicked = String(form.category || "").trim().toLowerCase();
+
+  const receiptCount = keptReceipts.length + receiptFiles.length;
+  const receiptsFull = receiptCount >= MAX_RECEIPTS;
+  const isPdfUrl = (u) => /\.pdf($|[?#])/i.test(String(u || ""));
+  // A dropped file is checked here: the picker's accept list does not apply to drops.
+  const dropFiles = (ev) => {
+    ev.preventDefault();
+    setDragOver(false);
+    if (receiptsFull) { alert("That's " + MAX_RECEIPTS + " receipt photos already — remove one to add another."); return; }
+    const all = Array.from((ev.dataTransfer && ev.dataTransfer.files) || []);
+    const ok = all.filter((f) => /^image\//.test(f.type || "") || f.type === "application/pdf" || /\.pdf$/i.test(f.name || ""));
+    if (ok.length < all.length) alert("Only photos and PDFs can be attached — " + (all.length - ok.length) + (all.length - ok.length === 1 ? " file was" : " files were") + " left out.");
+    if (ok.length) addReceiptFiles(ok);
+  };
+  // A saved photo's link is signed by supabase-config.js §11b after it appears, so
+  // the first load can fail; the tile shows its name until the signed one loads.
+  const thumbLoaded = (ev) => { const a = ev.currentTarget.parentNode; if (a && a.classList) a.classList.remove("broken"); };
+  const thumbFailed = (ev) => { const a = ev.currentTarget.parentNode; if (a && a.classList) a.classList.add("broken"); };
+  const thumbs = receiptCount ? h("div", { className: "ovx-thumbs" },
+    keptReceipts.map((u, i) => {
+      const pdf = isPdfUrl(u), name = "Saved " + (pdf ? "PDF" : "photo") + " " + (i + 1);
+      return h("div", { key: "k" + i, className: "ovx-thumb" },
+        h("a", { href: u, target: "_blank", rel: "noopener noreferrer", title: "Open " + name.replace(/^Saved/, "saved"), className: "ovx-thumb-link" + (pdf ? " text" : "") },
+          pdf ? null : h("img", { src: u, alt: "", onLoad: thumbLoaded, onError: thumbFailed }), name),
+        h("button", { type: "button", className: "ovx-thumb-x", title: "Remove saved photo " + (i + 1), "aria-label": "Remove " + name.replace(/^Saved/, "saved"), onClick: () => setKeptReceipts(keptReceipts.filter((_, j) => j !== i)) }, ovxIcon(OVX_X, null, 10)));
+    }),
+    receiptFiles.map((f, i) => {
+      const name = (f && f.name) || "Photo", src = previewOf(f);
+      return h("div", { key: "n" + i, className: "ovx-thumb" },
+        h("span", { className: "ovx-thumb-link" + (src ? "" : " text"), title: name }, src ? h("img", { src, alt: "" }) : null, name),
+        editingId ? h("span", { className: "ovx-thumb-new", "aria-hidden": "true" }, "New") : null,
+        h("button", { type: "button", className: "ovx-thumb-x", title: "Remove " + name, "aria-label": "Remove " + name, onClick: () => setReceiptFiles(receiptFiles.filter((_, j) => j !== i)) }, ovxIcon(OVX_X, null, 10)));
+    })) : null;
+
+  const modal = adding && !_staff() ? h("div", { className: "ovx-overlay",
+      onClick: (ev) => { if (ev.target === ev.currentTarget) closeModal(); },
+      onKeyDown: (ev) => { if (ev.key === "Escape") closeModal(); },
+      // A file dropped beside the drop zone must not make the browser open it — that would lose the form.
+      onDragOver: (ev) => ev.preventDefault(), onDrop: (ev) => ev.preventDefault() },
+    h("div", { className: "ovx-box", role: "dialog", "aria-modal": "true", "aria-labelledby": "ovhdDrillTitle" },
+      h("div", { className: "ovx-grab", "aria-hidden": "true" }),
+      h("div", { className: "ovx-head" },
+        h("div", { className: "ovx-head-text" },
+          h("div", { className: "ovx-eyebrow" }, ["Overhead", project && project.name, project && project.code].filter(Boolean).join(" · ")),
+          h("h2", { id: "ovhdDrillTitle", className: "ovx-title" }, editingId ? "Edit Overhead Expense" : "Add Overhead Expense")),
+        h("button", { type: "button", className: "ovx-x", "aria-label": "Close", title: "Close", onClick: closeModal }, ovxIcon(OVX_X))),
+      h("div", { className: "ovx-body" },
+        // Free text + suggestions for the category. The old "Indirect Support
+        // (Supervisor/Foreman/Admin/Engineer)" shortcut is gone on purpose: those
+        // people are paid through Expenses -> Payroll as Overhead / Indirect Labor and
+        // already flow into this total. Recording them here too would count them twice.
+        h("div", { className: "ovx-note" },
+          ovxIcon(["M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z", "M12 11v5", "M12 8h.01"]),
+          h("div", null, "Costs that span the whole job (rent, permits, security) go in ", h("strong", null, "Unallocated"),
+            ". Coordinator, supervision and procurement pay goes in ", h("strong", null, "Expenses → Payroll"), " (Overhead / Indirect Labor), not here.")),
+        h("div", { className: "ovx-row2" },
+          field("Billing period", periodOpen
+            ? selWrap(h("select", { id: "ovhdDrillBillingPeriod", name: "billingPeriodId", value: billingPeriodId || "", onChange: ev => setForm({ ...form, billingPeriodId: ev.target.value }), className: "ovx-in" },
+                h("option", { value: "" }, "Unallocated"), periods.map(p => h("option", { key: p.id, value: p.id }, p.name || [p.month, p.year].filter(Boolean).join(" ") || p.id))))
+            : h("div", { className: "ovx-sum" },
+                h("span", { id: "ovhdDrillBillingPeriodLabel", className: "ovx-sum-val" }, periodLabel(billingPeriodId)),
+                h("button", { type: "button", id: "ovhdDrillBillingPeriodChange", className: "ovx-sum-btn", onClick: () => setPeriodOpen(true) }, "Change")),
+            periodOpen ? "ovhdDrillBillingPeriod" : null),
+          field("Date", h("input", { id: "ovhdDrillDate", type: "date", value: form.date, onChange: (ev) => setForm({ ...form, date: ev.target.value }), className: "ovx-in" }), "ovhdDrillDate")),
+        field("Category", h(React.Fragment, null,
+          selWrap(h("input", {
+            id: "ovhdDrillCategory", type: "text", list: "ovhdDrillCatList", value: form.category, autoComplete: "off",
+            onChange: (ev) => setForm({ ...form, category: ev.target.value }),
+            placeholder: "Type or pick a category…", className: "ovx-in"
+          })),
+          h("datalist", { id: "ovhdDrillCatList" }, catSuggestions.map((c) => h("option", { key: c, value: c }))),
+          h("div", { className: "ovx-chips" },
+            h("span", { className: "ovx-chips-lbl" }, "Quick pick:"),
+            quickCats.map((c) => h("button", { key: c, type: "button", className: "ovx-chip" + (catPicked === c.toLowerCase() ? " on" : ""), "aria-pressed": catPicked === c.toLowerCase() ? "true" : "false", onClick: () => setForm({ ...form, category: c }) }, c)))), "ovhdDrillCategory"),
+        h("div", { className: "ovx-row2" },
+          field("Amount", h("div", { className: "ovx-amt" },
+            h("span", { className: "ovx-amt-sign", "aria-hidden": "true" }, "₱"),
+            h("input", { id: "ovhdDrillAmount", type: "number", inputMode: "decimal", min: "0", step: "0.01", value: form.amount, onChange: (ev) => setForm({ ...form, amount: ev.target.value }), placeholder: "0.00", className: "ovx-in ovx-in-amt" })), "ovhdDrillAmount"),
+          pcShown && field("Paid from", selWrap(h("select", { id: "ovhdDrillPaidFrom", value: form.paidFrom || "company", onChange: (ev) => setForm({ ...form, paidFrom: ev.target.value, pettyPerson: form.pettyPerson || (pcBuyers[0] ? pcBuyers[0].buyer_id : "") }), className: "ovx-in" },
+            pcOpts.map((o) => h("option", { key: o.value, value: o.value }, o.label)))), "ovhdDrillPaidFrom")),
+        pcShown && form.paidFrom === "petty_cash" && field("Whose petty cash", selWrap(h("select", { id: "ovhdDrillPaidPerson", value: form.pettyPerson || "", onChange: (ev) => setForm({ ...form, pettyPerson: ev.target.value }), className: "ovx-in" },
+          pcBuyers.map((b) => h("option", { key: b.buyer_id, value: b.buyer_id }, b.name)))), "ovhdDrillPaidPerson"),
+        field(["Description ", opt()], h("input", { id: "ovhdDrillDescription", type: "text", value: form.description, onChange: (ev) => setForm({ ...form, description: ev.target.value }), placeholder: "e.g. June electricity bill", className: "ovx-in" }), "ovhdDrillDescription"),
+        // Receipt photos (0123): several per expense. No `capture`, so a phone offers
+        // the camera AND the gallery, where several can be picked at once; each pick
+        // adds to the list. A desktop opens the file picker, or takes a drop.
+        h("div", { className: "ovx-field" },
+          h("div", { className: "ovx-label-row" },
+            h("label", { htmlFor: "ovhdDrillReceipts", className: "ovx-label" }, "Receipt photos ", opt()),
+            h("span", { className: "ovx-count", "aria-live": "polite" }, receiptCount + " / " + MAX_RECEIPTS)),
+          h("label", { htmlFor: "ovhdDrillReceipts", className: "ovx-drop" + (dragOver ? " over" : "") + (receiptsFull ? " full" : ""),
+              onDragOver: (ev) => { ev.preventDefault(); if (!dragOver) setDragOver(true); },
+              onDragLeave: (ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) setDragOver(false); },
+              onDrop: dropFiles },
+            h("span", { className: "ovx-drop-ico" },
+              ovxIcon(["M12 16V4", "M7 9l5-5 5 5", "M5 20h14"], "desk", 20),
+              ovxIcon(["M3 8h3l2-3h8l2 3h3v11H3z", "M15.5 13a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0z"], "phone", 20)),
+            h("span", { className: "ovx-drop-text" },
+              receiptsFull
+                ? h("span", { className: "ovx-drop-main" }, "That's " + MAX_RECEIPTS + " — remove one to add another")
+                : h(React.Fragment, null,
+                    h("span", { className: "ovx-drop-main desk" }, "Drop photos here or ", h("span", { className: "ovx-link" }, "browse")),
+                    h("span", { className: "ovx-drop-main phone" }, "Add receipt photos")),
+              h("span", { className: "ovx-drop-sub desk" }, "JPG, PNG or PDF · pick several at once, up to " + MAX_RECEIPTS),
+              h("span", { className: "ovx-drop-sub phone" }, "Camera or gallery · up to " + MAX_RECEIPTS)),
+            h("input", {
+              id: "ovhdDrillReceipts", type: "file", accept: "image/*,.pdf", multiple: true, disabled: receiptsFull, className: "ovx-file",
+              onChange: (ev) => { addReceiptFiles(Array.from((ev.target && ev.target.files) || [])); try { ev.target.value = ""; } catch (_) {} }
+            })),
+          thumbs)),
+      h("div", { className: "ovx-foot" },
+        h("span", { className: "ovx-foot-note" }, ...(billingPeriodId
+          ? ["Goes to ", h("strong", null, periodLabel(billingPeriodId)), " overhead"]
+          : [h("strong", null, "Unallocated"), " — not attached to a billing period"])),
+        h("div", { className: "ovx-foot-btns" },
+          h("button", { type: "button", className: "ovx-btn", onClick: closeModal }, "Cancel"),
+          h("button", { type: "button", className: "ovx-btn primary", onClick: saveEntry, disabled: saving }, saving ? "Saving…" : editingId ? "Save Changes" : "Save Expense"))))) : null;
 
   const head = h("div", { className: "drill-head", style: { marginTop: 14 } },
     h("div", { style: { minWidth: 0 } },
       h("div", { className: "eyebrow", style: { marginBottom: 10 } }, "Overhead Cost \xB7 Project Operating Costs"),
       h("h2", null, "Overhead Expenses"),
       h("div", { className: "sub" }, esc(project && project.name), project && project.code ? " \xB7 " + project.code : "")),
-    !_staff() && h("button", { onClick: () => { if (_staff()) return; loadPcBuyers(); setEditingId(null); setReceiptFile(null); setForm({ category: "", amount: "", date: _ovhdLocalToday(), description: "", billingPeriodId: defaultPeriodId }); setPeriodOpen(false); setAdding(true); }, style: { display: "inline-flex", alignItems: "center", gap: 8, background: "var(--brand-green)", color: "#fff", border: 0, borderRadius: 10, padding: "11px 20px", font: "700 13px 'IBM Plex Sans'", cursor:"pointer", whiteSpace: "nowrap", flex: "none" } }, "+ Add Expense"));
+    !_staff() && h("button", { onClick: () => { if (_staff()) return; loadPcBuyers(); setEditingId(null); setReceiptFiles([]); setKeptReceipts([]); setForm({ category: "", amount: "", date: _ovhdLocalToday(), description: "", billingPeriodId: defaultPeriodId }); setPeriodOpen(false); setAdding(true); }, style: { display: "inline-flex", alignItems: "center", gap: 8, background: "var(--brand-green)", color: "#fff", border: 0, borderRadius: 10, padding: "11px 20px", font: "700 13px 'IBM Plex Sans'", cursor:"pointer", whiteSpace: "nowrap", flex: "none" } }, "+ Add Expense"));
 
   return h("section", { className: "drill" },
     h("button", { className: "back-btn", onClick: onBack, title: "Go back to Project Control" }, Ico.arrowL, " Back to Project Control"),
@@ -3657,6 +3795,10 @@ function MaterialDrill({ project, onBack, materialTx, childMonths, activeFolder,
   const [searchQuery, setSearchQuery] = React.useState("");
   const [docFilter, setDocFilter] = React.useState("all");
   const [detailsItem, setDetailsItem] = React.useState(null);
+  // Date range filter — a display filter only, like the search box. Counts in the
+  // header and Spent never move; the category subtotals and the CSV follow it.
+  const [dateFrom, setDateFrom] = React.useState("");
+  const [dateTo, setDateTo] = React.useState("");
   const billingByProjectId = React.useMemo(() => {
     const monthNum = (m) => {
       const map2 = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
@@ -3734,8 +3876,18 @@ function MaterialDrill({ project, onBack, materialTx, childMonths, activeFolder,
     let result = displayTx;
     if (searchQuery.trim()) {
       const q = searchQuery.trim().toLowerCase();
+      // Amounts too: "2718", "2,718", "₱ 2,718.00" all find ₱2,718. Only the amount
+      // the viewer can see — a stock cost move's pesos are hidden from staff, so
+      // searching numbers must not find it for them either (_hideStockCost).
+      const num = q.replace(/[₱,\s]/g, "").replace(/^php/, "");
+      const amountQuery = /^\d+(\.\d*)?$/.test(num) ? num.replace(/\.$/, "") : "";
+      const amountMatches = (m) => {
+        if (!amountQuery || _hideStockCost(m)) return false;
+        const a = Number(m.amount) || 0;
+        return String(a).includes(amountQuery) || a.toFixed(2).includes(amountQuery);
+      };
       result = result.filter(
-        (m) => (m.name || "").toLowerCase().includes(q) || (m.category || "").toLowerCase().includes(q)
+        (m) => (m.name || "").toLowerCase().includes(q) || (m.category || "").toLowerCase().includes(q) || amountMatches(m)
       );
     }
     if (docFilter === "incomplete") {
@@ -3749,8 +3901,25 @@ function MaterialDrill({ project, onBack, materialTx, childMonths, activeFolder,
         return d.po && d.dr && d.si && d.pay;
       });
     }
+    if (dateFrom || dateTo) {
+      // Picked backwards (To before From)? Read it as the same range.
+      const [lo, hi] = dateFrom && dateTo && dateFrom > dateTo ? [dateTo, dateFrom] : [dateFrom, dateTo];
+      // The day the Date column shows, as a local YYYY-MM-DD key built from local
+      // parts — never toISOString(), which rolls a PH date back a day.
+      const dayKey = (m) => {
+        const s = String(m.dateTime || m.date || "");
+        if (!s) return "";
+        const d = new Date(s.includes("T") && s.length > 10 ? s : s.slice(0, 10) + "T00:00:00");
+        if (isNaN(d.getTime())) return s.slice(0, 10);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      result = result.filter((m) => {
+        const k = dayKey(m);
+        return !!k && (!lo || k >= lo) && (!hi || k <= hi);
+      });
+    }
     return result;
-  }, [displayTx, searchQuery, docFilter]);
+  }, [displayTx, searchQuery, docFilter, dateFrom, dateTo]);
   const MAT_PALETTE = ["#157a52", "#c8a45a", "#7f9cb0", "#9fb98a", "#b0907f", "#8a7fb0", "#5e9d80", "#c0564a"];
   const matCatColor = (name) => { let n = 0; const x = String(name || ""); for (let i = 0; i < x.length; i++) n = (n * 31 + x.charCodeAt(i)) >>> 0; return MAT_PALETTE[n % MAT_PALETTE.length]; };
   // Groups are ordered by the NEWEST entry each one holds, most recent first —
@@ -3829,13 +3998,13 @@ function MaterialDrill({ project, onBack, materialTx, childMonths, activeFolder,
     "input",
     {
       type: "text",
-      placeholder: "Search by description or category\u2026",
+      placeholder: "Search description, category or amount\u2026",
       value: searchQuery,
       onChange: (e) => setSearchQuery(e.target.value),
       "aria-label": "Search material transactions",
       style: { width: "100%", padding: "8px 12px 8px 32px", border: "1.5px solid #e5e7eb", borderRadius: 8, fontSize: 13, outline: "none", boxSizing: "border-box", fontFamily: "inherit" }
     }
-  ), /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "#9ca3af", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", style: { position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" } }, /* @__PURE__ */ React.createElement("circle", { cx: "11", cy: "11", r: "8" }), /* @__PURE__ */ React.createElement("path", { d: "m21 21-4.3-4.3" }))), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("button", { type: "button", style: docFilter === "all" ? pillActive : pillBase, onClick: () => setDocFilter("all") }, "All"), /* @__PURE__ */ React.createElement("button", { type: "button", style: docFilter === "incomplete" ? pillActive : pillBase, onClick: () => setDocFilter("incomplete") }, "Missing docs"), /* @__PURE__ */ React.createElement("button", { type: "button", style: docFilter === "complete" ? pillActive : pillBase, onClick: () => setDocFilter("complete") }, "Fully documented")), /* @__PURE__ */ React.createElement("div", { style: { marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 } }, /* @__PURE__ */ React.createElement("span", { style: { fontSize: 11.5, color: "var(--ink-3)" } }, filteredTx.length, " of ", count), !_staff() && /* @__PURE__ */ React.createElement(
+  ), /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "#9ca3af", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", style: { position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" } }, /* @__PURE__ */ React.createElement("circle", { cx: "11", cy: "11", r: "8" }), /* @__PURE__ */ React.createElement("path", { d: "m21 21-4.3-4.3" }))), /* @__PURE__ */ React.createElement("div", { style: { display: "flex", gap: 6, flexWrap: "wrap" } }, /* @__PURE__ */ React.createElement("button", { type: "button", style: docFilter === "all" ? pillActive : pillBase, onClick: () => setDocFilter("all") }, "All"), /* @__PURE__ */ React.createElement("button", { type: "button", style: docFilter === "incomplete" ? pillActive : pillBase, onClick: () => setDocFilter("incomplete") }, "Missing docs"), /* @__PURE__ */ React.createElement("button", { type: "button", style: docFilter === "complete" ? pillActive : pillBase, onClick: () => setDocFilter("complete") }, "Fully documented")), /* @__PURE__ */ React.createElement("div", { title: "Show only entries dated in this range", style: { display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 6px 3px 10px", border: "1.5px solid " + (dateFrom || dateTo ? "#1A5C3A" : "#e5e7eb"), borderRadius: 8, background: "#fff" } }, /* @__PURE__ */ React.createElement("svg", { width: "13", height: "13", viewBox: "0 0 24 24", fill: "none", stroke: dateFrom || dateTo ? "#1A5C3A" : "#9ca3af", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", style: { flex: "none" } }, /* @__PURE__ */ React.createElement("rect", { x: "3", y: "4", width: "18", height: "18", rx: "2", ry: "2" }), /* @__PURE__ */ React.createElement("line", { x1: "16", y1: "2", x2: "16", y2: "6" }), /* @__PURE__ */ React.createElement("line", { x1: "8", y1: "2", x2: "8", y2: "6" }), /* @__PURE__ */ React.createElement("line", { x1: "3", y1: "10", x2: "21", y2: "10" })), /* @__PURE__ */ React.createElement("input", { type: "date", value: dateFrom, max: dateTo || void 0, onChange: (e) => setDateFrom(e.target.value), "aria-label": "From date", style: { border: "none", outline: "none", background: "transparent", fontSize: 12.5, fontFamily: "inherit", color: "var(--ink-2)", padding: "4px 0", width: 122 } }), /* @__PURE__ */ React.createElement("span", { style: { fontSize: 12, color: "#9ca3af" } }, "to"), /* @__PURE__ */ React.createElement("input", { type: "date", value: dateTo, min: dateFrom || void 0, onChange: (e) => setDateTo(e.target.value), "aria-label": "To date", style: { border: "none", outline: "none", background: "transparent", fontSize: 12.5, fontFamily: "inherit", color: "var(--ink-2)", padding: "4px 0", width: 122 } }), (dateFrom || dateTo) && /* @__PURE__ */ React.createElement("button", { type: "button", title: "Clear the date filter", "aria-label": "Clear the date filter", onClick: () => { setDateFrom(""); setDateTo(""); }, style: { border: "none", background: "#f3f4f6", color: "#6b7280", borderRadius: 99, width: 20, height: 20, lineHeight: "20px", padding: 0, fontSize: 13, cursor: "pointer", flex: "none" } }, "\xD7")), /* @__PURE__ */ React.createElement("div", { style: { marginLeft: "auto", display: "flex", alignItems: "center", gap: 10 } }, /* @__PURE__ */ React.createElement("span", { style: { fontSize: 11.5, color: "var(--ink-3)" } }, filteredTx.length, " of ", count), !_staff() && /* @__PURE__ */ React.createElement(
     "button",
     {
       type: "button",
@@ -4315,7 +4484,7 @@ function PortalApp() {
   // ALL-TIME overhead and report a nonsense margin.
   const overheadRowsTx = React.useMemo(() => filterByPeriod(overheadRows, period), [overheadRows, period]);
   const overheadTx = React.useMemo(
-    () => overheadRowsTx.map((e) => ({ id: e.id, folderId: e.folderId, billingPeriodId: e.billingPeriodId || null, history: e.history, category: e.category || "Uncategorized", amount: Number(e.amount) || 0, date: (e.date || "").toString().slice(0, 10), description: e.description || "", receiptUrl: e.receiptUrl || "", pettyCashBy: e.pettyCashBy || null })).sort((a, b) => (b.date || "").localeCompare(a.date || "")),
+    () => overheadRowsTx.map((e) => ({ id: e.id, folderId: e.folderId, billingPeriodId: e.billingPeriodId || null, history: e.history, category: e.category || "Uncategorized", amount: Number(e.amount) || 0, date: (e.date || "").toString().slice(0, 10), description: e.description || "", receiptImages: Array.isArray(e.receiptImages) ? e.receiptImages : null, receiptUrl: e.receiptUrl || "", pettyCashBy: e.pettyCashBy || null })).sort((a, b) => (b.date || "").localeCompare(a.date || "")),
     [overheadRowsTx]
   );
   const childFolders = React.useMemo(

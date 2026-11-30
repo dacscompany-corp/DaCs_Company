@@ -15,7 +15,7 @@
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     <link rel="stylesheet" href="css/expenses-module.css">
     <link rel="stylesheet" href="css/expenses-mvp.css"> 
-    <link rel="stylesheet" href="css/dacs-portal.css?v=20261114b">
+    <link rel="stylesheet" href="css/dacs-portal.css?v=20261126a">
     <!-- Overhead Module Styles -->
     <link rel="stylesheet" href="css/overhead-module.css">
     <!-- Client Reimbursement Tracker Styles -->
@@ -4409,11 +4409,8 @@
 .aer-scope .doc-upload-title{display:block;font-size:13px;font-weight:600;color:#1C1C1E;}
 .aer-scope .doc-upload-state{display:block;font-size:11.5px;margin-top:1px;color:#A1A1A6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .aer-scope .doc-upload.attached .doc-upload-state{color:#1A5C3A;}
-/* more-details disclosure */
-.aer-scope .aer-more{display:flex;align-items:center;gap:8px;width:100%;padding:13px 0;border:none;border-top:1px solid #EEEEEE;background:transparent;cursor:pointer;font-family:'Barlow',sans-serif;font-size:13.5px;font-weight:600;color:#6C6C70;}
-.aer-scope .aer-more:hover{color:#1A5C3A;}
-.aer-scope .aer-more svg{transition:transform .18s;}
-.aer-scope .aer-more.open svg{transform:rotate(180deg);}
+/* "Payment, date and notes" heading (Add + Edit Expense) */
+.aer-scope .aer-sec{padding:14px 0 12px;border-top:1px solid #EEEEEE;font-size:13.5px;font-weight:600;color:#6C6C70;}
 .aer-scope .aer-inv{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1.5px solid #E5E5E5;background:#fff;border-radius:12px;cursor:pointer;margin:0 0 6px;}
 .aer-scope .aer-inv:hover{border-color:#B9CFC1;}
 .aer-scope .aer-inv:has(input:checked){border-color:#1A5C3A;background:#F4F8F5;}
@@ -4511,7 +4508,7 @@
                 </div>
 
                 <!-- 4 · proof -->
-                <div class="aer-step" style="margin-bottom:6px;"><span class="aer-num aer-num-mute">4</span><b>Add a photo of the receipt</b><span class="aer-opt">optional</span></div>
+                <div class="aer-step" style="margin-bottom:6px;"><span class="aer-num aer-num-mute">3</span><b>Add a photo of the receipt</b><span class="aer-opt">optional</span></div>
                 <div class="aer-hint" style="margin:0 0 14px 32px;">Snap any paper you have. You can add more later.</div>
                 <div class="doc-uploads">
                     <label class="doc-upload" for="expDocPO">
@@ -4536,12 +4533,10 @@
                     </label>
                 </div>
 
-                <!-- more details -->
-                <button type="button" id="expMoreToggle" class="aer-more" onclick="expToggleMoreDetails()" aria-expanded="false" aria-controls="expMoreDetails">
-                    <span id="expMoreLabel">More details — payment, date, notes</span>
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                </button>
-                <div id="expMoreDetails" style="display:none;padding:6px 0 2px;">
+                <!-- payment, date, notes — always open (owner, 27 Nov 2026: no fold-away
+                     "More details"); same heading as Edit Expense -->
+                <div class="aer-sec">Payment, date and notes</div>
+                <div id="expMoreDetails" style="padding:0 0 2px;">
                     <div class="aer-row" style="margin-bottom:14px;">
                         <div>
                             <label class="aer-lbl" for="expPaymentMethod">Paid with</label>
@@ -4893,78 +4888,218 @@
     </div>
 </div>
 
-<!-- Edit Expense Modal -->
-<div id="editExpenseModal" class="exp-modal">
-    <div class="exp-modal-box">
-        <div class="exp-modal-header"><h2><i data-lucide="pencil" class="modal-icon"></i> Edit Expense</h2><button class="exp-modal-close" aria-label="Close" onclick="closeExpModal('editExpenseModal')">&times;</button></div>
+<!-- Edit Expense — same look as "Add an expense" (reuses its .aer-scope styles above).
+     Every field id is unchanged: openEditExpenseModal / handleEditExpense /
+     _purSaveCorrection (expenses module) read them. -->
+<style>
+.aer-scope .eer-purchase{margin:0 0 22px;padding:14px 16px;border-radius:13px;background:#F4F8F5;border:1px solid #D5E6DA;}
+.aer-scope .eer-purchase-txt{font-size:12.5px;line-height:1.5;color:#3E5A49;margin:0 0 12px;}
+.aer-scope .eer-req{color:#b91c1c;}
+.aer-scope .eer-pay{padding:12px 14px;border:1.5px solid #EEEEEE;border-radius:11px;background:#FAFBFA;font-size:13.5px;color:#3A3A3C;}
+.aer-scope .eer-pay-state{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;}
+.aer-scope .eer-pay-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#EDEEEC;color:#6C6C70;}
+.aer-scope .eer-pay-pill.ok{background:#EAF2EC;color:#1A5C3A;}
+.aer-scope .eer-pay-pill.part{background:#FDF3E1;color:#8B6914;}
+.aer-scope .eer-pay-pill.bad{background:#FBEAEA;color:#B42318;}
+.aer-scope .eer-pay-detail{font-size:12.5px;color:#6C6C70;}
+.aer-scope .eer-pay-list{margin:8px 0 0;padding:0;list-style:none;}
+.aer-scope .eer-pay-list li{padding:6px 0;border-top:1px dashed #E5E5E5;font-size:13px;}
+.aer-scope .eer-pay-list li small{display:block;color:#8A8A8E;font-size:11.5px;margin-top:1px;}
+.aer-scope .eer-pay-hint{margin-top:8px;font-size:12px;color:#8A8A8E;}
+#editExpenseModal select:disabled{background:#F5F5F5;color:#6C6C70;cursor:not-allowed;}</style>
+<div id="editExpenseModal" class="exp-modal aer-scope">
+    <div class="exp-modal-box aer-box">
         <form id="editExpenseForm">
-            <div class="exp-form-group">
-                <label>Funding Source (Billing Period)</label>
-                <select id="editExpFundingSource" aria-label="Funding source" style="width:100%;padding:0.55rem 0.75rem;border:1.5px solid #d1d5db;border-radius:8px;font-size:0.9rem;background:#fff;color:#111827;"></select>
-            </div>
-            <div class="exp-form-row">
-                <div class="exp-form-group"><label>Expense Name</label><input type="text" id="editExpName" required placeholder="e.g. Tiles, Cement"></div>
-                <div class="exp-form-group"><label for="editExpCategory">Category</label><select id="editExpCategory" required><option value="">Select category…</option></select></div>
-            </div>
-            <div class="exp-form-row">
-                <div class="exp-form-group"><label for="editExpQty">Quantity</label><input type="number" id="editExpQty" min="0.01" step="any" required></div>
-                <div class="exp-form-group"><label>Unit Cost (₱)</label><input type="text" inputmode="decimal" id="editExpUnitCost" placeholder="0.00" oninput="fmtBudgetInput(this)"></div>
-            </div>
-            <div class="exp-form-group"><label for="editExpAmount">Total Amount (₱) <small style="font-weight:400;color:#888">(auto-computed)</small></label><input type="text" inputmode="decimal" id="editExpAmount" required></div>
-            <div class="exp-form-group">
-                <label for="editExpPaymentMethod">Payment Method <small style="font-weight:400;color:#888">(optional)</small></label>
-                <select id="editExpPaymentMethod" style="width:100%;padding:0.55rem 0.75rem;border:1.5px solid #d1d5db;border-radius:8px;font-size:0.9rem;background:#fff;color:#111827;font-family:inherit;">
-                    <option value="">— Select payment method —</option>
-                    <option value="Cash">Cash</option>
-                    <option value="GCash">GCash</option>
-                    <option value="Maya">Maya</option>
-                    <option value="Lalamove">Lalamove</option>
-                    <option value="Bank Transfer">Bank Transfer</option>
-                    <option value="BDO">BDO</option>
-                    <option value="BPI">BPI</option>
-                    <option value="Metrobank">Metrobank</option>
-                    <option value="Cheque">Cheque</option>
-                    <option value="Credit Card">Credit Card</option>
-                    <option value="Other">Other</option>
-                </select>
-            </div>
-            <div class="exp-form-group">
-                <label>Date <small style="font-weight:400;color:#888">&amp; Time <span style="color:#aaa">(optional)</span></small></label>
-                <div style="display:flex;gap:0.5rem">
-                    <input type="date" id="editExpDate" aria-label="Date" required style="flex:1">
-                    <input type="time" id="editExpTime" aria-label="Time (optional)" style="flex:1" placeholder="(optional)">
+            <!-- header -->
+            <div class="aer-hd">
+                <div class="aer-hd-ic"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></div>
+                <div class="aer-hd-txt">
+                    <div class="aer-title">Edit expense</div>
+                    <div class="aer-hd-sub">Fix what was recorded — we'll redo the math.</div>
                 </div>
+                <button type="button" class="aer-x" aria-label="Close" onclick="closeExpModal('editExpenseModal')">&times;</button>
             </div>
-            <div class="exp-form-group">
-                <label>Supporting Documents <small style="font-weight:400;color:#888">— attach or replace one image per type</small></label>
+
+            <!-- body -->
+            <div class="aer-body">
+                <!-- Purchase-made row only (openEditExpenseModal shows it): the reason is
+                     required, so it comes first rather than below the optional notes. -->
+                <div class="eer-purchase" id="editExpReasonGroup" style="display:none;">
+                    <p class="eer-purchase-txt">This expense came from a purchase. Your change is kept in its history and the billing periods are worked out again. A payment already recorded is not changed.</p>
+                    <label class="aer-lbl" for="editExpReason">Reason for the change <span class="eer-req">*</span><small id="editExpReasonPayHint" style="display:none;">— not needed if you only record a payment</small></label>
+                    <input class="aer-in" type="text" id="editExpReason" maxlength="500" placeholder="e.g. wrong amount on the receipt">
+                </div>
+
+                <!-- Hidden for a purchase-made row: the server picks its billing period. -->
+                <div class="aer-fg" id="editExpFundingGroup" style="margin-bottom:22px;">
+                    <label class="aer-lbl" for="editExpFundingSource">Billing period</label>
+                    <div class="aer-selwrap">
+                        <select id="editExpFundingSource" aria-label="Billing period"></select>
+                        <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                </div>
+
+                <!-- 1 · what -->
+                <div class="aer-step"><span class="aer-num">1</span><b>What did you buy?</b></div>
+                <div class="aer-fg">
+                    <label class="aer-lbl" for="editExpName">Item</label>
+                    <input class="aer-in" type="text" id="editExpName" required placeholder="e.g. Cement, tiles, steel bars">
+                </div>
+                <div class="aer-fg" style="margin-bottom:24px;">
+                    <label class="aer-lbl" for="editExpCategory">Category</label>
+                    <div class="aer-selwrap">
+                        <select id="editExpCategory" aria-label="Category" required><option value="">Choose a category…</option></select>
+                        <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                </div>
+
+                <!-- 2 · how much -->
+                <div class="aer-step"><span class="aer-num">2</span><b>How much did it cost?</b></div>
+                <div class="aer-row" style="margin-bottom:16px;">
+                    <div><label class="aer-lbl" for="editExpQty">Quantity</label><input class="aer-in aer-center" type="number" id="editExpQty" min="0.01" step="any" required></div>
+                    <div><label class="aer-lbl" for="editExpUnitCost">Price each (₱)</label><input class="aer-in aer-center" type="text" inputmode="decimal" id="editExpUnitCost" placeholder="0.00" oninput="fmtBudgetInput(this)"></div>
+                </div>
+                <div class="aer-total">
+                    <div>
+                        <div class="aer-total-lbl">Total</div>
+                        <div class="aer-total-sub">Quantity × price each</div>
+                    </div>
+                    <div class="aer-total-right">
+                        <span class="aer-peso">₱</span>
+                        <input type="text" inputmode="decimal" id="editExpAmount" class="aer-total-input" required placeholder="0" aria-label="Total amount">
+                    </div>
+                </div>
+
+                <!-- 3 · proof -->
+                <div class="aer-step" style="margin-bottom:6px;"><span class="aer-num aer-num-mute">3</span><b>Receipt photos</b><span class="aer-opt">optional</span></div>
+                <div class="aer-hint" style="margin:0 0 14px 32px;">Attach or replace one photo per type.</div>
                 <div class="doc-uploads">
                     <label class="doc-upload" for="editExpDocPO">
                         <span class="doc-upload-icon">PO</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Purchase Order</span><span class="doc-upload-state" id="editExpDocPOState">Tap to attach</span></span>
+                        <span class="doc-upload-body"><span class="doc-upload-title">Purchase order</span><span class="doc-upload-state" id="editExpDocPOState">Tap to attach</span></span>
                         <input type="file" id="editExpDocPO" accept="image/*" data-doc-key="po" data-state-id="editExpDocPOState">
                     </label>
                     <label class="doc-upload" for="editExpDocDR">
                         <span class="doc-upload-icon">DR</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Delivery Receipt</span><span class="doc-upload-state" id="editExpDocDRState">Tap to attach</span></span>
+                        <span class="doc-upload-body"><span class="doc-upload-title">Delivery receipt</span><span class="doc-upload-state" id="editExpDocDRState">Tap to attach</span></span>
                         <input type="file" id="editExpDocDR" accept="image/*" data-doc-key="dr" data-state-id="editExpDocDRState">
                     </label>
                     <label class="doc-upload" for="editExpDocSI">
                         <span class="doc-upload-icon">SI</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Supplier Invoice</span><span class="doc-upload-state" id="editExpDocSIState">Tap to attach</span></span>
+                        <span class="doc-upload-body"><span class="doc-upload-title">Supplier invoice</span><span class="doc-upload-state" id="editExpDocSIState">Tap to attach</span></span>
                         <input type="file" id="editExpDocSI" accept="image/*" data-doc-key="si" data-state-id="editExpDocSIState">
                     </label>
                     <label class="doc-upload" for="editExpDocPR">
                         <span class="doc-upload-icon">PR</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Payment Receipt</span><span class="doc-upload-state" id="editExpDocPRState">Tap to attach</span></span>
+                        <span class="doc-upload-body"><span class="doc-upload-title">Payment receipt</span><span class="doc-upload-state" id="editExpDocPRState">Tap to attach</span></span>
                         <input type="file" id="editExpDocPR" accept="image/*" data-doc-key="pay" data-state-id="editExpDocPRState">
                     </label>
                 </div>
+
+                <!-- payment, date, notes — always open (same heading as Add) -->
+                <div class="aer-sec">Payment, date and notes</div>
+                <div class="aer-row" style="margin-bottom:14px;">
+                    <div>
+                        <label class="aer-lbl" for="editExpPaymentMethod">Paid with</label>
+                        <div class="aer-selwrap">
+                            <select id="editExpPaymentMethod" onchange="editExpTogglePaidNow()">
+                                <option value="">Not sure yet</option>
+                                <option value="Cash">Cash</option>
+                                <option value="GCash">GCash</option>
+                                <option value="Maya">Maya</option>
+                                <option value="Lalamove">Lalamove</option>
+                                <option value="Bank Transfer">Bank Transfer</option>
+                                <option value="BDO">BDO</option>
+                                <option value="BPI">BPI</option>
+                                <option value="Metrobank">Metrobank</option>
+                                <option value="Cheque">Cheque</option>
+                                <option value="Credit Card">Credit Card</option>
+                                <option value="Other">Other</option>
+                            </select>
+                            <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="aer-lbl" for="editExpDate">Date <small>&amp; time</small></label>
+                        <div style="display:flex;gap:8px;">
+                            <input class="aer-in" type="date" id="editExpDate" aria-label="Date" required style="flex:1;min-width:0;">
+                            <input class="aer-in" type="time" id="editExpTime" aria-label="Time (optional)" style="flex:1;min-width:0;">
+                        </div>
+                    </div>
+                </div>
+                <!-- Payment so far, read only: a purchase-made row, owner accounts only (like
+                     Project Control's Unpaid / Paid tags). -->
+                <div class="aer-fg" id="editExpPayWrap" style="display:none;">
+                    <div class="aer-lbl">Payment so far <small>— read only</small></div>
+                    <div class="eer-pay" id="editExpPayBox"></div>
+                </div>
+                <!-- "Paid now?" as in Add (owner, 27 Nov 2026): owner accounts, a purchase-made
+                     row that is Unpaid / Partially paid / not tracked — shown once its payment is
+                     read (_editExpSetupPaidNow). Only the person's own choice records a payment:
+                     after the edit is saved, pur_pay records it (a correction never carries one).
+                     Paid in full = what is left at the new total. -->
+                <div id="editExpPaidNowWrap" style="display:none;">
+                    <div class="aer-row" style="margin-bottom:14px;">
+                        <div>
+                            <label class="aer-lbl" for="editExpPaidNow">Paid now?</label>
+                            <div class="aer-selwrap">
+                                <select id="editExpPaidNow" onchange="editExpTogglePaidNow()">
+                                    <option value="none">Not paid yet / record later</option>
+                                    <option value="full">Paid in full</option>
+                                    <option value="part">Paid part (deposit)</option>
+                                </select>
+                                <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                            </div>
+                        </div>
+                        <div id="editExpPaidAmountWrap" style="display:none;"><label class="aer-lbl" for="editExpPaidAmount">Amount paid (₱)</label><input class="aer-in" type="text" inputmode="decimal" id="editExpPaidAmount" placeholder="0.00"></div>
+                    </div>
+                    <div class="aer-row" id="editExpPaidFromRow" style="display:none;margin-bottom:14px;">
+                        <div>
+                            <label class="aer-lbl" for="editExpPaidFrom">Paid from</label>
+                            <div class="aer-selwrap"><select id="editExpPaidFrom" onchange="editExpTogglePaidNow()"></select><svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
+                        </div>
+                        <div>
+                            <label class="aer-lbl" for="editExpPaidHow">How</label>
+                            <div class="aer-selwrap">
+                                <select id="editExpPaidHow" onchange="this.dataset.touched = '1'">
+                                    <option value="cash">Cash</option>
+                                    <option value="gcash">GCash</option>
+                                    <option value="bank_transfer">Bank transfer</option>
+                                    <option value="check">Check</option>
+                                    <option value="other">Other</option>
+                                </select>
+                                <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="aer-row" id="editExpPaidOnRow" style="display:none;margin-bottom:14px;">
+                        <div><label class="aer-lbl" for="editExpPaidOn">Paid on</label><input class="aer-in" type="date" id="editExpPaidOn"></div>
+                        <!-- Whose petty cash / own money: the main owner only (0102). -->
+                        <div id="editExpPaidPersonWrap" style="display:none;">
+                            <label class="aer-lbl" for="editExpPaidPerson">Whose money</label>
+                            <div class="aer-selwrap"><select id="editExpPaidPerson"></select><svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
+                        </div>
+                    </div>
+                    <p id="editExpPaidNowHint" style="font-size:12px;color:#8A8A8E;margin:-6px 2px 14px;">"Paid with" alone never marks it paid — choose <b>Paid in full</b> or <b>Paid part</b> to record the payment. A payment never changes Spent.</p>
+                    <!-- Already paid (or overpaid): shown locked on "Paid in full" (owner, 27 Nov 2026). -->
+                    <p id="editExpPaidLockedNote" style="display:none;font-size:12px;color:#8A8A8E;margin:-6px 2px 14px;">Already paid — nothing left to pay. To change or void a payment, use Requests → Purchasing.</p>
+                </div>
+                <!-- Supplier: a purchase-made row only, for owner accounts and Buyer staff (as in
+                     Add). The supplier lives on the purchase; openEditExpenseModal fills it. -->
+                <div class="aer-fg" id="editExpSupplierWrap" style="display:none;">
+                    <label class="aer-lbl" for="editExpSupplier">Supplier <small>— optional</small></label>
+                    <input class="aer-in" type="text" id="editExpSupplier" list="expSupplierList" maxlength="200" placeholder="e.g. Wilcon Depot" autocomplete="off">
+                </div>
+                <div class="aer-fg">
+                    <label class="aer-lbl" for="editExpNotes">Notes <small>— optional</small></label>
+                    <textarea id="editExpNotes" rows="2" placeholder="Anything worth remembering…"></textarea>
+                </div>
             </div>
-            <div class="exp-form-group"><label>Notes (optional)</label><textarea id="editExpNotes" rows="2" placeholder="Additional details…"></textarea></div>
-            <div class="exp-form-group" id="editExpReasonGroup" style="display:none;"><label for="editExpReason">Reason for the change <span style="color:#b91c1c;">*</span></label><input type="text" id="editExpReason" maxlength="500" placeholder="e.g. wrong amount on the receipt"><small style="display:block;margin-top:4px;color:#6b7280;">This expense came from a purchase. The change is kept in its history and the billing periods are worked out again.</small></div>
-            <div class="exp-modal-footer">
-                <button type="button" class="exp-btn exp-btn-secondary" onclick="closeExpModal('editExpenseModal')">Cancel</button>
-                <button type="submit" id="editExpenseBtn" class="exp-btn exp-btn-primary" data-label="Save Changes"><i data-lucide="check" class="btn-icon"></i> Save Changes</button>
+
+            <!-- footer -->
+            <div class="aer-ft">
+                <button type="button" class="aer-btn-cancel" onclick="closeExpModal('editExpenseModal')">Cancel</button>
+                <button type="submit" id="editExpenseBtn" class="aer-btn-save" data-label="Save changes"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Save changes</button>
             </div>
         </form>
     </div>
@@ -5561,11 +5696,11 @@
                         </select>
                     </div>
                     <div class="exp-form-group">
-                        <label>Receipt <span style="color:#9ca3af;font-weight:400;">(optional)</span></label>
+                        <label>Receipt photos <span style="color:#9ca3af;font-weight:400;">(optional &middot; you can add several)</span></label>
                         <button type="button" class="exp-btn exp-btn-secondary" onclick="overheadAddReceipt(this)" style="width:100%;justify-content:center;">
                             <i data-lucide="paperclip" style="width:13px;height:13px;"></i> <span id="ovhdReceiptBtnLabel">Attach receipt</span>
                         </button>
-                        <input type="hidden" id="ovhdReceiptUrl" value="">
+                        <div id="ovhdReceiptList"></div>
                     </div>
                 </div>
                 <div class="exp-form-group">
@@ -5598,7 +5733,7 @@
 <script src="js/expense-pending-save.js?v=20261031a"></script>
 <script src="js/linked-labor.js?v=20261117a"></script>
 <script src="js/petty-cash-pick.js?v=20261126a"></script>
-<script src="js/expenses-module.js?v=20261126a"></script>
+<script src="js/expenses-module.js?v=20261127a"></script>
 <script src="js/overhead-module.js?v=20261126a"></script>
 <script src="js/reimbursement-module.js"></script>
 <script src="js/construction-module.js"></script>

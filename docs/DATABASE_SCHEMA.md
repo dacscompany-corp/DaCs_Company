@@ -290,6 +290,7 @@ PM admin and let one team's cleanup break the other team's dropdown.
 | `0025` | `scope` (`'company'` \| `'project'`), `expenseName`, `supplier`, `invoiceNumber`, `receiptUrl`, `status`, `notes`, `history` (jsonb, append-only), `deletedAt`, `updatedAt`, `createdBy` |
 | `0073` | `billingPeriodId` — optional attribution to one billing period (see above) |
 | `0122` | `pettyCashBy` — the staff buyer whose petty cash paid it (the main owner picks it); null = not petty cash. Kept in `pur_cash_spends` by triggers; a soft delete voids it |
+| `0123` | `receiptImages` (jsonb array of stored-file URLs, or null) — every receipt photo, in order. `receiptUrl` keeps the **first** one. Null = the only photo, if any, is `receiptUrl`. Read through `_ovhdReceiptsOf` (`overhead-module.js`) / `ovhdReceiptsOf` (Project Control); the list is written only when there are 2+ photos or the row already has one |
 
 - **Every read filters `!deletedAt`.** Deletes are soft.
 - A NULL `scope` is **inferred** from `folderId` (set ⇒ project). Do not backfill it to
