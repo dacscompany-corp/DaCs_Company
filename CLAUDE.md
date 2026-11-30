@@ -261,7 +261,12 @@ Profit   = Earned − Spent
   Earned / Profit (§AA of `money-math.test.js` fences it). `pur_shopping_list` gains one key, `scope`. Only
   `js/work-readiness*.js` calls `wr_*`. **Cleanup scripts** (`4_pilot_cleanup.sql`, `2bc_*`, `3a_*`) must delete
   `wr_early_buys` / `wr_reason_events` rows **before** `purchases` / `pr_lines` (foreign keys). Staff see Scopes without pesos.
-  Release 1 is office only; phone picks and the team leader's switch are Release 2.
+  **Phone (0126):** a team leader starts or switches back only scopes assigned to a team they lead now, re-checked on every
+  call (`wr_team_set_scope`, the office's own leader reading: `pr_is_current_leader`), online only, with an op id. A worker's
+  pick (`wr_pick_scopes`) applies only to a line still untagged whose candidates include it; it never overwrites an office tag.
+  Seen (`wr_mark_seen`) is per office account. On the phone only `lib/scopes/data/` and `purchasing_remote.dart` call `wr_*`
+  (a test fences it), and `wr_pur_*` only when the purchase carries a reason. 0126's phone readers return scope names and BOQ %
+  only.
 - **Acknowledgement Receipts (0114) are a record of a document, outside the money model.** Each client billing period
   can have one live receipt, whose amount is **always that period's Fund Allocated, read by the server**: no `bar_*`
   function accepts an amount. Numbers (`AR-YYYYMM-NNN`) are never reused. If Fund Allocated changes, the receipt is voided

@@ -96,12 +96,14 @@
     }
 
     // The Shopping list's Can buy now · On hold · All switch: shown only when some
-    // line is held or released by a real scope (a reason other than off / no_boq).
+    // line is held or released by a real scope (a reason other than off / no_boq /
+    // tool: wr_line_state answers 'tool' before it reads the project's switch).
+    const NO_SCOPE_WHY = ['off', 'no_boq', 'tool'];
     function shopSwitch(lines) {
         const list = lines || [];
         const show = list.some(l => {
             const why = l && l.scope && l.scope.why;
-            return !!why && why !== 'off' && why !== 'no_boq';
+            return !!why && NO_SCOPE_WHY.indexOf(why) < 0;
         });
         return { show, now: filterLines(list, 'now').length, hold: filterLines(list, 'hold').length, all: list.length };
     }
@@ -143,9 +145,11 @@
         return c ? (Number(c.needs_scope) || 0) + (Number(c.phone_unseen) || 0) : null;
     }
 
-    // Scope switches team leaders made from the phone since this account's Seen.
-    // null when the server has no such function yet (0126 not applied): the
+    // Scope switches team leaders made from the phone since this account's Seen:
+    // the server lists the newest PHONE_STARTS_MAX only (phone_unseen counts them
+    // all). null when the server has no such function yet (0126 not applied): the
     // office hides the group quietly. Any other failure is thrown.
+    const PHONE_STARTS_MAX = 100;
     async function phoneStarts() {
         try { return (await rpc('wr_phone_starts')) || []; }
         catch (e) { if (serverMissing(e)) return null; throw e; }
@@ -233,7 +237,7 @@
     }
 
     root.WR = { WORDS, ERRORS, errorMessage, serverMissing, chip, reasonLabel, filterLines, shopSwitch, newOp, rpc, lineStates,
-                choiceHtml, tagFromForm, pickScope, record, correct, replace, boughtEarly, addReason, counts, navCount, phoneStarts, markSeen };
+                choiceHtml, tagFromForm, pickScope, record, correct, replace, boughtEarly, addReason, counts, navCount, phoneStarts, PHONE_STARTS_MAX, markSeen };
 
     // The red "needs you" count on Requests › Scopes: items that still need a scope.
     if (root.NavCounts) {

@@ -126,6 +126,11 @@ test('L3: the switch shows only when some scope.why is a real reason', () => {
   const L = (why, state) => ({ scope: { state: state || 'now', why } });
   eq(WR.shopSwitch([L('off'), L('no_boq'), {}, { scope: null }]).show, false, 'off / no_boq / missing');
   eq(WR.shopSwitch([]).show, false, 'empty');
+  // wr_line_state answers 'tool' before it reads the switch: tools alone never show it (final review I3)
+  eq(WR.shopSwitch([L('tool'), L('tool')]).show, false, 'only tools');
+  eq(WR.shopSwitch([L('no_boq'), L('no_boq')]).show, false, 'only no_boq');
+  eq(WR.shopSwitch([L('tool'), L('off'), L('no_boq')]).show, false, 'tool / off / no_boq');
+  for (const why of ['started', 'not_started', 'needs_scope', 'pick_scope', 'gone']) eq(WR.shopSwitch([L('tool'), L(why)]).show, true, why);
   const sw = WR.shopSwitch([L('off'), L('started'), L('not_started', 'hold'), {}]);
   eq([sw.show, sw.now, sw.hold, sw.all], [true, 3, 1, 4], 'counts');
 });
@@ -679,6 +684,25 @@ atest('WR-P3: the group lists each start; Seen sends one fresh op and the newest
   eq(sent.length, 1, 'one call');
   eq(sent[0].p_upto, '2026-11-29T05:00:00Z', 'newest created_at');
   ok(/^[0-9a-f-]{36}$/.test(sent[0].p_op), 'op id');
+});
+atest('WR-P4: the server lists the newest 100 starts only: a full list says so, and never claims to be complete (final review 10)', async () => {
+  const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: 'e' + i, label: 'Scope ' + i, to_state: 'started', actor_name: 'Leo', note: '',
+    project_name: 'Proj', work_name: 'Main Contract', created_at: new Date(Date.UTC(2026, 10, 29, 5, 0, 0) - i * 60e3).toISOString() }));
+  const view = { folder: { id: 'F' }, tiles: { now: 0, hold: 0, needs: 0 }, to_tag: [], bought_early_allowed: false, groups: [] };
+  const run = async (rows) => {
+    const { sb, seen } = loadWith({ pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
+      wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, enabled: true, has_boq: true }],
+      wr_scopes_view: view, wr_counts: { needs_scope: 0, phone_unseen: 130 }, wr_phone_starts: rows });
+    await sb.WorkReadinessScreen.render({ innerHTML: '', querySelector: () => ({}), querySelectorAll: () => [] });
+    return { g: seen.render.groups[0], WR: sb.WR };
+  };
+  const full = await run(mk(100));
+  eq(full.WR.PHONE_STARTS_MAX, 100, 'the server\'s cap');
+  ok(/Newest 100 shown/.test(full.g.meta) && /data-wr-seen/.test(full.g.meta), 'full list: ' + full.g.meta);
+  eq(full.g.rows.length, 100, 'rows');
+  const some = await run(mk(99));
+  ok(!/Newest/.test(some.g.meta), 'a shorter list says nothing more: ' + some.g.meta);
+  ok(!/\ball\b/i.test(full.g.title + full.g.meta), 'no "all" claim');
 });
 test('X7: every JS / CSS file Work Readiness changed is cache-busted on or after 29 Nov 2026', () => {
   const html = read(path.join(ROOT, 'admin.html'));

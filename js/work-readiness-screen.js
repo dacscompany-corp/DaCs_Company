@@ -169,8 +169,11 @@
             }).filter(g => g._show);
             const phoneRows = (phone || []).filter(p => !text || String(p.label || '').toLowerCase().includes(text));
             if (phoneRows.length) {
+                // The server lists the newest few only: a full list says so (the nav count counts them all).
+                const capped = (phone || []).length >= WR.PHONE_STARTS_MAX;
                 groups.unshift({ title: 'Started from a phone (' + phoneRows.length + ')', tone: 'ink',
-                    meta: '<button type="button" class="att-btn att-btn--sm" data-wr-seen>Seen</button>',
+                    meta: (capped ? esc('Newest ' + WR.PHONE_STARTS_MAX + ' shown') + ' ' : '') +
+                        '<button type="button" class="att-btn att-btn--sm" data-wr-seen>Seen</button>',
                     rows: phoneRows.map(phoneRow) });
             }
             onSelect = (id, panel, so) => id.startsWith('p:') ? phonePanel(panel, id.slice(2), phone) : scopePanel(panel, id.slice(2), reload, groupsData, so);
