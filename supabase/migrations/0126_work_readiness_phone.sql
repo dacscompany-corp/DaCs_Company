@@ -12,14 +12,16 @@
 --
 --  1. wr_seen             the office's "Seen" mark for phone starts.
 --  2. wr_leader_teams     the teams the caller leads NOW (internal).
---  3. wr_my_line_states   the worker's own lines: Can buy now / On hold.
+--  3. wr_my_line_states   the worker's own open lines: Can buy now / On hold,
+--                         and whether anything is still to buy (to_buy).
 --  4. wr_my_scopes        what the phone caches to draft a request offline.
 --  5. wr_pick_scopes      the worker's "Which scope is this for?" choice.
 --  6. wr_team_scopes /    the team leader's list and switch. A leader acts only
 --     wr_team_set_scope   for scopes assigned to a team they lead now, checked
 --                         on every call (never the role alone).
 --  7. wr_phone_starts, wr_mark_seen, wr_counts
---                         the office's "started from a phone" group and count.
+--                         the office's "started from a phone" group (the
+--                         newest 100) and count.
 -- ════════════════════════════════════════════════════════════════════
 
 -- ════ 1. The office's Seen mark ════════════════════════════════════
@@ -34,43 +36,70 @@ alter table wr_seen enable row level security;
 revoke all on table wr_seen from public, anon, authenticated;
 
 -- ════ 2. Who leads a team now ══════════════════════════════════════
--- The teams of the caller's company that the caller leads NOW: an active team,
--- the current leader assignment (pr_is_current_leader), AND the teamLeader
--- role on an active account. Re-evaluated on every call; the role alone
--- grants nothing, and a named leader without the role (or with a switched-off
--- account) counts as no leader. Internal.
+-- The teams of the caller's company that the caller leads NOW: an active team
+-- and pr_is_current_leader, which is the office's own reading (0111's
+-- pr_office_teams leader_problem): the current leader mark, the teamLeader
+-- role and an account that is not switched off (a null status counts as
+-- active, as everywhere else). No second role / status test here, so the
+-- office's mark explains every refusal. Re-evaluated on every call; the role
+-- alone grants nothing. Internal.
 create or replace function wr_leader_teams() returns setof uuid
 language sql stable security definer set search_path = public, pg_temp as $$
   select t.id
     from pr_teams t
-    join profiles p on p.id = auth.uid()
    where auth.uid() is not null
      and t.owner_id = attendance_data_owner()
      and t.active
-     and p.role = 'teamLeader' and p.status = 'active'
      and pr_is_current_leader(t.id, auth.uid())
 $$;
 
 -- ════ 3. The worker: line states ═══════════════════════════════════
--- {line_id: wr_line_state} for the lines of the caller's own requests: the same
--- last 100 requests pr_my_requests shows (the caller's own, plus those of a
--- team the caller leads now).
+-- {line_id: wr_line_state + to_buy} for the OPEN lines of the caller's
+-- requests: the lines wr_open_lines counts (request sent, line open, a
+-- material), of the same last 100 requests pr_my_requests shows (the caller's
+-- own, plus those of a team the caller leads now). to_buy = Still to buy > 0
+-- (purchases + stock + tools), by wr_open_lines' exact expression: the figure
+-- the office's tiles and the leader's counts use. Each entry keeps
+-- wr_line_state's keys unchanged (state, why, sub_item_id, scope_name).
+-- Work per project: wr_on is read once, and a project that is off (or has no
+-- BOQ) is skipped whole: its lines get no entry, as a cancelled line, a tool
+-- or a cancelled request gets none. The phone reads no entry as "nothing to
+-- say", exactly as it reads why 'off'. wr_line_state still reads the BOQ once
+-- per line: it takes only a line id, and reading the BOQ once per project
+-- would mean copying its rule.
 create or replace function wr_my_line_states() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_reqs uuid[];
+  f record;
+  v_out jsonb := '{}'::jsonb;
 begin
   if auth.uid() is null or not coalesce(pr_is_requester(), false) then
     raise exception 'NOT_A_REQUESTER' using errcode = 'P0001';
   end if;
-  return coalesce((
-    select jsonb_object_agg(pl.id::text, wr_line_state(pl.id))
-      from (select r.id
-              from pr_requests r
-             where r.owner_id = attendance_data_owner()
-               and (r.requester_id = auth.uid()
-                    or (r.team_id is not null and pr_is_current_leader(r.team_id, auth.uid())))
-             order by r.received_at desc
-             limit 100) q
-      join pr_lines pl on pl.request_id = q.id), '{}'::jsonb);
+  select coalesce(array_agg(q.id), '{}') into v_reqs
+    from (select r.id
+            from pr_requests r
+           where r.owner_id = attendance_data_owner()
+             and (r.requester_id = auth.uid()
+                  or (r.team_id is not null and pr_is_current_leader(r.team_id, auth.uid())))
+           order by r.received_at desc
+           limit 100) q;
+  for f in select distinct r.work_folder_id from pr_requests r where r.id = any (v_reqs) loop
+    continue when not wr_on(f.work_folder_id);
+    -- wr_open_lines' own open rule and Still to buy, word for word (the
+    -- wr_phone test P20 holds them to its definition), for the caller's
+    -- requests only: the function itself would figure every line of the project.
+    v_out := v_out || coalesce((
+      select jsonb_object_agg(o.line_id::text, wr_line_state(o.line_id) || jsonb_build_object('to_buy', o.still > 0))
+        from (select pl.id as line_id,
+                     (select coalesce(sum(greatest(0, p.quantity - p.pending_reduction - pr_portion_bought(p.id))), 0)
+                        from pr_line_portions p where p.line_id = pl.id) as still
+                from pr_lines pl join pr_requests r on r.id = pl.request_id
+               where r.work_folder_id = f.work_folder_id and r.status = 'submitted' and pl.status = 'open' and pl.kind = 'material'
+                 and r.id = any (v_reqs)) o), '{}'::jsonb);
+  end loop;
+  return v_out;
 end;
 $$;
 
@@ -351,7 +380,9 @@ $$;
 -- ════ 7. The office: "started from a phone" ════════════════════════
 -- The phone events (a leader started a scope, or switched it back) since the
 -- caller's own Seen mark (an account that never marked Seen gets the last 14
--- days), newest first. Office accounts of the company only.
+-- days): the newest 100, newest first. wr_counts' phone_unseen counts them
+-- all, so it can be more than the list shows. Office accounts of the company
+-- only.
 create or replace function wr_phone_starts() returns jsonb
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
@@ -364,20 +395,23 @@ begin
   v_owner := data_owner_id();
   select s.seen_at into v_seen from wr_seen s where s.office_id = auth.uid();
   return coalesce((
-    select jsonb_agg(jsonb_build_object(
-             'id', e.id, 'work_folder_id', e.work_folder_id,
-             'project_name', coalesce(par.name, fo.name),
-             'work_name', case when fo.parent_folder_id is null then 'Main Contract' else fo.name end,
-             'sub_item_id', e.sub_item_id, 'label', e.label,
-             'from_state', e.from_state, 'to_state', e.to_state, 'note', e.note,
-             'actor_name', case when e.actor_id is null then null else pr_person_name(e.actor_id) end,
-             'created_at', e.created_at)
-           order by e.created_at desc, e.id desc)
-      from wr_scope_events e
-      join folders fo on fo.id = e.work_folder_id
-      left join folders par on par.id = fo.parent_folder_id
-     where e.owner_id = v_owner and e.via = 'phone'
-       and e.created_at > coalesce(v_seen, clock_timestamp() - interval '14 days')), '[]'::jsonb);
+    select jsonb_agg(x.doc order by x.created_at desc, x.id desc)
+      from (select e.id, e.created_at,
+                   jsonb_build_object(
+                     'id', e.id, 'work_folder_id', e.work_folder_id,
+                     'project_name', coalesce(par.name, fo.name),
+                     'work_name', case when fo.parent_folder_id is null then 'Main Contract' else fo.name end,
+                     'sub_item_id', e.sub_item_id, 'label', e.label,
+                     'from_state', e.from_state, 'to_state', e.to_state, 'note', e.note,
+                     'actor_name', case when e.actor_id is null then null else pr_person_name(e.actor_id) end,
+                     'created_at', e.created_at) as doc
+              from wr_scope_events e
+              join folders fo on fo.id = e.work_folder_id
+              left join folders par on par.id = fo.parent_folder_id
+             where e.owner_id = v_owner and e.via = 'phone'
+               and e.created_at > coalesce(v_seen, clock_timestamp() - interval '14 days')
+             order by e.created_at desc, e.id desc
+             limit 100) x), '[]'::jsonb);
 end;
 $$;
 

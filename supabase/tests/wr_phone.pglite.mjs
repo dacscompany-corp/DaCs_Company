@@ -282,12 +282,15 @@ const fitsFromMy = (my, folderId, teamId) => {
   return e.scopes.map(s => s.sub_item_id).filter(id => pickList.includes(id));
 };
 
+// wr_my_line_states's entry without to_buy: exactly wr_line_state's answer.
+const sansToBuy = (e) => { const { to_buy, ...rest } = e; return rest; };
 await test('P1 a worker sees only their own lines\' states', async () => {
   const s = await states(WORKER);
   eq(Object.keys(s).sort(), [rW.line]);
   assert(s[rW.line].state && s[rW.line].why, J(s));
   assert(!(rW2.line in s) && !(rW3.line in s), 'someone else\'s line');
-  eq(s[rW.line], await lineState(db, rW.line), 'the one rule');
+  eq(sansToBuy(s[rW.line]), await lineState(db, rW.line), 'the one rule');
+  eq(s[rW.line].to_buy, true, 'nothing bought yet');
   // a team leader also sees the requests of a team they lead (as pr_my_requests does)
   const tl = await states(TL);
   eq(Object.keys(tl).sort(), [rW.line, rW2.line, rOther.line].sort(), 'leader: their team\'s requests');
@@ -609,6 +612,148 @@ await test('P17 an account with no Seen mark sees and counts only the last 14 da
     values ($1, $2, 's-wall', 'Wall Works', 'not_started', 'started', 'phone', 'recent-marker', $3, now() - interval '10 days')`, [OWNER, P, TL]);
   eq((await officeCounts(BUYER)).phone_unseen, c0 + 1);
   assert((await starts(BUYER)).some(x => x.note === 'recent-marker'), 'a 10-day-old start was not listed');
+});
+
+// ── Final review fixes (30 Nov 2026) ────────────────────────────────
+const W5 = '00000000-0000-0000-0000-0000000000b5';      // a worker in no team, no position, no contract
+const TLNULL = '00000000-0000-0000-0000-0000000000a5';  // leads TEAM_NULL; profile status left null
+await db.exec(`insert into profiles (id, role, owner_id, status, allowed_modules, email, display_name, position) values
+  ('${W5}', 'worker', '${OWNER}', 'active', null, null, 'Vic', null),
+  ('${TLNULL}', 'teamLeader', '${OWNER}', null, null, null, 'Nora Lead', null)`);
+const openStill = async (f) => Object.fromEntries((await all(db, `select line_id, still from wr_open_lines($1)`, [f])).map(x => [x.line_id, num(x.still) > 0]));
+
+await test('P18 (final I1) only the open lines of the caller\'s requests, each with to_buy = Still to buy > 0 by wr_open_lines\' own rule', async () => {
+  const mk = async (f, desc, sid) => { const r = await request(db, f, { requester: W5, description: desc, quantity: 10 }); if (sid) await tag(db, r.line, f, sid); return r; };
+  const a = await mk(T, 'Cement', 't-floor');      // bought in full, scope not started
+  const b = await mk(T, 'Sand', 't-floor');        // arranged by the office, nothing bought
+  const c = await mk(T, 'Cement', null);           // bought in full, no scope (needs_scope)
+  const f = await mk(T, 'Cement', 't-floor');      // 4 of 10 bought
+  const d = await mk(T, 'Gravel', 't-floor');      // the line is cancelled
+  const e = await mk(T, 'Hollow blocks', 't-floor');   // the whole request is cancelled
+  const off = await mk(NOBOQ, 'Cement', null);     // a project that is off
+  const NB2 = await folder(db, 'Project On No Boq'); await enable(db, NB2);
+  const noBoq = await mk(NB2, 'Cement', null);     // switched on, but no BOQ
+  const tool = (await one(db, `insert into pr_lines (owner_id, request_id, position, kind, description, unit) values ($1, $2, 1, 'tool', 'Grinder', 'pc') returning id`, [OWNER, f.req])).id;
+  await db.query(`insert into pr_line_portions (owner_id, line_id, batch_id, quantity) values ($1, $2, $3, 1)`, [OWNER, tool, f.batch]);
+  await db.query(`update pr_lines set status = 'cancelled' where id = $1`, [d.line]);
+  await db.query(`update pr_requests set status = 'cancelled' where id = $1`, [e.req]);
+  await db.query(`update pr_line_portions set arranged_at = now(), arranged_by = $1 where line_id = $2`, [OWNER, b.line]);
+  await plainRecord(BUYER, pbody([lineBody(T, a.line, 10), lineBody(T, c.line, 10), lineBody(T, f.line, 4)]));
+
+  const s = await states(W5);
+  eq(Object.keys(s).sort(), [a.line, b.line, c.line, f.line].sort(), 'open material lines of submitted requests on projects that are on, only');
+  const still = await openStill(T);
+  for (const l of [a.line, b.line, c.line, f.line]) {
+    eq(Object.keys(s[l]).sort(), ['scope_name', 'state', 'sub_item_id', 'to_buy', 'why'], 'keys of ' + l);
+    eq(sansToBuy(s[l]), await lineState(db, l), 'wr_line_state unchanged for ' + l);
+    eq(s[l].to_buy, still[l], 'to_buy is wr_open_lines\' still > 0 for ' + l);
+  }
+  eq([s[a.line].to_buy, s[b.line].to_buy, s[c.line].to_buy, s[f.line].to_buy], [false, true, false, true], 'bought / arranged only / bought, no scope / part bought');
+  eq([s[a.line].why, s[b.line].why, s[c.line].why], ['not_started', 'not_started', 'needs_scope']);
+  for (const gone of [d.line, e.line, off.line, noBoq.line, tool]) assert(!(gone in s), 'listed: ' + gone);
+});
+
+await test('P19 (final 7) the leader rule is the office\'s own: a null status counts as active; a switched-off account is refused', async () => {
+  const TEAM_NULL = await team('Team Null', TLNULL);
+  await asg(T, 't-floor', TEAM_NULL);
+  // the office's reading (pr_office_teams' leader_problem) has nothing against this leader
+  eq((await one(db, `select pr_is_current_leader($1, $2) b`, [TEAM_NULL, TLNULL])).b, true, 'pr_is_current_leader');
+  eq(scopesOf(await teamScopes(TLNULL)), ['t-floor'], 'a null-status leader sees their team\'s scopes');
+  const on = await teamSet(TLNULL, T, 't-floor', true);
+  assert(on.state === 'started' && on.changed_by_name === 'Nora Lead', J(on));
+  eq((await teamSet(TLNULL, T, 't-floor', false)).state, 'not_started');
+  await db.query(`update profiles set status = 'inactive' where id = $1`, [TLNULL]);
+  await refused(teamSet(TLNULL, T, 't-floor', true), 'NOT_TEAM_SCOPE', 'switched off');
+  eq((await teamScopes(TLNULL)).folders, [], 'switched off: nothing listed');
+  const src = (await one(db, `select prosrc s from pg_proc where proname = 'wr_leader_teams'`)).s;
+  assert(src.includes('pr_is_current_leader(') && !/status|role/.test(src.replace(/--[^\n]*/g, '')), 'wr_leader_teams has its own role / status test: ' + src);
+});
+
+await test('P20 (final I2) wr_my_line_states on a 300-scope BOQ: wr_on once per project, projects that are off skipped, open lines only (timing)', async () => {
+  const BIG = await folder(db, 'Project Big');
+  const W6 = '00000000-0000-0000-0000-0000000000b6';
+  await db.exec(`insert into profiles (id, role, owner_id, status, allowed_modules, email, display_name, position) values ('${W6}', 'worker', '${OWNER}', 'active', null, null, 'Big Worker', null)`);
+  const costs = Array.from({ length: 10 }, (_, c) => ({ id: 'bc-' + c, label: 'COST ' + c, divisionNo: String(c),
+    subItems: Array.from({ length: 30 }, (_, i) => { const id = 'b-' + (c * 30 + i); return { id, label: 'Scope ' + id, lineItems: [lineItem(id), lineItem(id + 'x')] }; }) }));
+  await setBoq(db, BIG, costs);
+  // the live tables carry 0085's indexes; the suite's stand-ins do not
+  await db.exec(`create index if not exists pr_lines_request on pr_lines (request_id);
+                 create index if not exists pr_line_portions_line on pr_line_portions (line_id);`);
+  const batch = (await one(db, `select pr_batch_for($1, now()) b`, [OWNER])).b;
+  // Lines first, the switch last (as Turn on finds them): no per-line autopick in the set-up.
+  // W6: 70 requests on BIG (3 lines each; some cancelled, some tools), then 30 newer on a project that is off.
+  await db.query(`insert into pr_requests (owner_id, requester_id, folder_id, work_folder_id, received_at)
+                  select $1, $2, $3, $3, now() - interval '1 day' - (g || ' minutes')::interval from generate_series(1, 70) g`, [OWNER, W6, BIG]);
+  await db.query(`insert into pr_requests (owner_id, requester_id, folder_id, work_folder_id, received_at)
+                  select $1, $2, $3, $3, now() - (g || ' minutes')::interval from generate_series(1, 30) g`, [OWNER, W6, NOBOQ]);
+  // 40 older ones on BIG, past the last 100
+  await db.query(`insert into pr_requests (owner_id, requester_id, folder_id, work_folder_id, received_at)
+                  select $1, $2, $3, $3, now() - interval '30 days' - (g || ' minutes')::interval from generate_series(1, 40) g`, [OWNER, W6, BIG]);
+  await db.query(`insert into pr_lines (owner_id, request_id, position, kind, description, unit, status)
+                  select $1, r.id, p, case when p = 2 and row_number() over (order by r.id) % 5 = 0 then 'tool' else 'material' end,
+                         'Item ' || p, 'bag', case when p = 1 and row_number() over (order by r.id) % 4 = 0 then 'cancelled' else 'open' end
+                    from pr_requests r cross join generate_series(0, 2) p where r.requester_id = $2`, [OWNER, W6]);
+  // someone else's 300 open lines on BIG (wr_open_lines reads the whole project)
+  await db.query(`insert into pr_requests (owner_id, requester_id, folder_id, work_folder_id) select $1, $2, $3, $3 from generate_series(1, 100)`, [OWNER, W2, BIG]);
+  await db.query(`insert into pr_lines (owner_id, request_id, position, description, unit)
+                  select $1, r.id, p, 'Other ' || p, 'bag' from pr_requests r cross join generate_series(0, 2) p where r.requester_id = $2 and r.work_folder_id = $3`, [OWNER, W2, BIG]);
+  await db.query(`insert into pr_line_portions (owner_id, line_id, batch_id, quantity)
+                  select $1, l.id, $2, 5 from pr_lines l join pr_requests r on r.id = l.request_id where r.work_folder_id in ($3, $4)`, [OWNER, batch, BIG, NOBOQ]);
+  await db.query(`insert into wr_line_scopes (line_id, owner_id, work_folder_id, sub_item_id, source)
+                  select l.id, $1, $2, 'b-' || (row_number() over (order by l.id) % 300), 'office'
+                    from pr_lines l join pr_requests r on r.id = l.request_id where r.work_folder_id = $2 and l.kind = 'material'`, [OWNER, BIG]);
+  await db.query(`insert into wr_scopes (owner_id, work_folder_id, sub_item_id, label, state)
+                  select $1, $2, 'b-' || g, 'Scope b-' || g, case when g % 2 = 0 then 'started' else 'not_started' end from generate_series(0, 299) g`, [OWNER, BIG]);
+  await enable(db, BIG);
+
+  const want = (await all(db, `select l.id from pr_lines l join pr_requests r on r.id = l.request_id
+                                where r.requester_id = $1 and r.work_folder_id = $2 and r.received_at > now() - interval '2 days'
+                                  and r.status = 'submitted' and l.status = 'open' and l.kind = 'material'`, [W6, BIG])).map(x => x.id).sort();
+  const times = [];
+  let s;
+  for (let i = 0; i < 3; i++) {
+    await as(db, W6);
+    const t0 = performance.now();
+    s = (await one(db, `select wr_my_line_states() r`)).r;
+    times.push(performance.now() - t0);
+  }
+  times.sort((x, y) => x - y);
+  console.log('       wr_my_line_states: ' + Object.keys(s).length + ' open lines of 210 on a 300-scope BOQ (+ 90 lines on a project that is off, 120 past the last 100, 300 of another worker) — median ' + times[1].toFixed(0) + ' ms (runs: ' + times.map(t => t.toFixed(0)).join(', ') + ' ms)');
+  eq(Object.keys(s).sort(), want, 'open material lines of the last 100 requests, on projects that are on');
+  const still = await openStill(BIG);
+  const lineStates = Object.fromEntries((await all(db, `select x::text id, wr_line_state(x) s from unnest($1::uuid[]) x`, [want])).map(r => [r.id, r.s]));
+  for (const l of want) {
+    eq(sansToBuy(s[l]), lineStates[l], 'state of ' + l);
+    eq(s[l].to_buy, still[l], 'to_buy of ' + l);
+  }
+  // The open rule and Still to buy are wr_open_lines' own, word for word: a change to either breaks this.
+  const srcOf = async (fn) => (await one(db, `select prosrc s from pg_proc where proname = $1`, [fn])).s.replace(/--[^\n]*/g, '').replace(/\s+/g, ' ');
+  const mine = await srcOf('wr_my_line_states'), openSrc = await srcOf('wr_open_lines');
+  const stillExpr = openSrc.match(/\(select coalesce\(sum\(greatest\(0, p\.quantity - p\.pending_reduction - pr_portion_bought\(p\.id\)\)\), 0\) from pr_line_portions p where p\.line_id = pl\.id\)/);
+  const openRule = openSrc.match(/from pr_lines pl join pr_requests r on r\.id = pl\.request_id where r\.work_folder_id = p_folder and (.*)$/);
+  assert(stillExpr && openRule, 'wr_open_lines changed: ' + openSrc);
+  assert(mine.includes(stillExpr[0]), 'Still to buy differs from wr_open_lines\'');
+  assert(mine.includes('from pr_lines pl join pr_requests r on r.id = pl.request_id where r.work_folder_id = f.work_folder_id and ' + openRule[1].trim()),
+         'the open rule differs from wr_open_lines\': ' + openRule[1]);
+  eq([(mine.match(/wr_on\(/g) || []).length, (mine.match(/wr_line_state\(/g) || []).length], [1, 1], 'one wr_on (per project), one wr_line_state call site');
+  assert(!/wr_boq_ids|wr_boq_scopes|wr_has_boq/.test(mine), 'wr_line_state\'s rule copied');
+  assert(times[1] < 20000, 'too slow: ' + times[1] + ' ms');
+});
+
+await test('P21 (final 10) wr_phone_starts lists the newest 100 only, newest first; the count still counts them all', async () => {
+  await db.query(`insert into wr_seen (office_id, owner_id, seen_at) values ($1, $2, now() - interval '30 days')
+                  on conflict (office_id) do update set seen_at = excluded.seen_at`, [BUYER, OWNER]);
+  const before = (await officeCounts(BUYER)).phone_unseen;
+  await db.query(`insert into wr_scope_events (owner_id, work_folder_id, sub_item_id, label, from_state, to_state, via, note, actor_id, created_at)
+                  select $1, $2, 's-wall', 'Wall Works', 'not_started', 'started', 'phone', 'bulk-' || g, $3, now() - interval '20 days' + (g || ' minutes')::interval
+                    from generate_series(1, 130) g`, [OWNER, P, TL]);
+  const list = await starts(BUYER);
+  eq(list.length, 100, 'capped at 100');
+  const at = list.map(x => new Date(x.created_at).getTime());
+  assert(at.every((t, i) => i === 0 || at[i - 1] >= t), 'newest first');
+  const all130 = (await all(db, `select created_at from wr_scope_events where owner_id = $1 and via = 'phone' and created_at > now() - interval '30 days' order by created_at desc limit 100`, [OWNER])).map(x => new Date(x.created_at).getTime());
+  eq(at, all130, 'the newest 100');
+  eq((await officeCounts(BUYER)).phone_unseen, before + 130, 'the count is not capped');
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
