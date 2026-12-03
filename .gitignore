@@ -79,3 +79,7 @@ android-receipt-share/build/
 android-receipt-share/app/build/
 android-receipt-share/.gradle/
 android-receipt-share/local.properties
+
+# ── receipt-share-spike/ — THROWAWAY iPhone share-menu test (spike branch only) ──
+# Flutter source; its own .gitignore keeps .dart_tool/ and build/ out.
+!receipt-share-spike/**

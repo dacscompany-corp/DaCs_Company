@@ -1,0 +1,35 @@
+# THROWAWAY: builds the iPhone share-menu spike as an unsigned .ipa.
+name: receipt-share iOS spike
+on:
+  workflow_dispatch:
+  push:
+    branches: [spike/receipt-share-ios]
+jobs:
+  ios:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: receipt-share-spike
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.38.9
+          channel: stable
+      - run: flutter config --enable-swift-package-manager
+      - run: flutter pub get
+      - run: gem list -i xcodeproj || sudo gem install xcodeproj
+      - run: ruby ios/add_share_extension.rb app.dacs.receiptshare
+      - run: flutter build ios --release --no-codesign
+      - name: Ad-hoc sign with entitlements, so the installer sees the App Group
+        run: |
+          APP=build/ios/iphoneos/Runner.app
+          ls "$APP/PlugIns"
+          codesign --force --sign - --entitlements ios/ShareExtension/ShareExtension.entitlements "$APP/PlugIns/ShareExtension.appex"
+          codesign --force --sign - --entitlements ios/Runner/Runner.entitlements "$APP"
+          codesign -d --entitlements - "$APP/PlugIns/ShareExtension.appex"
+          mkdir -p Payload && cp -R "$APP" Payload/ && zip -qr receipt-share-spike.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: receipt-share-spike-ipa
+          path: receipt-share-spike/receipt-share-spike.ipa
