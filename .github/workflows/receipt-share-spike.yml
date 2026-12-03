@@ -16,7 +16,6 @@ jobs:
         with:
           flutter-version: 3.38.9
           channel: stable
-      - run: flutter config --enable-swift-package-manager
       - run: flutter pub get
       - run: gem list -i xcodeproj || sudo gem install xcodeproj
       - run: ruby ios/add_share_extension.rb app.dacs.receiptshare
