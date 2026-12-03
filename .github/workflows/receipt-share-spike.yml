@@ -20,7 +20,12 @@ jobs:
       - run: flutter pub get
       - run: gem list -i xcodeproj || sudo gem install xcodeproj
       - run: ruby ios/add_share_extension.rb app.dacs.receiptshare
-      - run: flutter build ios --release --no-codesign
+      - name: Build (errors copied into annotations)
+        run: |
+          set -o pipefail
+          flutter build ios --release --no-codesign -v 2>&1 | tee build.log || {
+            grep -nE "error:|Error |Failed|Cycle|cannot|not found" build.log | grep -v "^.*warning" | tail -40 | while IFS= read -r l; do echo "::error::${l:0:900}"; done
+            exit 1; }
       - name: Ad-hoc sign with entitlements, so the installer sees the App Group
         run: |
           APP=build/ios/iphoneos/Runner.app
