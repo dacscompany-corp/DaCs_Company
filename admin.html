@@ -23,6 +23,7 @@
     <link rel="stylesheet" href="css/attendance-admin.css?v=20261116c">
     <link rel="stylesheet" href="css/requests-admin.css?v=20261129a">
     <link rel="stylesheet" href="css/purchasing-admin.css?v=20261129a">
+    <link rel="stylesheet" href="css/reports-breakdown.css?v=20261204a">
     <link rel="stylesheet" href="css/workplan-admin.css?v=20261116b">
     <!-- Warranty Retention Register + Fund Styles -->
     <link rel="stylesheet" href="css/warranty-fund.css?v=20260803f">
@@ -1026,8 +1027,8 @@
                                 <select id="rptYearSel" onchange="onRptYearChange()"></select>
                             </span>
                         </div>
-                        <button class="rpt-export-btn" onclick="printReportsDashboard()">
-                            <i data-lucide="download"></i>Export
+                        <button class="rpt-export-btn" onclick="rptbExportPdf()" title="Exports the section and period selected below">
+                            <i data-lucide="download"></i>Export PDF
                         </button>
                     </div>
                 </div>
@@ -1035,6 +1036,7 @@
                 <div class="rpt-header-row2">
                     <span class="rpt-viewby">View By</span>
                     <div class="rpt-period-tabs" id="rptPeriodTabs">
+                        <button class="rpt-tab" data-period="daily" onclick="setRptPeriod('daily')"><i data-lucide="sun" class="rpt-tab-ico"></i>Daily</button>
                         <button class="rpt-tab" data-period="weekly" onclick="setRptPeriod('weekly')"><i data-lucide="calendar-days" class="rpt-tab-ico"></i>Weekly</button>
                         <button class="rpt-tab active" data-period="monthly" onclick="setRptPeriod('monthly')"><i data-lucide="calendar" class="rpt-tab-ico"></i>Monthly</button>
                         <button class="rpt-tab" data-period="quarterly" onclick="setRptPeriod('quarterly')"><i data-lucide="layout-grid" class="rpt-tab-ico"></i>Quarterly</button>
@@ -1043,6 +1045,10 @@
                     </div>
                 </div>
             </div>
+            <!-- NEW REPORTS: bar graphs by section (js/reports-breakdown.js) -->
+            <div id="rptbRoot"></div>
+            <!-- The previous Reports screen. Hidden, not deleted: its totals, print and CSV code and tests still run on these ids. -->
+            <div id="rptLegacy" hidden>
             <!-- AXIS LEGEND HINT -->
             <div class="rpt-axis-hint" id="rptAxisHint">
                 <i data-lucide="info" class="rpt-axis-hint-ico"></i>
@@ -1126,6 +1132,7 @@
             <!-- hidden canvases for legacy compatibility -->
             <canvas id="expBudgetChart" style="display:none"></canvas>
             <table style="display:none"><tbody id="expSummaryTbody"></tbody></table>
+            </div><!-- /rptLegacy -->
             </div><!-- /expReportsContent -->
         </div>
 
@@ -5733,7 +5740,8 @@
 <script src="js/expense-pending-save.js?v=20261031a"></script>
 <script src="js/linked-labor.js?v=20261117a"></script>
 <script src="js/petty-cash-pick.js?v=20261126a"></script>
-<script src="js/expenses-module.js?v=20261127a"></script>
+<script src="js/expenses-module.js?v=20261204a"></script>
+<script src="js/reports-breakdown.js?v=20261204a"></script>
 <script src="js/overhead-module.js?v=20261126a"></script>
 <script src="js/reimbursement-module.js"></script>
 <script src="js/construction-module.js"></script>
