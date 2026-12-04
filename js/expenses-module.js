@@ -6009,6 +6009,7 @@ function loadRptData() {
 function _rptShowLoading() {
     const row = document.getElementById('rptKpiRow');
     if (row) row.innerHTML = '<div class="rpt-loading"><span class="rpt-spinner"></span>Loading report data…</div>';
+    if (typeof rptbMessage === 'function') rptbMessage('<span class="rpt-spinner"></span> Loading report data…');
 }
 
 function _rptShowEmpty(msg) {
@@ -6017,6 +6018,7 @@ function _rptShowEmpty(msg) {
     const tbody = document.getElementById('rptSummaryTbody');
     if (tbody) tbody.innerHTML = `<tr><td colspan="8" class="exp-empty-row">${msg}</td></tr>`;
     Object.values(_rptCharts).forEach(c => { try { c.destroy(); } catch(e){} }); _rptCharts = {};
+    if (typeof rptbMessage === 'function') rptbMessage(msg);
     if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
@@ -6355,6 +6357,8 @@ function renderReportsDashboard() {
         if (expCharts.pie) { expCharts.pie.destroy(); delete expCharts.pie; }
     }
     _rptRenderDetailTables(report.model);
+    // The screen the person sees (js/reports-breakdown.js); the code above keeps the totals, print and CSV.
+    if (typeof rptbRender === 'function') rptbRender();
     if (typeof lucide !== 'undefined') lucide.createIcons();
 }
 
