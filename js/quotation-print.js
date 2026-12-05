@@ -43,7 +43,10 @@
         bank:   'BDO',
         name:   'CRISTHER DACOME',
         number: '013570037929',
-        qr:     'assets/images/bdo-instapay-qr.png',
+        // The ?v= tag makes browsers fetch the card again after it changes
+        // (6 Dec 2026: the name on the card became CV BUILDERS). Bump it
+        // whenever the picture is replaced.
+        qr:     'assets/images/bdo-instapay-qr.png?v=20261206a',
         // Printed width of the QR artwork, in mm. Height follows the image's
         // own aspect ratio, so a tall BDO card and a square crop both come out
         // undistorted — this is the ONE number to turn if it prints too small
