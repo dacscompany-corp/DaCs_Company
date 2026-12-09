@@ -88,3 +88,6 @@ android-receipt-share/local.properties
 .backup/
 .worktrees/
 tmp/
+
+# ── Third-party licences kept beside vendored code (tests check they are there) ──
+!js/vendor/LICENSE-*.txt
