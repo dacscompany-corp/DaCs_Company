@@ -1,0 +1,84 @@
+/* ════════════════════════════════════════════════════════════════════
+   Materials Quotation (0127) — js/materials-quotation.js.
+   Only what the shared frame (css/split-view.css) does not already draw:
+   the scope filter chip, the Add supplier prices pop-up, the buy list.
+   ════════════════════════════════════════════════════════════════════ */
+
+/* The "Scope: Ceiling Works ✕" filter chip (from Compare prices). */
+.mq-chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+    border: 1px solid #C9D8C5; background: #EEF5EC; color: #2F5D27; font: inherit; font-size: 13px; font-weight: 600;
+    cursor: pointer;
+}
+.mq-chip:hover { background: #E2EFDF; }
+
+/* ── Add supplier prices ─────────────────────────────────────────── */
+.mq-add { display: flex; flex-direction: column; gap: 14px; }
+.mq-add-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; align-items: start; }
+.mq-field { display: flex; flex-direction: column; }
+.mq-link { align-self: flex-start; background: none; border: 0; padding: 4px 0; color: #2F5D27; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.mq-link:hover { text-decoration: underline; }
+.mq-add-top .att-label .req-muted, .mq-add-box .req-muted { display: block; margin-top: 4px; font-size: 12px; }
+.mq-add-box {
+    border: 1px solid #E5E5E5; border-radius: 10px; padding: 12px 14px; background: #FAFAF8;
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; align-items: end;
+}
+.mq-add-box-t { grid-column: 1 / -1; font-weight: 700; }
+.mq-add-src { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.mq-file { cursor: pointer; }
+.mq-sheet { max-width: 420px; }
+.mq-check td { vertical-align: middle; }
+.mq-check .att-input { min-width: 90px; margin: 0; }
+.mq-check .mq-price { max-width: 120px; font-family: var(--mono, monospace); }
+.mq-check tr.is-dim td { opacity: .55; }
+.mq-warn-row td { border-top: 0; padding-top: 0; }
+.mq-warn { color: #8A5A00; font-size: 12.5px; }
+.mq-add-save { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; justify-content: flex-end; }
+
+/* ── Buy list ────────────────────────────────────────────────────── */
+.mq-buy { display: flex; flex-direction: column; gap: 16px; }
+.mq-supbox { border: 1px solid #E5E5E5; border-radius: 12px; background: #fff; overflow: hidden; }
+.mq-supbox .sv-table-wrap { border: 0; border-radius: 0; }
+.mq-suphead {
+    display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; padding: 12px 14px; background: #FAFAF8;
+    border-bottom: 1px solid #F0F0EE;
+}
+.mq-suphead strong { font-size: 15px; }
+.mq-suphead .req-muted { flex: 1; min-width: 160px; }
+.mq-supbox--hold { background: #FFFBF0; border-color: #EBDDB5; }
+.mq-supbox--hold .mq-suphead { background: #FFF6DF; }
+.mq-hold-text { padding: 10px 14px 0; }
+.mq-grand { display: flex; justify-content: flex-end; gap: 12px; font-size: 15px; padding: 4px 2px; }
+.mq-grand b { font-family: var(--mono, monospace); }
+
+@media (max-width: 640px) {
+    .mq-add-save { justify-content: stretch; }
+    .mq-add-save .att-btn { width: 100%; }
+}
+
+/* Buy list — Print preview in the pop-up: an A4 sheet; Print puts only the sheet out. */
+.mq-preview-bar { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+.mq-preview { background: #EEF0EC; border-radius: 8px; padding: 16px; overflow-x: auto; }
+.mq-paper {
+    box-sizing: border-box; width: 210mm; max-width: 100%; min-height: 297mm; margin: 0 auto; padding: 14mm 12mm;
+    background: #fff; color: #1a1a2e; font-family: Arial, Helvetica, sans-serif; box-shadow: 0 1px 6px rgba(0, 0, 0, .15);
+}
+.mq-paper h1, .mq-paper h2 { font-family: inherit; color: inherit; letter-spacing: normal; text-transform: none; line-height: 1.3; }
+.mq-paper h1 { font-size: 20px; margin: 0 0 4px; }
+.mq-paper h2 { font-size: 14px; margin: 18px 0 6px; }
+.mq-paper .sub { font-size: 12px; font-weight: 700; color: #8A5A00; margin-bottom: 14px; }
+.mq-paper table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.mq-paper th, .mq-paper td { border-bottom: 1px solid #ddd; padding: 5px 6px; text-align: left; vertical-align: top; }
+.mq-paper th { background: #f5f5f5; }
+.mq-paper .num { text-align: right; white-space: nowrap; }
+.mq-paper .tick { width: 18px; text-align: center; }
+.mq-paper .muted { color: #777; font-size: 11px; }
+.mq-paper .total { margin-top: 12px; text-align: right; font-weight: 700; }
+.mq-paper .foot { margin-top: 12px; font-size: 12px; }
+#mqPrintRoot { display: none; }
+@media print {
+    body.mq-printing > *:not(#mqPrintRoot) { display: none !important; }
+    body.mq-printing #mqPrintRoot { display: block; }
+    body.mq-printing #mqPrintRoot .mq-paper { width: auto; min-height: 0; padding: 0; margin: 0; box-shadow: none; }
+    body.mq-printing #mqPrintRoot tr, body.mq-printing #mqPrintRoot h2 { break-inside: avoid; }
+}

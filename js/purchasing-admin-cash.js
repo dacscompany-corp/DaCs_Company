@@ -24,7 +24,7 @@
     const esc = RA.esc;
     // A return's photo (pettyCash/, R13): opened through the shim, which downloads it (F2) — never a signed link.
     const photoLink = (url) => (url ? ' <a class="att-link" href="#" data-photo="' + esc(url) + '">photo</a>' : '');
-    const ui = { report: null };
+    const ui = { report: null, reportGen: 0 };
     const peso = (v) => esc(PA.peso(v));
     const newOp = () => root.DacsReceipts.newId();
 
@@ -446,7 +446,7 @@
 
     // The daily report (Q18, Q20): one buyer, Philippine days, print and CSV.
     async function reportPanel(host, buyers, today, keep) {
-        const st = keep || { buyer: (buyers.find(b => b.can_buy) || buyers[0] || {}).buyer_id || '', from: today.slice(0, 8) + '01', to: today };
+        const st = keep || { buyer: (buyers.find(b => b.can_buy) || buyers[0] || {}).buyer_id || '', from: today.slice(0, 8) + '01', to: today, view: 'kind' };
         ui.report = st;
         host.innerHTML =
             '<div class="pur-report">' +
@@ -455,20 +455,39 @@
                   buyers.filter(b => !b.can_buy && b.buyer_id !== st.buyer).map(b => '<option value="' + esc(b.buyer_id) + '">' + esc(b.name) + '</option>').join('') + '</select></label>' +
                 '<label class="att-label">From<input class="att-input" type="date" data-r="from" value="' + esc(st.from) + '"></label>' +
                 '<label class="att-label">To<input class="att-input" type="date" data-r="to" value="' + esc(st.to) + '"></label>' +
+                '<span class="pur-spacer"></span>' +
                 '<button type="button" class="att-btn" data-print disabled>Print</button>' +
                 '<button type="button" class="att-btn" data-csv disabled>CSV</button>' +
+                '<button type="button" class="att-btn att-btn--primary" data-pdf disabled>Download PDF</button>' +
               '</div><div data-r-body><div class="att-empty">Loading…</div></div>' +
             '</div>';
         host.querySelectorAll('[data-r]').forEach(el => el.addEventListener('change', () => { st[el.dataset.r] = el.value; reportPanel(host, buyers, today, st); }));
         if (!st.buyer) { host.querySelector('[data-r-body]').innerHTML = '<div class="att-empty">No buyer.</div>'; return; }
+        // Quick Buyer / From / To changes start overlapping calls; only the
+        // newest answer may fill the panel and wire its buttons.
+        const gen = ++ui.reportGen;
         let rep;
         try { rep = await RA.rpc('pur_cash_report', { p_buyer: st.buyer, p_from: st.from, p_to: st.to }); }
-        catch (e) { host.querySelector('[data-r-body]').innerHTML = '<div class="att-info att-info--warn"><div>' + esc(PA.errorMessage(e)) + '</div></div>'; return; }
+        catch (e) {
+            if (gen !== ui.reportGen) return;
+            host.querySelector('[data-r-body]').innerHTML = '<div class="att-info att-info--warn"><div>' + esc(PA.errorMessage(e)) + '</div></div>'; return;
+        }
+        if (gen !== ui.reportGen) return;
+        // Print keeps the day-by-day rows; the screen opens grouped by kind (design B, 9 Dec 2026).
         const table = reportTable(rep);
-        host.querySelector('[data-r-body]').innerHTML = table +
-            ((rep.pending_returns || []).length ? '<p class="req-muted">Returns waiting for your confirmation (not in the balance yet): ' +
+        const notes = ((rep.pending_returns || []).length ? '<p class="req-muted">Returns waiting for your confirmation (not in the balance yet): ' +
                rep.pending_returns.map(r => esc(PA.peso(r.amount) + ' handed over ' + r.handed_on)).join(', ') + '</p>' : '') +
             '<p class="req-muted">A voided entry stays on its own day, marked; the void is a row on the day it was made, so a past day\'s closing never changes.</p>';
+        const draw = () => {
+            const body = host.querySelector('[data-r-body]');
+            const byDay = st.view === 'day';
+            body.innerHTML = '<div class="att-seg pur-dr-view" role="group" aria-label="Show the report">' +
+                    '<button type="button" class="att-seg-btn' + (byDay ? '' : ' is-on') + '" data-view="kind" aria-pressed="' + !byDay + '">By kind</button>' +
+                    '<button type="button" class="att-seg-btn' + (byDay ? ' is-on' : '') + '" data-view="day" aria-pressed="' + byDay + '">Day by day</button>' +
+                '</div>' + (byDay ? table : reportGrouped(rep)) + notes;
+            body.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { st.view = b.dataset.view; draw(); }));
+        };
+        draw();
         const print = host.querySelector('[data-print]'), csv = host.querySelector('[data-csv]');
         print.disabled = false; csv.disabled = false;
         print.addEventListener('click', () => {
@@ -491,6 +510,29 @@
             document.body.appendChild(a); a.click(); a.remove();
             setTimeout(() => URL.revokeObjectURL(a.href), 1000);
         });
+        // Download PDF (owner, 9 Dec 2026): the same report in the petty cash
+        // report's design, js/petty-cash-pdf.js. Up to 7 days; read only.
+        const pdf = host.querySelector('[data-pdf]');
+        const PP = root.PettyCashPdf;
+        const range = PP ? PP.pcpRange(rep.from, rep.to) : { ok: false };
+        const spent = (rep.days || []).some(d => (d.payments || []).length || (d.spends || []).length);
+        if (!PP) pdf.title = 'Download PDF is not loaded — refresh the page';
+        else if (!range.ok) pdf.title = 'Download PDF works for up to 7 days — use Print or CSV';
+        else if (!spent) pdf.title = 'Nothing spent from petty cash in these days';
+        else {
+            pdf.disabled = false;
+            pdf.addEventListener('click', async () => {
+                pdf.disabled = true; pdf.textContent = 'Preparing…';
+                try {
+                    await root.PettyCashPdf.download(rep, { today: today, rpc: (name, args) => RA.rpc(name, args) });
+                } catch (e) {
+                    PA.notice(e && e.message === 'PDF_LIBRARY'
+                        ? 'The PDF could not be made. Check the internet connection, or use Print.' : PA.errorMessage(e));
+                } finally {
+                    pdf.disabled = false; pdf.textContent = 'Download PDF';
+                }
+            });
+        }
     }
 
     function reportTable(rep) {
@@ -502,6 +544,48 @@
               '<td class="n">' + money(r.amountIn) + '</td><td class="n">' + money(r.amountOut) + '</td><td class="n">' +
               (r.held == null ? '' : money(r.held) + (r.shortfall > 0 ? ' <span class="att-pill att-pill--abandoned">shortfall ' + esc(PA.peso(r.shortfall)) + '</span>' : '')) +
               '</td></tr>').join('') + '</tbody></table></div>';
+    }
+
+    // Design B (owner, 9 Dec 2026): the report grouped by kind, with the
+    // balance walk and where the money went beside it (PA.reportGroups).
+    // Every word and peso is escaped; nothing here writes.
+    const DR_COLOR = { supplier: '#2F5689', labor: '#1F6F6B', overhead: '#B07A12', returned: '#4E3F86', void: '#8E8E93' };
+    const DR_SHORT = { supplier: 'Suppliers', labor: 'Labor', overhead: 'Overhead', returned: 'Returned', void: 'Voids' };
+    const signedPeso = (v) => (Number(v) > 0 ? '+' : Number(v) < 0 ? '−' : '') + PA.peso(Math.abs(Number(v)));
+    function reportGrouped(rep) {
+        const g = PA.reportGroups(rep);
+        if (!g.groups.length) return '<div class="att-empty">Nothing in these days. Opening and closing: ' + esc(PA.peso(g.openingHeld)) + '.</div>';
+        const m = (v) => '<span class="pur-dr-m">' + esc(v) + '</span>';
+        const walkRow = (label, value, cls) => '<div class="pur-dr-wr' + (cls ? ' ' + cls : '') + '"><span>' + esc(label) + '</span>' + m(value) + '</div>';
+        const shortList = g.shortDays.slice(0, 5).map(d => PA.niceDay(d, false)).join(', ') + (g.shortDays.length > 5 ? ' and ' + (g.shortDays.length - 5) + ' more' : '');
+        const rail = '<aside class="pur-dr-rail">' +
+            '<div><div class="pur-dr-k">Cash held at the end of ' + esc(PA.niceDay(g.lastDay)) + '</div><div class="pur-dr-held pur-dr-m">' + esc(PA.peso(g.held)) + '</div></div>' +
+            (g.shortfall > 0 ? '<div class="pur-dr-short"><strong>Unreconciled shortfall ' + esc(PA.peso(g.shortfall)) + '</strong>' +
+                '<span>Money out is ' + esc(PA.peso(g.shortfall)) + ' more than this buyer held.</span></div>' : '') +
+            (g.shortDays.length ? '<p class="pur-dr-note">Also short at the end of ' + esc(shortList) + '. See Day by day.</p>' : '') +
+            '<div class="pur-dr-walk">' +
+                walkRow('Opening', PA.peso(g.openingHeld) + (g.openingShort > 0 ? ' (short ' + PA.peso(g.openingShort) + ')' : '')) +
+                g.groups.map(x => walkRow((x.total < 0 ? '− ' : '+ ') + x.title, PA.peso(Math.abs(x.total)), x.key === 'in' ? 'is-in' : '')).join('') +
+                walkRow('Closing', PA.peso(g.held), 'is-total') +
+                (g.diff !== 0 ? '<p class="pur-dr-diff">These entries differ from the closing by ' + esc(PA.peso(Math.abs(g.diff))) + '. Please report it.</p>' : '') +
+            '</div>' +
+            (g.totalOut > 0 ? '<div><div class="pur-dr-k">Where the money went</div>' +
+                '<div class="pur-dr-bar" role="img" aria-label="' + esc('Money out: ' + g.outs.map(o => DR_SHORT[o.key] + ' ' + o.pctText).join(', ')) + '">' +
+                    g.outs.map(o => '<span style="width:' + o.pct.toFixed(2) + '%;background:' + DR_COLOR[o.key] + '"></span>').join('') + '</div>' +
+                '<div class="pur-dr-legend">' + g.outs.map(o => '<span><i style="background:' + DR_COLOR[o.key] + '"></i>' +
+                    esc(DR_SHORT[o.key] + ' ' + o.pctText) + '</span>').join('') + '</div></div>' : '') +
+            '</aside>';
+        const row = (x, r) => '<div class="pur-dr-row' + (r.tags.some(t => t.tone === 'gold') ? ' is-flag' : '') + '">' +
+            (g.multiDay ? '<span class="pur-dr-day">' + esc(PA.niceDay(r.day, false)) + '</span>' : '') +
+            '<span class="pur-dr-main"><span>' + esc(r.main) + '</span>' + (r.sub ? '<span class="pur-dr-sub">· ' + esc(r.sub) + '</span>' : '') +
+                r.tags.map(t => '<span class="pur-dr-tag' + (t.tone === 'gold' ? ' pur-dr-tag--gold' : '') + '">' + esc(t.text) + '</span>').join('') + '</span>' +
+            (r.places.length ? '<span class="pur-dr-places">' + r.places.map(p => '<span class="pur-dr-place">' + esc(p) + '</span>').join('') + '</span>' : '') +
+            '<span class="pur-dr-amt pur-dr-m">' + esc(x.key === 'void' ? signedPeso(r.amount) : PA.peso(Math.abs(r.amount))) + '</span></div>';
+        const groups = '<div class="pur-dr-groups">' + g.groups.map(x => '<section class="pur-dr-grp pur-dr-grp--' + x.key + '">' +
+            '<div class="pur-dr-gh"><h3>' + esc(x.title) + '</h3><span class="pur-dr-n">' + x.rows.length + '</span>' +
+                '<span class="pur-dr-sum pur-dr-m">' + esc(signedPeso(x.total)) + '</span></div>' +
+            x.rows.map(r => row(x, r)).join('') + '</section>').join('') + '</div>';
+        return '<div class="pur-dr">' + rail + groups + '</div>';
     }
 
     // ── A buyer: My cash ─────────────────────────────────────────────

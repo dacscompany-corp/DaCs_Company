@@ -28,6 +28,11 @@
     // Purchasing (0097): user_id → { is_buyer, can_buy, expenses_ok } for staff.
     // Owner only — the server (pur_office_buyers / pur_set_buyer) refuses others.
     let _buyers          = {};
+    // OJT switch (0129): ids of this company's OJT interns, and whether the
+    // list loaded (main owner only; the server refuses everyone else).
+    let _ojt             = new Set();
+    let _ojtLoaded       = false;
+    const _ojtRoles      = ['worker', 'teamLeader', 'staff'];
     let _loading         = false;
     let _activeTab       = 'all';
 
@@ -109,6 +114,20 @@
             }
         }
 
+        _ojt = new Set();
+        _ojtLoaded = false;
+        if (window.currentUserRole === 'owner' && window.sbClient) {
+            try {
+                const { data, error } = await window.sbClient.rpc('ojt_company_list');
+                if (error) throw error;
+                (data || []).forEach(id => _ojt.add(id));
+                _ojtLoaded = true;
+            } catch (e) {
+                // Before migration 0129, or not the main owner: no switch.
+                console.warn('UserNavigator: OJT switch unavailable —', e.message || e);
+            }
+        }
+
         _loading = false;
         _showLoading(false);
 
@@ -150,7 +169,11 @@
         const avatarContent = user.photoURL
             ? `<img src="${_esc(user.photoURL)}" alt="${_esc(initial)}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;">`
             : initial;
-        const toggleBtn = user.status === 'active'
+        // Only owner-role accounts may deactivate / activate a Supervisor (the server
+        // refuses anyone but the main owner with MAIN_OWNER_ONLY).
+        const toggleBtn = (user.role === 'supervisor' && window.currentUserRole !== 'owner')
+            ? ''
+            : user.status === 'active'
             ? `<button class="un-btn-toggle un-btn-deactivate" onclick="unToggleStatus('${user.uid}','active')">Deactivate</button>`
             : `<button class="un-btn-toggle un-btn-activate"   onclick="unToggleStatus('${user.uid}','inactive')">Activate</button>`;
         // Owners sign no agreement, so the column says so instead of staying blank.
@@ -163,6 +186,14 @@
                   ? (b.expenses_ok ? 'May buy in Requests → Purchasing. Click to turn off.' : 'Switch is on, but this account is not allowed the Expenses section, so it cannot buy.')
                   : 'Click to let this staff member buy and see purchase prices in Requests → Purchasing.'}"
                   onclick="unToggleBuyer('${user.uid}', ${b.is_buyer ? 'false' : 'true'})">Buyer: ${b.is_buyer ? 'On' : 'Off'}</button>`
+            : '';
+        // The OJT switch (0129): main owner only, for worker / team leader / staff rows.
+        const isOjt = _ojt.has(user.uid);
+        const ojtBtn = (_ojtLoaded && _ojtRoles.indexOf(user.role) !== -1)
+            ? `<button class="un-btn-toggle ${isOjt ? 'un-btn-activate' : 'un-btn-deactivate'}" title="${isOjt
+                  ? 'OJT: clocks in only at the Office; sees only their own attendance on the phone (worker) or Attendance (view only) and Project Control Materials and Overhead (staff). Click to turn off.'
+                  : 'Click to mark this account as an OJT intern.'}"
+                  onclick="unToggleOjt('${user.uid}', ${isOjt ? 'false' : 'true'})">OJT: ${isOjt ? 'On' : 'Off'}</button>`
             : '';
 
         return `<tr data-uid="${user.uid}">
@@ -185,6 +216,7 @@
                     <i data-lucide="pencil" style="width:13px;height:13px;"></i> Edit
                 </button>
                 ${buyerBtn}
+                ${ojtBtn}
                 ${toggleBtn}
             </div></td>
         </tr>`;
@@ -200,6 +232,18 @@
             if (typeof window.unFilterUsers === 'function') window.unFilterUsers(); else _renderTable(_allUsers);
         } catch (e) {
             alert('Could not change the Buyer switch: ' + ((e && e.message) || e));
+        }
+    };
+
+    // Turn an account's OJT switch on or off (0129, main owner only).
+    window.unToggleOjt = async function (uid, on) {
+        try {
+            const { error } = await window.sbClient.rpc('ojt_set', { p_user: uid, p_on: !!on });
+            if (error) throw error;
+            if (on) _ojt.add(uid); else _ojt.delete(uid);
+            if (typeof window.unFilterUsers === 'function') window.unFilterUsers(); else _renderTable(_allUsers);
+        } catch (e) {
+            alert('Could not change the OJT switch: ' + ((e && e.message) || e));
         }
     };
 
@@ -250,6 +294,10 @@
             unFilterUsers();
         } catch (err) {
             console.error('unToggleStatus:', err);
+            if (err && (err.code === 'MAIN_OWNER_ONLY' || /MAIN_OWNER_ONLY/.test(err.message || ''))) {
+                alert('Only the main owner can do this.');
+                return;
+            }
             alert('Could not update user status. Please try again.');
         }
     };
@@ -291,10 +339,10 @@
                 <div class="un-profile-row"><span class="un-profile-label">User ID</span><span class="un-profile-value" style="font-size:11px;color:#9ca3af;word-break:break-all;">${uid}</span></div>
             </div>
             <div class="un-modal-footer" style="padding:0;margin-top:8px;border:none;display:flex;justify-content:flex-end;gap:10px;">
-                <button class="un-btn-toggle ${user.status === 'active' ? 'un-btn-deactivate' : 'un-btn-activate'}"
+                ${(user.role === 'supervisor' && window.currentUserRole !== 'owner') ? '' : `<button class="un-btn-toggle ${user.status === 'active' ? 'un-btn-deactivate' : 'un-btn-activate'}"
                     onclick="unToggleStatus('${uid}','${user.status}');unCloseProfile();">
                     ${user.status === 'active' ? 'Deactivate User' : 'Activate User'}
-                </button>
+                </button>`}
                 <button class="un-modal-btn-close" onclick="unCloseProfile()">Close</button>
             </div>`;
 
@@ -342,9 +390,30 @@
         // A worker's role cannot save here (profiles_guard); the main owner changes it
         // on Attendance → Workers (0111).
         const crew = user.role === 'worker' || user.role === 'teamLeader';
+        // A Supervisor is made only through Add Employee (the server logs it there), so
+        // the role select offers Supervisor for a supervisor row alone, and locked.
+        const isSup = user.role === 'supervisor';
         if (roleEl) roleEl.disabled = crew;
+        if (roleEl) {
+            const supOpt = roleEl.querySelector('option[value="supervisor"]');
+            if (isSup) {
+                if (!supOpt) {
+                    const o = document.createElement('option');
+                    o.value = 'supervisor'; o.textContent = 'Supervisor';
+                    roleEl.appendChild(o);
+                }
+                roleEl.value = 'supervisor';
+            } else if (supOpt) {
+                supOpt.remove();
+            }
+            if (isSup) roleEl.disabled = true;
+        }
         const roleNote = document.getElementById('un-edit-role-note');
-        if (roleNote) roleNote.style.display = crew ? 'block' : 'none';
+        if (roleNote) {
+            if (isSup) roleNote.textContent = "A Supervisor account's role can't be changed.";
+            else if (crew) roleNote.textContent = "A worker's role is changed on Attendance → Workers, by the main owner.";
+            roleNote.style.display = (crew || isSup) ? 'block' : 'none';
+        }
         if (posEl)  posEl.value  = user.position || '';
 
         modal.style.display = 'flex';
@@ -748,7 +817,33 @@ By agreeing, you confirm that you have read, understood, and accept these Terms 
             if (el) el.value = '';
         });
         const roleEl = document.getElementById('emp-create-role');
-        if (roleEl) roleEl.value = '';
+        if (roleEl) {
+            roleEl.value = '';
+            // Supervisor is offered to owner-role accounts only; the server (admin-create-user)
+            // still refuses anyone but the main owner. Not hard-coded in admin.html.
+            const supOpt = roleEl.querySelector('option[value="supervisor"]');
+            if (window.currentUserRole === 'owner') {
+                if (!supOpt) {
+                    const o = document.createElement('option');
+                    o.value = 'supervisor'; o.textContent = 'Supervisor';
+                    roleEl.appendChild(o);
+                }
+            } else if (supOpt) {
+                supOpt.remove();
+            }
+            let hintEl = document.getElementById('emp-create-role-hint');
+            if (!hintEl) {
+                hintEl = document.createElement('div');
+                hintEl.id = 'emp-create-role-hint';
+                hintEl.style.cssText = 'color:#6b7280;font-size:11.5px;margin-top:3px;display:none;';
+                hintEl.textContent = "Use the supervisor's own email address so 'Forgot password' works. Assign their sites in Daily Reports › Supervisors.";
+                roleEl.insertAdjacentElement('afterend', hintEl);
+                roleEl.addEventListener('change', function () {
+                    hintEl.style.display = roleEl.value === 'supervisor' ? 'block' : 'none';
+                });
+            }
+            hintEl.style.display = 'none';
+        }
         ['err-emp-firstname','err-emp-lastname','err-emp-email','err-emp-role',
          'err-emp-password','err-emp-confirm','err-emp-terms','emp-create-general-err'].forEach(id => {
             const el = document.getElementById(id);
@@ -2133,7 +2228,7 @@ match /clientUsers/{uid} {
 
     function _roleLabel(role) {
         const map = { owner:'Owner', staff:'Staff', worker:'Worker',
-                      teamLeader:'Team Leader', engineer:'Engineer', client:'Client' };
+                      teamLeader:'Team Leader', engineer:'Engineer', supervisor:'Supervisor', client:'Client' };
         return map[role] || (role ? role.charAt(0).toUpperCase() + role.slice(1) : 'User');
     }
 

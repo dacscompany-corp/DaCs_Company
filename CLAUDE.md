@@ -84,6 +84,15 @@ Profit   = Earned − Spent
   a folder, construction project, invoice or contract value — converting a won quote into a
   project is a manual admin action. Only `js/quotation-module.js` and `js/quotation-print.js` may
   touch those tables. Owner-only; staff never see it.
+- **Materials Quotation (0127) is outside the money model.** Supplier price lists, the 3 cheapest per
+  requested item, supplier picks and buy-list amounts are **estimates**: nothing may feed them into
+  Spent / Earned / Profit, an expense, a purchase or a payment, and a pick is never a purchase. It is
+  separate from client `quotations` (0045): its own `mq_` tables and names. Only
+  `js/materials-quotation*.js` calls `mq_*` (§AB of `money-math.test.js` fences the money functions).
+  It reads Work Readiness only through `wr_line_state` inside `mq_list` and the WR helpers on screen.
+  A price or list is never edited — voided with a reason by the person who added it or the main owner.
+  Office accounts only (owner and active staff); workers and team leaders never. Spec:
+  `docs/superpowers/specs/2026-11-26-materials-quotation-design.md` (words on screen: §13).
 
 - **Billing allocations (0073) are planning, outside the money model.** Each client-funded
   billing period snapshots three percentages totalling 100 — default **70 Direct / 20 Indirect /
@@ -110,7 +119,8 @@ Profit   = Earned − Spent
   Cost**. Null is the normal state — rent has no billing period.
 - **Purchasing (WorkMate Stage 2) — staff exception.** Staff with the **Buyer** switch may see
   purchase prices, totals, supplier payments and receipts **within their buying scope**, in
-  Purchasing screens only. Project profit, reimbursements, warranty fund and quotations stay
+  Purchasing screens only (the Record purchase form counts as one where it opens over Requests ›
+  Scopes, from its buyers-only Shopping list tab — owner decision 1 Dec 2026). Project profit, reimbursements, warranty fund and quotations stay
   restricted, and Project Control stays amount-free for staff (apart from its Add/Edit forms —
   see *Verifying*). Approving cost moves between
   projects or from warehouse stock is **main owner only**. Workers and team leaders never see
@@ -137,7 +147,8 @@ Profit   = Earned − Spent
   assignment; approved cost transfers follow their separate rules. **Labor and overhead may be
   paid from a staff buyer's petty cash (0122):** `petty_cash_by` on the payroll / overhead row, and
   triggers keep one `pur_cash_spends` row per entry (voided on edit or delete, never deleted). The entry
-  still counts once in Labor / Overhead and Spent; only that buyer or the main owner may choose it.
+  still counts once in Labor / Overhead and Spent; only that buyer or the main owner may choose it. The Daily report's **Download PDF** (`js/petty-cash-pdf.js`) only reads: the report's own
+  `pur_cash_report` answer plus `pur_purchase` for item lines, so its totals always equal the Daily report's.
 - **PM profit sharing (0098) is an internal allocation outside the money model.** Sharing balance =
   PM remaining cash (paid - direct cost) - warranty reserve (recorded at closeout for completed
   projects; `max(0, 5%)` estimate otherwise), split per project by `pm_sharing_agreements.partner_pct`
@@ -303,6 +314,23 @@ Profit   = Earned − Spent
   and active staff with Attendance access; workers never. Only `js/weekly-report-*.js` call the `att_week_report` /
   `att_duty_*` functions. Spec: `docs/superpowers/specs/2026-11-22-weekly-employee-report-mvp-terms.md`.
 
+- **Site Daily Reports (0130) are outside the money model.** A supervisor's report, "No work today", needs,
+  replies and photos never read or write a peso, an expense, the BOQ % or Spent / Earned / Profit; marking work
+  Done is the supervisor's word, not a BOQ update. Reports are expected Monday–Saturday while a site has a supervisor;
+  Manila day, due time and Late are decided by the server. Only the main owner creates Supervisor accounts
+  (`admin-create-user`), assigns sites (`sr_assign_site`) and changes a supervisor's status (`profiles_sr_after`).
+  Only `js/site-report-data.js` calls `sr_*` (§AC of `money-math.test.js`), except the email queue: **0131** emails
+  every send and edit as a PDF, and only the `sr-report-email` Edge Function calls `sr_email_*` (service role; woken
+  every 5 minutes by `dacs-notify`). **0132:** it goes, through Gmail, to the addresses the main owner sets
+  (`sr_set_email_to`, up to 5; never saved = the company inbox; empty = paused); the Gmail app password lives only in
+  the function's secrets. The email is a copy, never the record of truth. **0134:** the Today card's target
+  completion bar counts **calendar days** from a site's start to its target date (`folders.start_date` /
+  `target_end_date`, set on Project Control's project form; Project Management's Start / Planned End) — **never the
+  BOQ %**, and a missing date shows "Not set", never a guess (`SiteReportCore.targetBar`). Spec:
+  `docs/superpowers/specs/2026-12-06-site-supervisor-daily-report-design.md` (0131:
+  `docs/superpowers/specs/2026-12-08-site-report-email-design.md`; 0132:
+  `docs/superpowers/specs/2026-12-08-site-report-email-recipients-design.md`).
+
 Full reasoning: [docs/OVERHEAD_MODULE.md](docs/OVERHEAD_MODULE.md).
 
 ---
@@ -368,8 +396,11 @@ CI (`.github/workflows/ci.yml`) runs both of the above on every push and PR — 
 JS and runs the money tests. Red CI on a `salvs` merge usually means the merge reverted a money
 rule or the staff amount-hiding; don't merge until green.
 
-Staff accounts (`currentUserRole === 'staff'`) must not see peso amounts anywhere — two
-exceptions: the Buyer purchasing rule under *Money invariants*, and **data entry in Project
+Staff accounts (`currentUserRole === 'staff'`) must not see peso amounts anywhere — three
+exceptions: **Materials Quotation** (owner decision 26 Nov 2026: active office staff see supplier
+names, prices per unit and buy-list estimates in Materials Quotation only — no project cost,
+purchase totals, profit or contract value, and no Purchasing for non-buyers), the Buyer purchasing
+rule under *Money invariants*, and **data entry in Project
 Control** (owner decision 2026-10-15): staff add and edit material expenses and payroll there, so
 the Add/Edit Expense and Payroll forms, and the Materials and Labor lists (rows, category
 subtotals, paid so far), show staff the peso amounts. **Never a share of the contract** in those

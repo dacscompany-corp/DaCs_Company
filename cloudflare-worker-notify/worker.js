@@ -14,16 +14,27 @@
  *   VAPID_PRIVATE          VAPID private key (base64url)
  *   VAPID_SUBJECT          e.g. mailto:you@yourdomain.com
  *   TRIGGER_KEY            any random string — lets you test via /run?key=...
+ *   REPORT_EMAIL_KEY       shared with the sr-report-email Edge Function (0131);
+ *                          the same value is set there with `supabase secrets set`
  */
 
 export default {
-  async scheduled(event, env, ctx) { ctx.waitUntil(run(env, false)); },
+  async scheduled(event, env, ctx) {
+    // 16:30 and 18:00 Manila: site report reminder and evening summary.
+    if (event.cron === '30 8 * * *') ctx.waitUntil(srRun(env, 'reminder', false));
+    else if (event.cron === '0 10 * * *') ctx.waitUntil(srRun(env, 'summary', false));
+    // Every 5 minutes: email each new Site Daily Report as a PDF (0131).
+    else if (event.cron === '*/5 * * * *') ctx.waitUntil(srEmailRun(env));
+    else ctx.waitUntil(run(env, false));
+  },
   async fetch(req, env) {
     const url = new URL(req.url);
     if (url.pathname === '/run' && url.searchParams.get('key') === env.TRIGGER_KEY) {
       const debug = url.searchParams.get('debug') === '1';
       try {
-        const out = await run(env, debug);
+        const job = url.searchParams.get('job');
+        const out = job === 'email' ? await srEmailRun(env)
+          : (job === 'reminder' || job === 'summary') ? await srRun(env, job, debug) : await run(env, debug);
         if (debug) return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json' } });
         return new Response('ran');
       } catch (e) {
@@ -75,6 +86,43 @@ async function run(env, debug) {
   }
   return debug ? { subs: subs.length, today, messages: lastMessages, sends: results } : undefined;
 }
+
+// ── Site report pushes (Site Supervisor Daily Report) ─────────────────────
+// The server (sr_push_targets) decides who gets what and returns nothing on
+// Sundays. One failing send never stops the rest; only 404/410 removes a sub.
+// ── Site Daily Report email (0131) ──────────────────────────────────────
+// The Edge Function does the work (PDF + email) and keeps the queue; this only
+// wakes it. Nothing here sees a report.
+async function srEmailRun(env) {
+  if (!env.REPORT_EMAIL_KEY) return { skipped: 'REPORT_EMAIL_KEY not set' };
+  const res = await fetch(`${env.SUPABASE_URL}/functions/v1/sr-report-email`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${env.REPORT_EMAIL_KEY}`, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error('sr-report-email ' + res.status + ': ' + text.slice(0, 200));
+  try { return JSON.parse(text); } catch (e) { return { raw: text.slice(0, 200) }; }
+}
+
+async function srRun(env, kind, debug) {
+  const targets = await sb(env, 'rpc/sr_push_targets', { method: 'POST', body: JSON.stringify({ p_kind: kind }) });
+  const sends = [];
+  for (const t of targets) {
+    try {
+      const r = await sendPush({ endpoint: t.endpoint, p256dh: t.p256dh, auth: t.auth }, JSON.stringify(t.payload), env);
+      sends.push({ status: r.status });
+      if (r.status === 404 || r.status === 410) {
+        try { await sb(env, `sr_push_subscriptions?id=eq.${t.sub_id}`, { method: 'DELETE' }); }
+        catch (e) { sends[sends.length - 1].deleteError = e.message; }
+      }
+    } catch (e) {
+      sends.push({ error: e.message });
+    }
+  }
+  return debug ? { kind, targets: targets.length, sends } : undefined;
+}
+export { srRun };
 
 // ── Metrics (mirror the admin app's formulas) ─────────────────────────────
 const peso   = n => '₱' + Math.round(n).toLocaleString('en-PH');

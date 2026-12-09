@@ -4,6 +4,10 @@
 materials quotation" … "theres no conflict and match", then "now next is connect and match to the current system
 Dacs" → "Fix the design first". **APPROVED by the owner, 27 Nov 2026** ("Approved"), together with the two specs.
 
+**Updated 1 Dec 2026:** Work Readiness is built and live (0124–0126), so §7 now records that order. "Choose a scope"
+became **Pick a scope** / **Change** (the words Work Readiness uses). Materials Quotation's own words are all in its
+spec's §13. No rule changed.
+
 Both specs point here:
 - `2026-11-27-boq-work-readiness-design.md` (Work Readiness, "WR")
 - `2026-11-26-materials-quotation-design.md` (Materials Quotation, "MQ")
@@ -49,7 +53,7 @@ Every request line that still has something to buy is in exactly one state:
 | Screen | What it shows |
 |---|---|
 | **Scopes** (WR) | each scope's count of items that can be bought now or are on hold; its pop-up has **Compare prices**, which opens Materials Quotation filtered to that scope |
-| **Materials Quotation › Items** (MQ) | the same three-way switch as the Shopping list: **Can buy now** (opens first) · **On hold** · **All**. Every card names its scope and state. An on-hold item **still shows its prices and can be picked**, so the office can plan ahead. A "Needs a scope" item offers **Choose a scope** |
+| **Materials Quotation › Items** (MQ) | the same three-way switch as the Shopping list: **Can buy now** (opens first) · **On hold** · **All**. Every card names its scope and state. An on-hold item **still shows its prices and can be picked**, so the office can plan ahead. Its pop-up's Scope section offers **Pick a scope** (no scope yet) or **Change** |
 | **Materials Quotation › Buy list** and its printout | **Can buy now lines only**. On-hold lines are listed underneath, under "On hold: not on this buy list", with their scope and any pick, and **no estimate total** |
 | **Purchasing › Shopping list** (WR §6.4) | Can buy now · On hold · All in the toolbar, a scope chip on each card |
 | **Record purchase** | asks for the early-buy reason on the item's card (§5). Materials Quotation never asks: **a pick is not a purchase** |
@@ -57,7 +61,7 @@ Every request line that still has something to buy is in exactly one state:
 More rules:
 - **A pick survives a switch.** When a scope goes back to Not started, its lines' picks stay. They leave the buy list
   and come back when the scope starts again.
-- **"Choose a scope" / "Change"** opens Work Readiness's own picker, which lives in `js/work-readiness.js`.
+- **"Pick a scope" / "Change"** opens Work Readiness's own picker (`WR.pickScope`), which lives in `js/work-readiness.js`.
   `js/materials-quotation*.js` never calls a `wr_*` function itself: it gets each line's state inside `mq_list`. This
   keeps both "only this file calls these functions" rules true.
 - A project with Work Readiness off, or with no BOQ, shows no switch ("Work readiness is off for this project: one
@@ -114,14 +118,16 @@ Two words already mean something in DAC's, so the new features must not reuse th
 | **Estimate — not a purchase** | the buy list and its printout |
 | Phone (English, WorkMate's rule): **Scope: Ceiling Works** · **On hold until Wall Works starts** · **Team scopes** · **Start this scope** · **Not started yet** | WR Release 2 |
 
+Materials Quotation's own words (its tabs, cards, pop-ups, buy list, printout and error messages) are in its spec's
+**§13**. The shared words above reach its screen through `WR.WORDS` and `WR.chip`, never retyped.
+
 ## 7. Build order and migration numbers
 
-- **Migration:** whichever feature is built first takes the next free number. 0124 is free today; 0123 exists locally
-  and is unapplied. **Never reuse a number.**
-- **If Materials Quotation is built first:** `mq_list` returns every line as Can buy now, and the Items switch stays
-  hidden. When Work Readiness lands, its migration adds `wr_line_state` and replaces `pur_shopping_list` and `mq_list`
-  so both call it. The switch then shows wherever the list returns a state.
-- **If Work Readiness is built first:** Materials Quotation is built with the rule from day one.
+- **What happened (1 Dec 2026): Work Readiness was built first.** 0124, 0125 and 0126 are its migrations, all live.
+  `wr_line_state` exists, and `pur_shopping_list` returns it as each line's `scope`.
+- **So Materials Quotation is built with the rule from day one,** as migration **0127** (the next free number;
+  **never reuse a number**). `mq_list` returns `scope` from `wr_line_state`, exactly as `pur_shopping_list` does,
+  and the screen uses the Shopping list's own helpers (`WR.shopSwitch`, `WR.filterLines`, `WR.chip`, `WR.pickScope`).
 - **Either way**, both features keep their own fences: §R / §Y / §Z-style money sections in `money-math.test.js`,
   where no money function may mention `mq_` or `wr_`, and the "only this file calls these functions" tests.
 

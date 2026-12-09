@@ -634,6 +634,7 @@ function loadProjects() {
     _pcReportOverheadPromise = null;
     _rptOvhdRows = null;
     _rptForgetFresh();
+    if (typeof PCReports !== 'undefined') PCReports.stop();   // never keep reading for the old account
     _pcPolicyMap = {};
     _pcAllocationMap = {};
     _pcAdjustmentRows = [];
@@ -803,7 +804,8 @@ function refreshOvAllData() {
     subscribeOvAllData();
     // Reports reads its own copy (_rptLoadFresh), so a save lands there by reading again.
     const reports = document.getElementById('expReportsView');
-    if (reports && reports.style.display !== 'none') _rptLoadFresh();
+    // The Reports tab (js/pc-expense-reports.js) listens for changes itself.
+    if (reports && reports.style.display !== 'none' && typeof PCReports === 'undefined') _rptLoadFresh();
 }
 
 function _renderAllPanels() {
@@ -821,7 +823,10 @@ function _renderAllPanels() {
 
 function _pcRefreshReportViews() {
     const visible = id => { const el = document.getElementById(id); return el && el.style.display !== 'none'; };
-    if (visible('expReportsView')) loadRptData();
+    if (visible('expReportsView')) {
+        if (typeof PCReports !== 'undefined') PCReports.refresh();
+        else loadRptData();
+    }
     if (_mvpOvCurrentFolderId && visible('mvpOvDetailState')) mvpRenderOvFolderDetail(_mvpOvCurrentFolderId);
     const modal = document.getElementById('mvpPeriodDetailModal');
     if (modal && modal.style.display === 'flex' && modal.dataset.projectId) {
@@ -2558,13 +2563,36 @@ async function handleCreateProject(e) {
 // ════════════════════════════════════════════════════════════
 // FOLDER CRUD
 // ════════════════════════════════════════════════════════════
+// 0134: Start date / Target completion (optional) feed the site supervisor's
+// target completion bar. Days only ('YYYY-MM-DD' from <input type="date">), no
+// clock, so no time-zone shift. Outside the money model.
+function _folderDatesRead(startId, targetId) {
+    const s = document.getElementById(startId), t = document.getElementById(targetId);
+    const day = (el) => { const v = el ? String(el.value || '').trim() : ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; };
+    const start = day(s), target = day(t);
+    const bad = !!(start && target && target < start);
+    if (t) t.setAttribute('aria-invalid', bad ? 'true' : 'false');
+    return { start, target, error: bad ? 'Target completion can’t be before the start date.' : '' };
+}
+// The date keys to save. A blank pair is left out so a folder that never had
+// dates saves exactly as before; once set, clearing a box saves null.
+function _folderDatesPatch(d, had) {
+    if (!d.start && !d.target && !had) return {};
+    return { startDate: d.start || null, targetEndDate: d.target || null };
+}
+
 async function handleCreateFolder(e) {
     e.preventDefault();
     const name   = document.getElementById('folderName').value.trim();
     const desc   = document.getElementById('folderDesc').value.trim();
     const budget = parseFloat((document.getElementById('folderBudget').value || '').replace(/,/g, '')) || 0;
     const policy = _pcIsOwner() ? pcReadPolicyInputs('createFolder') : null;
+    const dates  = _folderDatesRead('folderStartDate', 'folderTargetDate');
     if (!name) return;
+    if (dates.error) {
+        showExpNotif(dates.error, 'error');
+        return;
+    }
     if (_pcIsOwner() && !policy) {
         showExpNotif('Allocation percentages must total 100.00%.', 'error');
         return;
@@ -2574,10 +2602,10 @@ async function handleCreateFolder(e) {
     let createdPolicy = false;
     try {
         showExpLoading('createFolderBtn', true);
-        const ref = await db.collection('folders').add({
+        const ref = await db.collection('folders').add(Object.assign({
             userId: _uid(), name, description: desc,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
-        });
+        }, _folderDatesPatch(dates, false)));
         createdFolderId = ref.id;
         // Contract value is confidential — stored in the owner-only folderBudgets
         // collection, never on the staff-readable folder doc.
@@ -2611,6 +2639,9 @@ function openEditFolderModal(id) {
     document.getElementById('editFolderName').value   = f.name        || '';
     document.getElementById('editFolderDesc').value   = f.description || '';
     document.getElementById('editFolderBudget').value = f.totalBudget ? Number(f.totalBudget).toLocaleString('en-PH', {minimumFractionDigits:2, maximumFractionDigits:2}) : '';
+    const sd = document.getElementById('editFolderStartDate'), td = document.getElementById('editFolderTargetDate');
+    if (sd) sd.value = String(f.startDate || '').slice(0, 10);
+    if (td) { td.value = String(f.targetEndDate || '').slice(0, 10); td.setAttribute('aria-invalid', 'false'); }
     _pcSetOwnerOnlyVisible('editFolderAllocationControls', _pcIsOwner());
     if (_pcIsOwner()) {
         _pcSetPolicyInputs('editFolder', pcFolderPolicy(id));
@@ -2626,15 +2657,21 @@ async function handleEditFolder(e) {
     const desc   = document.getElementById('editFolderDesc').value.trim();
     const budget = parseFloat((document.getElementById('editFolderBudget').value || '').replace(/,/g, '')) || 0;
     const policy = _pcIsOwner() ? pcReadPolicyInputs('editFolder') : null;
+    const dates  = _folderDatesRead('editFolderStartDate', 'editFolderTargetDate');
+    if (dates.error) {
+        showExpNotif(dates.error, 'error');
+        return;
+    }
     if (_pcIsOwner() && !policy) {
         showExpNotif('Allocation percentages must total 100.00%.', 'error');
         return;
     }
+    const was = expFolders.find(x => x.id === _editingFolderId) || {};
     try {
         showExpLoading('editFolderBtn', true);
-        await db.collection('folders').doc(_editingFolderId).update({
+        await db.collection('folders').doc(_editingFolderId).update(Object.assign({
             name, description: desc
-        });
+        }, _folderDatesPatch(dates, !!(was.startDate || was.targetEndDate))));
         // Update confidential contract value in the owner-only collection.
         if (window.currentUserRole !== 'staff') {
             await db.collection('folderBudgets').doc(_editingFolderId)
@@ -4672,10 +4709,17 @@ function _lbRender() {
     if (img) { img.src = _lbImages[_lbCurrent]; _lbResetZoom(false); }
     if (counter) counter.textContent = `${_lbCurrent + 1} / ${_lbImages.length}`;
     if (thumbs) {
-        thumbs.innerHTML = _lbImages.map((src, i) => `
-            <img src="${src}" class="lb-thumb ${i === _lbCurrent ? 'active' : ''}"
-                 onclick="lbGoto(${i})" alt="receipt ${i+1}">`
-        ).join('');
+        // Built as elements, never as HTML: a stored URL holding a quote would
+        // otherwise break out of src="" and add its own attributes (onerror=…).
+        thumbs.textContent = '';
+        _lbImages.forEach((src, i) => {
+            const t = document.createElement('img');
+            t.src = String(src == null ? '' : src);
+            t.className = 'lb-thumb' + (i === _lbCurrent ? ' active' : '');
+            t.alt = 'receipt ' + (i + 1);
+            t.addEventListener('click', () => lbGoto(i));
+            thumbs.appendChild(t);
+        });
         thumbs.style.display = _lbImages.length > 1 ? 'flex' : 'none';
     }
     const prev = document.getElementById('lbPrev');

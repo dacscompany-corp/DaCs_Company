@@ -31,10 +31,25 @@ const OVHD_MAX_RECEIPTS = 10;
 // ── Receipt photos (0123) — shared with Project Control's Overhead tab ──
 // `receiptImages` holds every photo in order; `receiptUrl` keeps the FIRST, so
 // older readers and rows saved before 0123 still work. Always read through this.
+//
+// Only a stored-file URL of this project's own uploads bucket, under
+// overheadReceipts/, is ever returned (0128 enforces the same on the server).
+// Staff can write these columns, and every value read here ends up in an href,
+// an <img src> or the receipt viewer on the owner's screen — so anything else
+// (a javascript: link, another site, a quote that breaks out of an attribute)
+// is dropped, never shown. Project Control's Overhead tab reads through this too.
+function _ovhdSafeReceiptUrl(u) {
+    if (typeof u !== 'string' || !u) return '';
+    const base = (typeof SUPABASE_URL === 'string' ? SUPABASE_URL : '').replace(/\/+$/, '');
+    if (!/^https:\/\/[A-Za-z0-9.-]+$/.test(base)) return '';
+    const prefix = base + '/storage/v1/object/public/uploads/overheadReceipts/';
+    if (u.slice(0, prefix.length) !== prefix) return '';
+    return /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(u.slice(prefix.length)) ? u : '';
+}
 function _ovhdReceiptsOf(row) {
-    const list = row && Array.isArray(row.receiptImages) ? row.receiptImages.filter(u => typeof u === 'string' && u) : [];
+    const list = row && Array.isArray(row.receiptImages) ? row.receiptImages.filter(_ovhdSafeReceiptUrl) : [];
     if (list.length) return list;
-    return row && row.receiptUrl ? [row.receiptUrl] : [];
+    return row && _ovhdSafeReceiptUrl(row.receiptUrl) ? [row.receiptUrl] : [];
 }
 // What a save writes. An entry with one photo (or none) and no list yet writes
 // receiptUrl only — exactly as before 0123 — so a single-photo save never needs
@@ -49,7 +64,7 @@ function _ovhdIsPdf(u) { return /\.pdf($|[?#])/i.test(String(u || '')); }
 // One photo opens as before. Several open the receipt viewer (previous / next);
 // a set holding a PDF, which that viewer cannot show, gets a short list of links.
 function _ovhdOpenReceipts(urls, title, anchor) {
-    const list = (urls || []).filter(Boolean);
+    const list = (urls || []).filter(_ovhdSafeReceiptUrl);
     if (!list.length) return;
     if (list.length === 1) { window.open(list[0], '_blank'); return; }
     if (!list.some(_ovhdIsPdf) && window._receiptStore && typeof window.openLightbox === 'function') {
@@ -77,7 +92,7 @@ function _ovhdOpenReceipts(urls, title, anchor) {
     const dismiss = () => { document.removeEventListener('click', dismiss, true); setTimeout(() => menu.remove(), 0); };
     setTimeout(() => document.addEventListener('click', dismiss, true), 0);
 }
-window.OverheadReceipts = { of: _ovhdReceiptsOf, fields: _ovhdReceiptFields, open: _ovhdOpenReceipts, max: OVHD_MAX_RECEIPTS };
+window.OverheadReceipts = { of: _ovhdReceiptsOf, safe: _ovhdSafeReceiptUrl, fields: _ovhdReceiptFields, open: _ovhdOpenReceipts, max: OVHD_MAX_RECEIPTS };
 
 // Same threshold as Project Control's Cover Expenses warning (COVER_LIMIT),
 // kept consistent app-wide for what counts as a "large expense".
@@ -578,7 +593,7 @@ function _ovhdRenderTable(filtered) {
             <td style="white-space:nowrap;">
                 ${_ovhdReceiptsOf(ex).length > 1 ? `<button class="exp-icon-btn" onclick="ovhdOpenRowReceipts('${_esc(ex.id)}', this)" title="View ${_ovhdReceiptsOf(ex).length} receipts" style="display:inline-flex;align-items:center;gap:3px;width:auto;padding:0 7px;">
                     <i data-lucide="paperclip" style="width:14px;height:14px;stroke:currentColor;"></i><span style="font-size:11px;font-weight:700;">${_ovhdReceiptsOf(ex).length}</span>
-                </button>` : ex.receiptUrl ? `<a class="exp-icon-btn" href="${_esc(ex.receiptUrl)}" target="_blank" rel="noopener noreferrer" title="View receipt" style="display:inline-flex;align-items:center;text-decoration:none;">
+                </button>` : _ovhdReceiptsOf(ex).length ? `<a class="exp-icon-btn" href="${_esc(_ovhdReceiptsOf(ex)[0])}" target="_blank" rel="noopener noreferrer" title="View receipt" style="display:inline-flex;align-items:center;text-decoration:none;">
                     <i data-lucide="paperclip" style="width:14px;height:14px;stroke:currentColor;"></i>
                 </a>` : ''}
                 ${ex.fromPayroll ? '<span style="color:#9ca3af;font-size:11px;">Edit in Payroll</span>' : `

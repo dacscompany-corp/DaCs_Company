@@ -1,0 +1,226 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Playfair+Display:wght@600&family=IBM+Plex+Mono:wght@500&display=swap');
+.dr-win{background:#F4F3EF;border-radius:14px;overflow:hidden;box-shadow:0 12px 36px rgba(0,0,0,.25);font-family:'Barlow',system-ui,sans-serif;color:#1C1C1E;font-size:14px;text-align:left}
+.dr-bar{background:#E4E2DA;padding:8px 12px;display:flex;gap:6px;align-items:center}
+.dr-bar i{width:10px;height:10px;border-radius:50%;background:#C9C6BC;display:inline-block}
+.dr-bar span{margin-left:10px;background:#fff;border-radius:6px;padding:2px 10px;font-size:11.5px;color:#6C6C70}
+.dr-page{padding:20px 22px 22px;position:relative}
+.dr-kick{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:#1A5C3A;font-weight:700}
+.dr-h{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.dr-h h3{font-family:'Playfair Display',Georgia,serif;font-size:26px;font-weight:600;margin:2px 0}
+.dr-h p{color:#55555A;margin:0;font-size:14px}
+.dr-h .act{margin-left:auto;display:flex;gap:8px;align-items:center}
+.dr-ghost{border:1.5px solid #D0D0CE;background:#fff;border-radius:999px;padding:7px 14px;font-weight:600;font-size:13px;color:#1C1C1E}
+.dr-solid{background:#1A5C3A;color:#fff;border-radius:999px;padding:8px 16px;font-weight:600;font-size:13px;display:inline-block}
+.dr-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;margin:16px 0 12px}
+.dr-tile{background:#fff;border:1.5px solid #E5E5E5;border-radius:16px;padding:11px 14px}
+.dr-tile b{font-family:'IBM Plex Mono',monospace;font-size:24px;font-weight:500;display:block}
+.dr-tile span{font-size:13px;color:#55555A;font-weight:500}
+.dr-tile.red b{color:#C0392B}.dr-tile.amb b{color:#B26A00}
+.dr-tabs{display:flex;gap:8px;margin-bottom:12px}
+.dr-tab{background:#fff;border:1.5px solid transparent;border-radius:999px;padding:8px 15px;font-weight:500;display:inline-flex;gap:7px;align-items:center}
+.dr-tab.on{border-color:#1A5C3A;color:#1A5C3A;font-weight:700}
+.dr-n{background:#EAEAE8;color:#55555A;border-radius:11px;font-size:11px;font-weight:700;padding:1px 7px}
+.dr-n.on{background:#EAF2EC;color:#1A5C3A}.dr-n.red{background:#C0392B;color:#fff}
+.dr-gh{font-weight:700;font-size:15px;margin:10px 0 8px}.dr-gh span{color:#6C6C70;font-weight:500}
+.dr-cards{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.dr-card{background:#fff;border:1.5px solid #E5E5E5;border-radius:18px;padding:13px 15px;display:flex;flex-direction:column;gap:5px}
+.dr-card.open{border-color:#1A5C3A;box-shadow:0 10px 30px rgba(26,92,58,.14)}
+.dr-card.late{box-shadow:inset 5px 0 0 #C0392B;background:#FDF6F5}
+.dr-top{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.dr-right{margin-left:auto;font-family:'IBM Plex Mono',monospace;font-size:12px;color:#55555A}
+.dr-t{font-weight:600;font-size:16.5px}
+.dr-sub{color:#55555A;font-size:13.5px;line-height:1.4}
+.dr-meta{color:#6C6C70;font-size:12.5px}
+.pl{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px}
+.pl.g{background:#EAF2EC;color:#1A5C3A}.pl.r{background:#FBE9E7;color:#C0392B}.pl.a{background:#FFF1D6;color:#8A5A00}.pl.b{background:#E6EEFC;color:#1D4ED8}.pl.k{background:#EAEAE8;color:#55555A}.pl.rs{background:#C0392B;color:#fff}
+.dr-bars{display:flex;gap:3px;margin:3px 0}
+.dr-bars i{height:7px;border-radius:3px;display:block}
+.dr-pop{position:absolute;top:70px;right:22px;width:390px;background:#fff;border-radius:20px;box-shadow:0 24px 70px rgba(0,0,0,.30);padding:16px 18px;max-height:none}
+.dr-pop h4{font-family:'Playfair Display',Georgia,serif;font-size:21px;margin:2px 0 0;font-weight:600}
+.dr-now{background:#FFF7E6;border:1px solid #F3D9A4;border-radius:14px;padding:10px 12px;margin:10px 0}
+.dr-now .k{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;font-weight:700;color:#8A5A00}
+.dr-sec{font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;color:#6C6C70;font-weight:700;margin:12px 0 5px}
+.dr-li{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-top:1px solid #F0F0EE;font-size:13.5px;gap:8px}
+.dr-li:first-of-type{border-top:0}
+.dr-ph{display:flex;gap:5px}.dr-ph i{width:58px;height:44px;border-radius:7px;background:linear-gradient(135deg,#cfc8b6,#9c9480);display:block}
+.dr-reply{border:1px solid #D0D0CE;border-radius:10px;padding:8px 10px;color:#8A8A8E;font-size:13px;margin-top:6px}
+.dr-dim{opacity:.45}
+.dr-needs .dr-card{gap:4px}
+.dr-cap{color:var(--text-secondary);font-size:13px;margin:8px 2px 26px}
+</style>
+
+<h2>President's Daily Reports page: does this look right?</h2>
+<p class="subtitle">It uses the same look as the other office screens (cards, and a pop-up when you open one). It works on a phone too. All names and numbers are made up.</p>
+
+<!-- ================= WINDOW 1: Today's reports + pop-up ================= -->
+<div class="dr-win">
+  <div class="dr-bar"><i></i><i></i><i></i><span>admin.html · Construction › Daily Reports</span></div>
+  <div class="dr-page" style="min-height:760px">
+   <div style="width:calc(100% - 410px)">
+    <div class="dr-kick">Construction</div>
+    <div class="dr-h">
+      <div><h3>Daily Reports</h3><p>Saturday, 6 Dec 2026 · every site sends one report a day by <b>5:00 PM</b></p></div>
+      <div class="act"><span class="dr-ghost">‹ Yesterday</span><span class="dr-ghost">Print the day</span></div>
+    </div>
+
+    <div class="dr-tiles">
+      <div class="dr-tile"><b>3</b><span>Sent</span></div>
+      <div class="dr-tile red"><b>1</b><span>Late / not sent</span></div>
+      <div class="dr-tile amb"><b>2</b><span>Needs waiting</span></div>
+      <div class="dr-tile"><b>2</b><span>Sites with problems</span></div>
+      <div class="dr-tile"><b>26</b><span>Workers tomorrow</span></div>
+    </div>
+
+    <div class="dr-tabs">
+      <span class="dr-tab on">Today's reports <span class="dr-n on">4</span></span>
+      <span class="dr-tab">Needs <span class="dr-n red">2</span></span>
+      <span class="dr-tab">History</span>
+    </div>
+
+    <div>
+      <div class="dr-gh">Not sent yet <span>· 1</span></div>
+      <div class="dr-cards" style="grid-template-columns:1fr">
+        <div class="dr-card late">
+          <div class="dr-top"><span class="pl rs">Late</span><span class="dr-right">due 5:00 PM</span></div>
+          <div class="dr-t">De Leon Residence</div>
+          <div class="dr-sub">Supervisor: Nonoy · 7 workers timed in today</div>
+          <div class="dr-meta">Last report: yesterday 4:51 PM</div>
+        </div>
+      </div>
+
+      <div class="dr-gh">Sent <span>· 3</span></div>
+      <div class="dr-cards">
+        <div class="dr-card open">
+          <div class="dr-top"><span class="pl g">Sent 4:42 PM</span><span class="dr-right">8 workers</span></div>
+          <div class="dr-t">Sample Residence</div>
+          <div class="dr-bars"><i style="width:33%;background:#1A5C3A"></i><i style="width:33%;background:#7FB08F"></i><i style="width:33%;background:#C0392B"></i></div>
+          <div class="dr-sub">Plan: 1 done · 1 ongoing · <b style="color:#C0392B">1 not yet</b></div>
+          <div><span class="pl r">Rain</span> <span class="pl r">No materials</span> <span class="pl a">1 need waiting</span></div>
+          <div class="dr-meta">Tomorrow: 9 workers · Wall tiling CR 2, Ceiling boards</div>
+        </div>
+        <div class="dr-card">
+          <div class="dr-top"><span class="pl g">Sent 3:12 PM</span><span class="dr-right">5 workers</span></div>
+          <div class="dr-t">Mabalacat Kiosk</div>
+          <div class="dr-bars"><i style="width:66%;background:#1A5C3A"></i><i style="width:34%;background:#7FB08F"></i></div>
+          <div class="dr-sub">Plan: 2 done · 1 ongoing</div>
+          <div><span class="pl g">No problems</span></div>
+          <div class="dr-meta">Tomorrow: 5 workers · Counter top, Signage frame</div>
+        </div>
+        <div class="dr-card">
+          <div class="dr-top"><span class="pl g">Sent 4:05 PM</span><span class="dr-right">12 workers</span></div>
+          <div class="dr-t">Angeles Warehouse</div>
+          <div class="dr-bars"><i style="width:50%;background:#1A5C3A"></i><i style="width:50%;background:#7FB08F"></i></div>
+          <div class="dr-sub">Plan: 2 done · 2 ongoing</div>
+          <div><span class="pl r">Client change</span> <span class="pl a">1 need waiting</span></div>
+          <div class="dr-meta">Tomorrow: 12 workers · Roofing, Gutter</div>
+        </div>
+      </div>
+    </div>
+
+   </div>
+    <!-- POP-UP -->
+    <div class="dr-pop">
+      <div class="dr-top"><span class="pl g">Sent 4:42 PM by Ramon</span><span class="dr-right">edited 4:50 PM</span></div>
+      <h4>Sample Residence</h4>
+      <div class="dr-meta">Saturday, 6 Dec 2026</div>
+
+      <div class="dr-now">
+        <div class="k">What to do now</div>
+        <div style="font-size:13.5px;margin:3px 0 7px"><b>Delivery: sand 3 cu.m</b> by Tue 9 Dec. Nobody has taken it yet.</div>
+        <span class="dr-solid">I'll handle it</span>
+      </div>
+
+      <div class="dr-sec">Today: planned vs. done</div>
+      <div class="dr-li"><span>Wall tiling – CR 1</span><span class="pl g">Done</span></div>
+      <div class="dr-li"><span>Ceiling framing</span><span class="pl b">Ongoing</span></div>
+      <div class="dr-li"><span>Electrical 2F<br><small style="color:#C0392B">No materials: conduit not delivered</small></span><span class="pl r">Not yet</span></div>
+      <div class="dr-ph" style="margin-top:6px"><i></i><i></i><i></i><i></i></div>
+      <div class="dr-meta" style="margin-top:6px"><b>Problems:</b> Rain 1–3 PM, tiling stopped · <b>Workers:</b> 8 (Juan, Pedro, Arnel +5)</div>
+
+      <div class="dr-sec">Tomorrow</div>
+      <div class="dr-li"><span>Wall tiling – CR 2 · Ceiling boards · Electrical 2F</span></div>
+      <div class="dr-li"><span>9 workers: Juan, Pedro, Arnel, Nonoy, Ben +4</span></div>
+
+      <div class="dr-sec">Needs</div>
+      <div class="dr-li"><span>Pullout permit (barangay) · Mon 8 Dec</span><span class="pl b">Ana handling</span></div>
+      <div class="dr-li"><span>Delivery: sand 3 cu.m · Tue 9 Dec</span><span class="pl a">Waiting</span></div>
+
+      <div class="dr-reply">Reply to Ramon… (he sees it on his phone)</div>
+    </div>
+  </div>
+</div>
+<p class="dr-cap">Tapping a site card opens its full report in a pop-up. The <b>"What to do now"</b> box shows the one thing waiting on the office.</p>
+
+<!-- ================= WINDOW 2: Needs tab ================= -->
+<div class="dr-win">
+  <div class="dr-bar"><i></i><i></i><i></i><span>admin.html · Construction › Daily Reports › Needs</span></div>
+  <div class="dr-page dr-needs">
+    <div class="dr-tabs">
+      <span class="dr-tab">Today's reports <span class="dr-n">4</span></span>
+      <span class="dr-tab on">Needs <span class="dr-n red">2</span></span>
+      <span class="dr-tab">History</span>
+    </div>
+    <div class="dr-cards" style="grid-template-columns:repeat(3,1fr)">
+      <div>
+        <div class="dr-gh">Waiting for someone <span>· 2</span></div>
+        <div class="dr-card late" style="margin-bottom:10px">
+          <div class="dr-top"><span class="pl k">Delivery</span><span class="dr-right">in 3 days</span></div>
+          <div class="dr-t">Sand 3 cu.m</div>
+          <div class="dr-sub">Sample Residence · needed Tue 9 Dec · asked by Ramon</div>
+          <div><span class="dr-solid">I'll handle it</span></div>
+        </div>
+        <div class="dr-card late">
+          <div class="dr-top"><span class="pl k">Client decision</span><span class="dr-right">tomorrow</span></div>
+          <div class="dr-t">Gutter colour</div>
+          <div class="dr-sub">Angeles Warehouse · needed Sun 7 Dec · asked by Jun</div>
+          <div><span class="dr-solid">I'll handle it</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="dr-gh">Being handled <span>· 1</span></div>
+        <div class="dr-card">
+          <div class="dr-top"><span class="pl k">Permit / pullout</span><span class="dr-right">in 2 days</span></div>
+          <div class="dr-t">Pullout permit (barangay)</div>
+          <div class="dr-sub">Sample Residence · needed Mon 8 Dec</div>
+          <div class="dr-meta"><b>Ana</b> took it Sat 9:10 AM</div>
+          <div><span class="dr-ghost">Done…</span> <span class="dr-ghost">Can't…</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="dr-gh">Done this week <span>· 5</span></div>
+        <div class="dr-card" style="opacity:.75">
+          <div class="dr-top"><span class="pl k">Client decision</span><span class="pl g">Done</span></div>
+          <div class="dr-t">Tile colour</div>
+          <div class="dr-sub">"Client picked beige 30×30." · Ana, Fri</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="dr-cap">Every owner and office staff account sees this list. Whoever takes a need presses <b>"I'll handle it"</b>, and the supervisor sees their name. A need that's due soon and still waiting gets a red edge. Materials and tools needs would also create a normal Request.</p>
+
+<!-- ================= EXTRAS ================= -->
+<h3 style="margin-top:6px">Extras: click any you want in the first version</h3>
+<div class="options" data-multiselect>
+  <div class="option" data-choice="remind" onclick="toggleSelect(this)">
+    <div class="letter">1</div>
+    <div class="content"><h3>Reminder to the supervisor</h3><p>A phone notification at 4:30 PM if today's report isn't sent yet. On iPhone this only works once the website is added to the Home Screen.</p></div>
+  </div>
+  <div class="option" data-choice="summary" onclick="toggleSelect(this)">
+    <div class="letter">2</div>
+    <div class="content"><h3>Evening summary to the president</h3><p>One notification around 6 PM, like "3 of 4 sites sent, 2 needs waiting".</p></div>
+  </div>
+  <div class="option" data-choice="reply" onclick="toggleSelect(this)">
+    <div class="letter">3</div>
+    <div class="content"><h3>Reply to the supervisor</h3><p>The president or office writes a short comment on a report, and the supervisor sees it on their Home screen.</p></div>
+  </div>
+  <div class="option" data-choice="print" onclick="toggleSelect(this)">
+    <div class="letter">4</div>
+    <div class="content"><h3>Print the day</h3><p>All sites' reports for one day on one printable page or PDF, for files and meetings.</p></div>
+  </div>
+  <div class="option" data-choice="client" onclick="toggleSelect(this)">
+    <div class="letter">5</div>
+    <div class="content"><h3>Show clients a cleaned-up version</h3><p>Work done and photos only, no problems or needs, on the client portal. My suggestion: <b>leave this out at first</b> and keep the reports internal.</p></div>
+  </div>
+</div>

@@ -217,3 +217,53 @@
 .pur-actions { display: flex; gap: 10px; flex-wrap: wrap; }
 .sv-page-host .pur-line { border: 0; box-shadow: none; }
 .sv-page-host .pur-line > .att-card-body { padding: 0; }
+
+/* Record purchase: the warning above an on-hold line's reason box (Work Readiness, 1 Dec 2026) — a warning, not a block. */
+.pur-rec-warn { margin: 0 0 6px; padding: 8px 12px; border-radius: 10px; background: #FBF5E8; border: 1px solid #E8D7B0; color: #7C5E2A; font-size: 13.5px; font-weight: 600; }
+
+/* ── Cash › Daily report, grouped by kind (design B, owner 9 Dec 2026) ── js/purchasing-admin-cash.js reportGrouped.
+   The rail (cash held, balance walk, where the money went) sits beside the groups and drops above them when narrow. */
+.pur-dr-view { margin: 0 0 14px; }
+.pur-dr { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; margin-bottom: 14px; font-family: var(--att-sans); color: var(--att-ink); }
+.pur-dr-m { font-family: var(--att-mono); font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }  /* admin.html loads Plex Mono 400/500 only */
+.pur-dr-rail { flex: 1 1 260px; display: flex; flex-direction: column; gap: 14px; box-sizing: border-box; padding: 18px 20px;
+    border: 1px solid var(--att-line); border-radius: 14px; background: var(--att-card); }
+.pur-dr-groups { flex: 999 1 440px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+.pur-dr-k { font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #55555A; }
+.pur-dr-held { margin-top: 6px; font-size: 28px; letter-spacing: -.02em; line-height: 1.1; }
+.pur-dr-short { display: grid; gap: 3px; padding: 10px 12px; border-radius: 10px; background: var(--att-red-tint); border: 1px solid var(--att-red-line);
+    font-size: 13px; color: #5C2A25; }
+.pur-dr-short strong { color: #8F1C12; }
+.pur-dr-note { margin: 0; font-size: 12.5px; color: #5C2A25; }
+.pur-dr-walk { padding-top: 6px; border-top: 1px solid var(--att-line-soft); }
+.pur-dr-wr { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; font-size: 14px; color: var(--att-ink-2); }
+.pur-dr-wr.is-in { color: var(--att-green); }
+.pur-dr-wr.is-total { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--att-ink); font-weight: 700; color: var(--att-ink); }
+.pur-dr-diff { margin: 6px 0 0; font-size: 12.5px; font-weight: 600; color: #8F1C12; }
+.pur-dr-bar { display: flex; gap: 2px; height: 10px; margin-top: 8px; border-radius: 999px; overflow: hidden; background: var(--att-track); }
+.pur-dr-bar span { display: block; min-width: 3px; }
+.pur-dr-legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; margin-top: 10px; font-size: 12.5px; color: var(--att-ink-2); }
+.pur-dr-legend span { display: flex; align-items: center; gap: 6px; }
+.pur-dr-legend i { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.pur-dr-grp { border: 1px solid var(--att-line); border-radius: 14px; overflow: hidden; background: var(--att-card); }
+.pur-dr-gh { display: flex; align-items: center; gap: 10px; padding: 11px 16px; background: var(--att-field); border-bottom: 1px solid var(--att-line-soft); }
+.pur-dr-gh h3 { margin: 0; font-family: var(--att-sans); font-size: 15px; font-weight: 700; color: var(--att-ink); }
+.pur-dr-n { padding: 2px 9px; border-radius: 999px; background: var(--att-track); font-size: 12.5px; font-weight: 600; color: var(--att-ink-2); }
+.pur-dr-sum { margin-left: auto; }
+.pur-dr-grp--in .pur-dr-sum { color: var(--att-green); }
+.pur-dr-row { display: flex; align-items: center; gap: 6px 12px; padding: 10px 16px; border-bottom: 1px solid var(--att-line-soft); font-size: 14px; }
+.pur-dr-row:last-child { border-bottom: 0; }
+.pur-dr-row.is-flag { background: #FFFBF0; }
+.pur-dr-day { flex: none; width: 48px; font-size: 12.5px; font-weight: 600; color: #55555A; }
+.pur-dr-main { flex: 1 1 200px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.pur-dr-sub { color: #55555A; }
+.pur-dr-tag { padding: 2px 8px; border-radius: 6px; background: var(--att-track); color: var(--att-ink-2); font-size: 12px; font-weight: 600; }
+.pur-dr-tag--gold { background: #FBEBC4; color: #6B4600; }
+.pur-dr-places { flex: 0 1 auto; max-width: 45%; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.pur-dr-place { padding: 3px 10px; border-radius: 999px; background: #F2F2F2; color: var(--att-ink-2); font-size: 12.5px; font-weight: 500; white-space: nowrap; }
+.pur-dr-amt { flex: none; margin-left: auto; min-width: 96px; text-align: right; }
+/* A phone-width pop-up: the projects and amount go under the entry. */
+@media (max-width: 640px) {
+    .pur-dr-row { flex-wrap: wrap; }
+    .pur-dr-places { max-width: none; justify-content: flex-start; }
+}

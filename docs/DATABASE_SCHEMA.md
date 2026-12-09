@@ -91,6 +91,7 @@ Hierarchy: **`folders` → `projects` (a month) → `expenses` / `payroll`**. Mo
 | `clientEmail` | string | synced **from the BOQ** on save — unlocks client read access |
 | `createdAt` | ts | |
 | `completedAt` | ts \| null | **NULL = active.** Set = the owner marked the project finished (migration 0064): it leaves Project Control's picker and carousel and moves into the collapsed "Completed" strip. A **view state only** — carries no pesos, gates no arithmetic, and is *not* the warranty reserve (that keys off `construction_projects.status`). Re-opening writes NULL back. |
+| `startDate`, `targetEndDate` | date \| null | Migration **0134**. Optional **Start date** / **Target completion** boxes on Project Control's New / Edit project form (days only, `YYYY-MM-DD`; blank = null; a target before the start is refused by the form and by `folders_target_after_start_ck`). Feed the site supervisor's target completion bar and the "Target …" line under the project name. **Not money**: no Spent / Earned / Profit function reads them. |
 
 ### `projects/{id}` — a billing **month/period** inside a folder
 | Field | Type | Notes |
@@ -291,6 +292,7 @@ PM admin and let one team's cleanup break the other team's dropdown.
 | `0073` | `billingPeriodId` — optional attribution to one billing period (see above) |
 | `0122` | `pettyCashBy` — the staff buyer whose petty cash paid it (the main owner picks it); null = not petty cash. Kept in `pur_cash_spends` by triggers; a soft delete voids it |
 | `0123` | `receiptImages` (jsonb array of stored-file URLs, or null) — every receipt photo, in order. `receiptUrl` keeps the **first** one. Null = the only photo, if any, is `receiptUrl`. Read through `_ovhdReceiptsOf` (`overhead-module.js`) / `ovhdReceiptsOf` (Project Control); the list is written only when there are 2+ photos or the row already has one |
+| `0128` | No new column. CHECKs: `receiptUrl` is null, `''` or `https://<ref>.supabase.co/storage/v1/object/public/uploads/overheadReceipts/<file>`, and every `receiptImages` element is a string of that shape. The web reader (`_ovhdSafeReceiptUrl`, shared by both screens through `window.OverheadReceipts`) drops anything else — e.g. a `javascript:` link — even before 0128 is applied |
 
 - **Every read filters `!deletedAt`.** Deletes are soft.
 - A NULL `scope` is **inferred** from `folderId` (set ⇒ project). Do not backfill it to
@@ -1369,6 +1371,77 @@ Functions: `wr_line_state` / `wr_lines_state` (Can buy now / On hold per line; t
 - Worker: `wr_my_line_states()` (`{line_id: state}` for the OPEN lines of the caller's last 100 requests, own or of a team they lead: `wr_open_lines`' rule, request `submitted`, line `open`, a material, on a project that is on; each state is `wr_line_state`'s `{state, why, sub_item_id, scope_name}` plus `to_buy` = Still to buy > 0 by `wr_open_lines`' own expression; a project that is off, a cancelled line or request and a tool get no entry), `wr_my_scopes()` (per project that is on: `scopes`, `contract`, `teams`, `position`, for offline drafting), `wr_pick_scopes(op, client_op, picks)` (`{applied, skipped}`; only a line at source `none` with the scope in `pick_from`).
 - Team leader: `wr_team_scopes()` and `wr_team_set_scope(op, folder, sub_item, started, note)` (event and scope `via 'phone'`). A scope is the leader's when a `wr_assignments.team_id` of it is a team they lead now (`pr_is_current_leader`: the leader mark, role `teamLeader` and an account not switched off, a null status counting as active, exactly the office's `leader_problem` reading; on every call); `NOT_TEAM_SCOPE` otherwise, `WR_OFF` when Work Readiness is off for the project.
 - Office: `wr_phone_starts()` (phone events since the caller's Seen: the newest 100, newest first; `phone_unseen` counts them all), `wr_mark_seen(op, upto default null)` (Seen up to `upto`, held at now, never moves back; no mark yet = only the last 14 days of starts), `wr_counts()` now `{needs_scope, phone_unseen}`. Internal: `wr_leader_teams()`.
+
+## Materials Quotation (0127)
+
+Supplier price lists and supplier picks for requested items (spec `docs/superpowers/specs/2026-11-26-materials-quotation-design.md`). **Outside the money model**: nothing here is an expense, purchase, payment or budget; a buy-list amount is an estimate. Separate from the client `quotations` (0045). All four tables: RLS on, no policies, all privileges revoked; reached only through the `mq_*` functions (office accounts, `pr_is_office()`).
+
+| Table | Columns / rules |
+|---|---|
+| `mq_price_lists` | One typed or uploaded list: `owner_id`, `op_id` (unique; a retried save replays), `supplier_id` -> `suppliers`, `price_date` (the quote's date, not after Manila today), `source` `typed`/`excel`/`csv`, `file_path` (`supplierPrices/<owner>/…` or null), `note` (≤ 500), `created_by/at`, `status` `active`/`void`, `void_reason`, `voided_by/at`. Never edited or deleted: voided with a reason by `created_by` or the main owner |
+| `mq_prices` | One price line: `price_list_id` -> `mq_price_lists`, `line_no` 1–500 (unique per list), `catalog_item_id` -> `pr_catalog_items` (required), `unit_price` numeric(14,2) > 0 **per the catalogue item's unit**, `supplier_text` (as the supplier wrote it, ≤ 300), `brand` (≤ 80), `note` (≤ 300), status + void fields as above |
+| `mq_picks` | The current supplier pick per request line: `line_id` PK -> `pr_lines`, `supplier_id` -> `suppliers`, `picked_by/at`. Cleared = row removed (history stays in `mq_pick_events`) |
+| `mq_pick_events` | Append-only: `line_id`, `supplier_id` (null = cleared), `actor_id`, `at` |
+
+A supplier's **current price** for an item = from its newest active list (by `price_date`, then `created_at`) that has an active line for the item, the cheapest of that list's lines for it (`mq_current`, internal). Inactive suppliers are left out.
+
+Functions (granted to `authenticated`, each refuses non-office accounts with `OFFICE_ONLY`): `mq_suppliers`, `mq_add_supplier` (add-only; same name + branch returns the existing one), `mq_save_price_list(op, body)`, `mq_void_price`, `mq_void_price_list`, `mq_list(batch, folder)` (open lines with Still to buy > 0, each with its top 3, `more`, pick, `scope` from `wr_line_state`, `in_warehouse`), `mq_item_prices(item)`, `mq_pick(line, supplier)` (null clears; on-hold lines may be picked), `mq_price_lists_page(limit)`, `mq_price_list_lines(list)`, `mq_pick_history(line)` (the line's picks, newest first). Refusals: `NOT_FOUND`, `BAD_SUPPLIER`, `SUPPLIER_INACTIVE`, `BAD_NAME`, `BAD_DATE`, `BAD_SOURCE`, `NO_LINES`, `TOO_MANY_LINES`, `BAD_ITEM`, `BAD_PRICE`, `BAD_FILE`, `BAD_OPERATION`, `REASON_REQUIRED`, `NOT_ALLOWED`, `ALREADY_VOID`, `NO_PRICE`.
+
+## Site Daily Reports (0130)
+
+A site supervisor's daily report, needs for the office and the office's replies (spec `docs/superpowers/specs/2026-12-06-site-supervisor-daily-report-design.md`). **Outside the money model**: no table or function here reads or writes a peso, an expense, payroll, a purchase, the BOQ % or Spent / Earned / Profit; marking work Done is the supervisor's word, not a BOQ update. A site is `(project_system, project_id)`: `'pc'` = `folders.id` (main folder), `'pm'` = `construction_projects.id`. The day is a **Manila day** (`sr_manila_day`); a report is expected **Monday to Saturday** while the site has a supervisor; the due time is a company setting (default `17:00`). **Every `sr_` table has RLS on, no policies and all privileges revoked** from `public`, `anon` and `authenticated`: all access goes through the `SECURITY DEFINER` functions (`set search_path = public, pg_temp`). Every write function takes `p_op uuid`; a repeat with the same op returns the first result and changes nothing. Does not depend on 0128 / 0129 (OJT is checked only if `ojt_accounts` exists).
+
+| Table | Columns / rules |
+|---|---|
+| `sr_settings` | One row per company (`owner_id` PK): `due_time` time (default `17:00`), `updated_by/at` |
+| `sr_supervisor_sites` | Who looks after which site: `owner_id`, `supervisor_id`, `project_system`, `project_id`, `assigned_by/at`, `removed_by/at`. One live supervisor per site (unique index where `removed_at is null`). Rows are closed, never deleted |
+| `sr_role_events` | Append-only log: `owner_id`, `user_id`, `action` `created` / `site_assigned` / `site_removed` / `deactivated` / `reactivated`, site, `by_user` (null = service role / SQL editor), `at`, `op_id` (unique) |
+| `sr_reports` | One report per site per Manila day (`unique (project_system, project_id, report_day)`): `kind` `report` / `no_work`, `body` jsonb, `sent_by` (first sender), `sent_at`, `edited_by/at`. Edited in place the same day |
+| `sr_report_events` | Append-only: `report_id`, `op_id` (unique), `actor`, `action` `sent` / `edited`, `body` |
+| `sr_needs` | A need raised by a supervisor: `op_id` (unique), `need_type` (`permit_pullout`, `delivery`, `materials`, `tools`, `manpower`, `client_decision`, `other`), `title`, `needed_by`, `note`, `photo_path`, `raised_by/at/day`, `status` `waiting` / `handling` / `done` / `cant` / `cancelled`, `handler_id`, `handled_at`, `reply`, `closed_by/at` |
+| `sr_need_events` | Append-only: `need_id`, `op_id` (unique), `actor`, `action` `raised` / `taken` / `taken_over` / `done` / `cant` / `cancelled`, `note` |
+| `sr_replies` | The office's answers under a report: `report_id`, `op_id` (unique), `author_id`, `text`, `at` |
+| `sr_push_subscriptions` | Web push per browser: `user_id`, `kind` `reminder` / `summary`, `endpoint`, `p256dh`, `auth`; unique `(user_id, kind, endpoint)` |
+
+Functions granted to `authenticated`. Supervisor: `sr_is_supervisor`, `sr_home`, `sr_report_start(system, project)`, `sr_report_send(op, system, project, body)` (send or same-day edit; "No work today" is `kind = no_work`), `sr_report_get`, `sr_my_history(before)`, `sr_need_raise`, `sr_need_cancel`. Office (owner and active staff, **not OJT**): `sr_day(day, full)`, `sr_needs_board`, `sr_need_take`, `sr_need_done`, `sr_need_cant`, `sr_reply`. Main owner only (owner role, `owner_id` null, active; never `allowed_modules`): `sr_supervisor_list`, `sr_assign_site(op, user, system, project)`, `sr_unassign_site`, `sr_set_due_time`. Push: `sr_push_save`, `sr_push_remove`, `sr_push_has` (authenticated); **`sr_push_targets(kind, at)` is `service_role` only** (called by the `dacs-notify` worker). `sr_file_ok(name, write)` backs the storage rule below. Every other `sr_*` helper (except `sr_file_ok`) is revoked from every client role. A need's optional photo is `sr_needs.photo_path` (one `siteReports/` file, checked by `sr_photo_path_ok`); the phone uploads it and the office needs board signs it on open. **`settings_employee_terms_sr_read`** is a narrow `select` policy on `settings` (`key = 'employeeTerms' and sr_is_supervisor()`), so a supervisor signs the owner's real Employment Terms at first login and can read no other settings row.
+
+**Refusals** (`raise exception '<CODE>'`): `BAD_DUE_TIME`, `BAD_NEED`, `BAD_OP`, `BAD_REPORT`, `DAY_CLOSED`, `MAIN_OWNER_ONLY`, `NEED_CLOSED`, `NEED_NOT_HANDLING`, `NEED_NOT_WAITING`, `NOTE_REQUIRED`, `NOT_A_SITE`, `NOT_A_SUPERVISOR`, `NOT_FOUND`, `NOT_YOUR_SITE`, `OFFICE_ONLY`, `OWNER_ONLY`, `PHOTO_REQUIRED`, `REASON_REQUIRED`, `REPLY_EMPTY`, `SUPERVISOR_ONLY`.
+
+**Profile guard.** Trigger `profiles_sr_after` (after update of `status` on `profiles`, only when the old role is `supervisor`) runs `sr_profiles_after()`: a signed-in caller who is not the main owner gets `MAIN_OWNER_ONLY`; deactivating closes every open site of that supervisor and logs `site_removed` + `deactivated`; reactivating restores no site and logs `reactivated`.
+
+**Storage.** New top folder `siteReports/<company>/<pc|pm>/<site>/<uuid>.jpg`, decided by `sr_file_ok` inside `uploads_can_read` / `uploads_can_write` (restated). Write: an active supervisor assigned now to that running site of their own company. Read: that supervisor, or the company's office (not OJT). `uploads_admin_update` is restated with `siteReports` = false, so a site report photo is never overwritten (each upload is a new uuid). `FOLDERS` in `tests/storage-access.test.js` has the folder.
+
+### 0131: problem boxes and the emailed record
+
+Design `docs/superpowers/specs/2026-12-08-site-report-email-design.md`. Still **outside the money model**.
+
+**Problems today.** A report body's `problems` is now `{tags, note, materials, permit}`. The phone offers `none`, `no_materials`, `waiting_permit`, `other` (Rain and Client change removed, owner 8 Dec 2026); the server still accepts `rain` / `client_change`, so old drafts send and old reports keep their words. `no_materials` requires `materials` and `waiting_permit` requires `permit` (1–300 characters each); a box whose tag is not picked is stored as `''`. `sr_clean_body` is restated whole with only that change. New refusals: `MATERIALS_REQUIRED`, `PERMIT_REQUIRED`.
+
+| Table | Columns / rules |
+|---|---|
+| `sr_report_emails` | The email outbox: one row per report version to email. `event_id` (PK, FK `sr_report_events.id`, **on delete cascade**), `queued_at`, `attempts`, `last_try_at`, `last_error` (≤ 500), `sent_at`, `provider_id` (Resend's id). Queued by trigger `sr_report_email_queue_trg` (after insert on `sr_report_events`); versions sent before 0131 are never queued. RLS on, no policies, all privileges revoked |
+
+Functions, **`service_role` only** (called by the `sr-report-email` Edge Function): `sr_email_item(event)` (that version's body, version number, `revised` = an edit, the sender, `sent_late`, company name / address from `settings.invoiceDefaults`, and `sr_report_json` with that version's body); `sr_email_claim(limit)` (1–20 rows, never-tried first; a row tried before waits 4 minutes, doubling to 2 hours; after 14 days it is left for a person; each take adds a try); `sr_email_done(event, provider_id)` (idempotent); `sr_email_failed(event, error)` (only while not sent).
+
+### 0132: who gets the report email, sent by Gmail
+
+Design `docs/superpowers/specs/2026-12-08-site-report-email-recipients-design.md`. Still **outside the money model**. The Edge Function now sends through Gmail (dacsapplication@gmail.com over smtp.gmail.com:465, every chosen address in Bcc); `provider_id` (0131) now holds the message's Message-ID.
+
+| Table / column | Columns / rules |
+|---|---|
+| `sr_settings.email_to` | `text[]`, the addresses every report PDF goes to (up to 5, lower-case). **Null = never saved** → dacsapplication@gmail.com (0131's behaviour); **empty = paused**. Read when each email goes out, not when the report was sent |
+| `sr_report_emails.skipped_at` | Set when a version is taken while its company's list is empty (`last_error` = `not emailed: no address`); such a row is never sent later. Index `sr_report_emails_open` is recreated `where sent_at is null and skipped_at is null` |
+| `sr_email_runs` | One row (`id` = 1): `last_run_at`, `ready` (did the Edge Function last run with `GMAIL_APP_PASSWORD` set?). RLS on, no policies, all privileges revoked |
+
+Functions: `sr_set_email_to(text[])` and `sr_get_email_setup()` — **main owner only**, granted to `authenticated`, called from `js/site-report-data.js` (the Daily Reports › Supervisors card). `sr_set_email_to` trims, lower-cases, drops repeats, refuses `BAD_EMAIL` (null, empty, longer than 254, or not `^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$`) and `TOO_MANY_EMAILS` (more than 5); it changes only `email_to`. `sr_get_email_setup()` → `{to, saved, default_to, last_sent_at, problem, waiting, last_run_at, ready}` (`problem` = the newest error of a row still waiting). `sr_email_seen(ready)` is **`service_role` only**; `sr_email_to(owner)` is internal (no grant). `sr_email_item` gains `to`; `sr_email_claim` skips skipped rows and marks a taken row with an empty list as skipped.
+
+### 0133: Project Management projects in the site list
+
+Design `docs/superpowers/specs/2026-12-09-site-supervision-pm-projects-design.md`. No new table or column. `sr_company_sites(owner)` (internal, no grant) now lists a Project Management project when `lower(btrim(coalesce(status, 'active')))` is **not** `completed` or `terminated` (0130 took `active` only). Owner rule (`owner_id` = the company, or null) and name rule unchanged; the Project Control half is 0130's text. Every site reader goes through it, so assigning, the phone, the president's page, reminders, report emails and photo folders follow. Writes nothing; **outside the money model**. Not changed: attendance still lists Active Project Management projects only (Time In pickers, 0072 / 0129), so a Pending Agreement, Ready to Start or On Hold site shows nobody timed in on the report form and the office board until the project is Active.
+
+### 0134: Start and target completion dates
+
+`folders.start_date` / `folders.target_end_date` (date, null) with check `folders_target_after_start_ck`. `sr_home_at` (0130's text plus one line) adds `start_date` and `target_date` to every site: Project Control reads the two folder columns; Project Management reads its existing **text** `construction_projects.start_date` / `planned_end_date` through `sr_text_day(text)` (blank or not a real `YYYY-MM-DD` day = null). `sr_site_dates(owner, system, project)` and `sr_text_day` are internal (no grant). The Today card's bar (`SiteReportCore.targetBar`) counts calendar days from start to target against the Manila day: running, near (14 days or fewer left), past the target, not started, or not set. **Never the BOQ %**, no peso; **outside the money model**.
 
 ## Billing Acknowledgement Receipts (0114)
 

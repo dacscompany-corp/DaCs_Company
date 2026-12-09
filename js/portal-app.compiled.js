@@ -489,6 +489,8 @@ function buildProject(folder, childMonths, labor, material, overheadRows) {
     name: folder.name || "Untitled Folder",
     code: shortRef("FLD", folder.id),
     location: folder.description || "",
+    // 0134: the target completion date the office typed (days only); the site supervisor's bar reads it.
+    targetDate: String(folder.targetEndDate || "").slice(0, 10),
     revenue,
     revenuePaid: spent,
     allocated,
@@ -1027,7 +1029,13 @@ function PageHead({ project, projects, onSelectProject, period, onPeriod, onBack
       onClick: () => window.confirmDeleteFolder && window.confirmDeleteFolder(project.id)
     },
     Ico.trash
-  ))), /* @__PURE__ */ React.createElement("div", { className: "pc-head-sub" }, /* @__PURE__ */ React.createElement("span", { className: "pc-code" }, project.code), project.location && /* @__PURE__ */ React.createElement("span", null, project.location)));
+  ))), /* @__PURE__ */ React.createElement("div", { className: "pc-head-sub" }, /* @__PURE__ */ React.createElement("span", { className: "pc-code" }, project.code), project.location && /* @__PURE__ */ React.createElement("span", null, project.location), project.targetDate && /* @__PURE__ */ React.createElement("span", { className: "pc-target" }, "Target " + _pcDayLabel(project.targetDate))));
+}
+// 'YYYY-MM-DD' → '15 Feb 2027' (a day, no clock: no time-zone shift). 0134.
+function _pcDayLabel(s) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s || ""));
+  if (!m) return "";
+  return Number(m[3]) + " " + ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][Number(m[2]) - 1] + " " + m[1];
 }
 function ExpenseInboxMount({ folderId, label, kind }) {
   React.useEffect(() => {
@@ -2274,10 +2282,10 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
   // Same rules as overhead-module.js (_ovhdReceiptsOf / _ovhdReceiptFields): the
   // list holds every photo, receiptUrl the first; an entry with one photo (or
   // none) and no list yet writes receiptUrl only, exactly as before 0123.
-  const ovhdReceiptsOf = (row) => {
-    const list = row && Array.isArray(row.receiptImages) ? row.receiptImages.filter(u => typeof u === "string" && u) : [];
-    return list.length ? list : row && row.receiptUrl ? [row.receiptUrl] : [];
-  };
+  // Read through overhead-module.js's one reader, which keeps only this project's
+  // own overheadReceipts/ stored-file URLs (a javascript: link a staff account
+  // typed into the column is dropped). Without it, show no receipt at all.
+  const ovhdReceiptsOf = (row) => window.OverheadReceipts && typeof window.OverheadReceipts.of === "function" ? window.OverheadReceipts.of(row) : [];
   const receiptFields = (receipts, row) => {
     const had = !!(row && Array.isArray(row.receiptImages) && row.receiptImages.length);
     const out = { receiptUrl: receipts[0] || "" };
@@ -4222,10 +4230,40 @@ function BillingSummary({ billing }) {
     )))
   );
 }
+// OJT office accounts (0129): inside a Project Control workspace they see only
+// Materials, Overhead and Additional Works. Every other view — the dashboard,
+// Labor, billing periods — maps to Materials. Owners and plain staff are untouched.
+const _ojt = () => _staff() && typeof window !== "undefined" && window.currentIsOjt === true;
+const _OJT_VIEWS = ["material", "overhead", "additionalWorks"];
+const _ojtView = (v) => _OJT_VIEWS.indexOf(v) >= 0 ? v : "material";
+function OjtStrip({ view, onOpen, hasAdditionalWorks }) {
+  const rc = React.createElement;
+  const tabs = [["material", "Materials"], ["overhead", "Overhead"]];
+  if (hasAdditionalWorks) tabs.push(["additionalWorks", "Additional Works"]);
+  return rc("div", { className: "lc2-seg ojt-strip", style: { display: "flex", gap: 8, background: "#f6f5f2", border: "1px solid #ecebe6", borderRadius: 13, padding: 5, margin: "0 0 14px", maxWidth: 480 } },
+    tabs.map(([key, label]) => {
+      const on = view === key;
+      return rc("button", {
+        key, type: "button", onClick: () => onOpen(key), "aria-pressed": on,
+        style: {
+          flex: 1, display: "flex", alignItems: "center", justifyContent: "center",
+          borderRadius: 10, padding: 11, cursor: "pointer", fontSize: 13.5, fontWeight: 700,
+          fontFamily: "inherit", transition: "all .15s",
+          background: on ? "#eaf4ef" : "transparent",
+          border: "1.5px solid " + (on ? "#157a52" : "transparent"),
+          color: on ? "#0f6342" : "#7c7b75"
+        }
+      }, label);
+    })
+  );
+}
 function PortalApp() {
   const [t, setTweak] = window.useTweaks({ accent: "#1A5C3A", dark: false, panelExpanded: true });
   const [period, setPeriod] = React.useState("All Time");
-  const [view, setView] = React.useState("dashboard");
+  const [view, setRawView] = React.useState("dashboard");
+  // OJT accounts: only Materials / Overhead / Additional Works exist (see _ojtView).
+  const shownView = _ojt() ? _ojtView(view) : view;
+  const setView = (v) => setRawView(_ojt() ? _ojtView(v) : v);
   const [foldersRaw, setFoldersRaw] = React.useState([]);
   const [monthsRaw, setMonthsRaw] = React.useState([]);
   const [payrollRaw, setPayrollRaw] = React.useState([]);
@@ -4745,7 +4783,7 @@ function PortalApp() {
       finance,
       ...(isOwner ? { allocationSummary } : {})
     }
-  ), view === "dashboard" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ProjectLedger, { project, inboxPending, finance }), /* @__PURE__ */ React.createElement(CostBudget, { project, summary: isOwner ? allocationSummary : null, childMonths, ...allocationCosts, allocationMap: isOwner ? visibleAllocationMap : {}, onOpen: setView, inboxPending, finance }), /* @__PURE__ */ React.createElement(KPIStrip, { project }), /* @__PURE__ */ React.createElement(FlowCards, { onOpen: setView, periodCount: childMonths.length, additionalWorksTotal, additionalWorksCount: childFolderStats.length, isAdditionalWorks: !!(activeFolder && activeFolder.parentFolderId) }), /* @__PURE__ */ React.createElement(BillingSummary, { billing }), /* @__PURE__ */ React.createElement(RecentEntries, { onOpen: setView, laborTx: laborOnlyTx, materialTx }), React.createElement(ExpenseInboxMount, { folderId: projectId, label: project && project.name || "" }), /* @__PURE__ */ React.createElement(NeedsAction, { allocationSummary: isOwner ? allocationSummary : null, inboxPending, onOpen: setView })), view === "labor" && /* @__PURE__ */ React.createElement(LaborDrill, { project, childMonths, onBack: () => setView("dashboard"), laborTx: laborOnlyTx, contracts: folderContracts, folderPayroll: contractPayroll, activeFolder, folderId: projectId, pmPaidByContractId }), view === "overhead" && /* @__PURE__ */ React.createElement(OverheadDrill, { key: projectId, project, childMonths, onBack: () => setView("dashboard"), overheadTx, indirectTx: overheadLaborTx, folderId: projectId, ocmPct: activeFolder ? Number(activeFolder.ocmPct) || 0 : 0, contractAmount: activeFolder ? Number(activeFolder.totalBudget) || 0 : 0, allTimeOverhead: allTimeOverheadSpent }), view === "additionalWorks" && /* @__PURE__ */ React.createElement(AdditionalWorksDrill, { project, onBack: () => setView("dashboard"), childFolders: childFolderStats, additionalWorksRaw, onOpenChild: setProjectId, folderId: projectId, period }), view === "material" && /* @__PURE__ */ React.createElement(MaterialDrill, { project, childMonths, onBack: () => setView("dashboard"), materialTx, activeFolder, folderId: projectId }), view === "periods" && /* @__PURE__ */ React.createElement(BillingPeriodsDrill, { project, childMonths, ...allocationCosts, allocationMap: isOwner ? visibleAllocationMap : {}, allocationAdjustments: isOwner ? allocationAdjustments : [], period, finance, onBack: () => setView("dashboard") })));
+  ), _ojt() && React.createElement(OjtStrip, { view: shownView, onOpen: setView, hasAdditionalWorks: childFolderStats.length > 0 }), shownView === "dashboard" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ProjectLedger, { project, inboxPending, finance }), /* @__PURE__ */ React.createElement(CostBudget, { project, summary: isOwner ? allocationSummary : null, childMonths, ...allocationCosts, allocationMap: isOwner ? visibleAllocationMap : {}, onOpen: setView, inboxPending, finance }), /* @__PURE__ */ React.createElement(KPIStrip, { project }), /* @__PURE__ */ React.createElement(FlowCards, { onOpen: setView, periodCount: childMonths.length, additionalWorksTotal, additionalWorksCount: childFolderStats.length, isAdditionalWorks: !!(activeFolder && activeFolder.parentFolderId) }), /* @__PURE__ */ React.createElement(BillingSummary, { billing }), /* @__PURE__ */ React.createElement(RecentEntries, { onOpen: setView, laborTx: laborOnlyTx, materialTx }), React.createElement(ExpenseInboxMount, { folderId: projectId, label: project && project.name || "" }), /* @__PURE__ */ React.createElement(NeedsAction, { allocationSummary: isOwner ? allocationSummary : null, inboxPending, onOpen: setView })), shownView === "labor" && /* @__PURE__ */ React.createElement(LaborDrill, { project, childMonths, onBack: () => setView("dashboard"), laborTx: laborOnlyTx, contracts: folderContracts, folderPayroll: contractPayroll, activeFolder, folderId: projectId, pmPaidByContractId }), shownView === "overhead" && /* @__PURE__ */ React.createElement(OverheadDrill, { key: projectId, project, childMonths, onBack: () => setView("dashboard"), overheadTx, indirectTx: overheadLaborTx, folderId: projectId, ocmPct: activeFolder ? Number(activeFolder.ocmPct) || 0 : 0, contractAmount: activeFolder ? Number(activeFolder.totalBudget) || 0 : 0, allTimeOverhead: allTimeOverheadSpent }), shownView === "additionalWorks" && /* @__PURE__ */ React.createElement(AdditionalWorksDrill, { project, onBack: () => setView("dashboard"), childFolders: childFolderStats, additionalWorksRaw, onOpenChild: (id) => { setProjectId(id); if (_ojt()) setRawView("material"); }, folderId: projectId, period }), shownView === "material" && /* @__PURE__ */ React.createElement(MaterialDrill, { project, childMonths, onBack: () => setView("dashboard"), materialTx, activeFolder, folderId: projectId }), shownView === "periods" && /* @__PURE__ */ React.createElement(BillingPeriodsDrill, { project, childMonths, ...allocationCosts, allocationMap: isOwner ? visibleAllocationMap : {}, allocationAdjustments: isOwner ? allocationAdjustments : [], period, finance, onBack: () => setView("dashboard") })));
 }
 (function() {
   const mount = document.getElementById("dacsPortalRoot");

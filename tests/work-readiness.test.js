@@ -170,11 +170,12 @@ test('L5: a line ticked under All, then hidden by On hold, is still recorded and
 });
 
 console.log('\nWR-N1..N3: the Scopes module in the office navigation');
-test('N1: PRIMARY_NAV requests modules list reqQueue, reqScopes, reqPurchasing in that order', () => {
+test('N1: PRIMARY_NAV requests modules list reqQueue, reqScopes, reqQuotation, reqPurchasing in that order', () => {
   const src = read(path.join(JS_DIR, 'admin.js'));
   const req = src.slice(src.indexOf("{ id: 'requests'"), src.indexOf("{ view: 'reqDetail'"));
   const views = [...req.matchAll(/\{ view: '(req[A-Za-z]+)'/g)].map(m => m[1]);
-  eq(views.slice(0, 4), ['reqQueue', 'reqScopes', 'reqPurchasing', 'reqStock'], 'order');
+  // Materials Quotation (0127) sits between Scopes and Purchasing: the order the work flows (link page §8).
+  eq(views.slice(0, 5), ['reqQueue', 'reqScopes', 'reqQuotation', 'reqPurchasing', 'reqStock'], 'order');
   ok(/\{ view: 'reqScopes',\s+label: 'Scopes',\s+icon: 'list-checks', count: 'scopes' \}/.test(req), 'entry');
 });
 test('N2: admin.html lists reqScopes, has its section, and loads both scripts after requests-admin-setup.js', () => {
@@ -183,8 +184,9 @@ test('N2: admin.html lists reqScopes, has its section, and loads both scripts af
   ok(/<div id="reqScopesView"\s+class="content-view" style="display: none;"><\/div>/.test(html), 'section');
   ok(/reqScopes:\s+'Scopes',/.test(html), 'title');
   const setup = html.indexOf('js/requests-admin-setup.js');
-  const wr = html.indexOf('js/work-readiness.js?v='), sc = html.indexOf('js/work-readiness-screen.js?v=');
+  const wr = html.indexOf('js/work-readiness.js?v='), pg = html.indexOf('js/work-readiness-page.js?v='), sc = html.indexOf('js/work-readiness-screen.js?v=');
   ok(setup > 0 && wr > setup && sc > wr, 'both script tags after requests-admin-setup.js, helper first');
+  ok(pg > wr && sc > pg, 'the page parts load after the helper and before the screen');
   const core = read(path.join(JS_DIR, 'requests-admin-core.js'));
   ok(/view === 'reqScopes'[^\n]*initWorkReadinessScreen\(host\)/.test(core), 'initRequestsModule routes reqScopes');
 });
@@ -315,13 +317,14 @@ test('D3: scope html per reason; tools and off/no_boq show nothing; server text 
 
 // ── Task 10: Record purchase — the early-buy reason ──────────────────
 const CORE = require(path.join(JS_DIR, 'purchasing-admin-core.js'));
-function loadRecord(wr, rpcLog) {
+function loadRecord(wr, rpcLog, extra) {
   const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const sandbox = { console, Promise, setTimeout };
   sandbox.window = sandbox; sandbox.globalThis = sandbox;
   sandbox.RequestsAdmin = { esc, rpc: async (name, args) => { rpcLog.push({ name, args }); return { ok: true }; } };
   sandbox.PurchasingAdmin = { ui: {} };
   if (wr) sandbox.WR = wr;
+  Object.assign(sandbox, extra || {});
   vm.createContext(sandbox);
   vm.runInContext(read(path.join(JS_DIR, 'purchasing-admin-record.js')), sandbox, { filename: 'purchasing-admin-record.js' });
   return sandbox.PurchasingAdmin;
@@ -507,19 +510,21 @@ console.log('\nWR-X: the final review fixes (29 Nov 2026, with 0125)');
 // A sandbox with stubs for the office frame (SplitView) and RequestsAdmin; rpc answers by function name.
 function loadWith(answers, extra) {
   const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-  const seen = { render: null, modal: null, lines: [], calls: [] };
+  const seen = { render: null, renders: 0, modal: null, form: null, lines: [], calls: [], args: {}, toasts: [], opened: [], errors: [] };
   const sb = { console, Promise, setTimeout, clearTimeout };
   sb.window = sb; sb.globalThis = sb;
   sb.SplitView = {
-    esc, render: (host, cfg) => { seen.render = cfg; }, toast: () => {}, error: () => {}, fill: () => {}, closePop: () => {}, form: () => {},
+    esc, render: (host, cfg) => { seen.render = cfg; seen.renders++; }, toast: (t) => { seen.toasts.push(t); }, error: (where, msg) => { seen.errors.push(msg); }, fill: () => {}, closePop: () => {}, form: (panel, opts) => { seen.form = opts; },
+    open: (key, id) => { seen.opened.push([key, id]); },
     panelHtml: () => '', section: (t, h) => '<section><h3>' + esc(t) + '</h3>' + h + '</section>', facts: () => '', history: () => '',
     nextStep: () => '', lbtn: () => '', lines: (items) => { seen.lines.push(items); return ''; },
-    page: (panel, opts) => { const body = { innerHTML: '', on: {}, addEventListener(k, f) { this.on[k] = f; } }; seen.body = body; return body; },
+    page: (panel, opts) => { seen.pageOpts = opts; const body = { innerHTML: '', on: {}, addEventListener(k, f) { this.on[k] = f; } }; seen.body = body; return body; },
   };
   sb.RequestsAdmin = {
     esc, formatQty: (n) => String(n), formatManila: () => '', formatDay: () => '',
     rpc: async (name, args) => {
       seen.calls.push(name);
+      (seen.args[name] = seen.args[name] || []).push(args);
       const a = answers[name];
       if (a instanceof Error || (a && a.__reject)) throw a;
       return typeof a === 'function' ? a(args) : a;
@@ -529,6 +534,8 @@ function loadWith(answers, extra) {
   Object.assign(sb, extra || {});
   vm.createContext(sb);
   vm.runInContext(read(path.join(JS_DIR, 'work-readiness.js')), sb, { filename: 'work-readiness.js' });
+  const pageFile = path.join(JS_DIR, 'work-readiness-page.js');
+  if (fs.existsSync(pageFile)) vm.runInContext(read(pageFile), sb, { filename: 'work-readiness-page.js' });
   vm.runInContext(read(path.join(JS_DIR, 'work-readiness-screen.js')), sb, { filename: 'work-readiness-screen.js' });
   vm.runInContext(read(path.join(JS_DIR, 'work-readiness-setup.js')), sb, { filename: 'work-readiness-setup.js' });
   return { sb, WR: sb.WR, seen };
@@ -564,34 +571,116 @@ test('X3: a scope that fits is marked "fits this request" (a contract, a team or
   ok(/fits this request/.test(h) && !/fits this team/.test(h), h);
   ok(h.indexOf('value="a"') < h.indexOf('value="b"'), 'fits first');
 });
-atest('X4: Scopes screen: no "BOQ" without a %, "Start 1 scope" for one, On hold items gold in the pop-up', async () => {
-  const view = { folder: { id: 'F', name: 'Main', enabled: true, has_boq: true }, tiles: { now: 1, hold: 2, needs: 0 }, to_tag: [], bought_early_allowed: false,
-    groups: [{ cost_item_id: 'c1', label: 'Arch', division_no: 'II', scopes: [
-      { sub_item_id: 'a', label: 'A', state: 'started', pct: null, teams: [], positions: [], now: 1, hold: 0, changed_by_name: 'Ana', changed_via: 'office' },
-      { sub_item_id: 'b', label: 'B', state: 'not_started', pct: 40.4, teams: [], positions: [], now: 0, hold: 1 },
-      { sub_item_id: 'd', label: 'D', state: 'not_started', pct: null, teams: [], positions: [], now: 0, hold: 0 }] },
-      { cost_item_id: 'c2', label: 'Str', division_no: 'III', scopes: [{ sub_item_id: 'x', label: 'X', state: 'not_started', pct: 0, teams: [], positions: [], now: 0, hold: 1 }] }] };
+// The Scopes tab draws its own body (video layout, 1 Dec 2026): a fake element
+// the screen fills through onCustom, and a click helper for its buttons.
+function customEl() {
+  const el = { innerHTML: '', handlers: {}, addEventListener(k, f) { this.handlers[k] = f; }, querySelectorAll: () => [], querySelector: () => null };
+  return el;
+}
+function clickIn(el, sel, dataset, attrs) {
+  const btn = { dataset: dataset || {}, disabled: false, getAttribute: (n) => (attrs || {})[n] === undefined ? null : (attrs || {})[n] };
+  return el.handlers.click({ target: { closest: (s) => s === sel ? btn : null }, stopPropagation() {}, preventDefault() {} });
+}
+const X4_VIEW = () => ({ folder: { id: 'F', name: 'Main', enabled: true, has_boq: true }, tiles: { now: 1, hold: 2, needs: 0 }, to_tag: [], bought_early_allowed: false,
+  groups: [{ cost_item_id: 'c1', label: 'Arch', division_no: 'II', scopes: [
+    { sub_item_id: 'a', label: 'A', state: 'started', pct: null, teams: [], positions: [], now: 1, hold: 0, changed_by_name: 'Ana', changed_via: 'office' },
+    { sub_item_id: 'b', label: 'B', state: 'not_started', pct: 40.4, teams: [], positions: [], now: 0, hold: 1 },
+    { sub_item_id: 'd', label: 'D', state: 'not_started', pct: null, teams: [], positions: [], now: 0, hold: 0 }] },
+    { cost_item_id: 'c2', label: 'Str', division_no: 'III', scopes: [{ sub_item_id: 'x', label: 'X', state: 'not_started', pct: 0, teams: [], positions: [], now: 0, hold: 1 }] }] });
+const ONE_FOLDER = { pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
+  wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, enabled: true, has_boq: true }] };
+const fakeHost = () => ({ innerHTML: '', querySelector: () => ({}), querySelectorAll: () => [] });
+
+atest('X4: Scopes tab: a table per cost item; no "BOQ" without a %; Start all titles; pop-up item pills', async () => {
   const detail = { card: { sub_item_id: 'b', label: 'B', state: 'not_started', teams: [], positions: [], pct: 40 }, history: [],
     items: [{ line_id: 'l1', description: 'Cement', unit: 'bag', still_to_buy: 3, state: 'hold' }, { line_id: 'l2', description: 'Sand', unit: 'm3', still_to_buy: 1, state: 'now' }] };
-  const { sb, seen } = loadWith({ pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
-    wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, enabled: true, has_boq: true }],
-    wr_scopes_view: view, wr_counts: { needs_scope: 0 }, wr_scope_detail: detail });
-  const handlers = {};
-  const host = { innerHTML: '', querySelector: () => ({}),
-    querySelectorAll: (sel) => sel === '[data-wr-startall]' ? ['c1', 'c2'].map(id => ({ dataset: { wrStartall: id }, addEventListener: (k, f) => { handlers[id] = f; } })) : [] };
-  await sb.WorkReadinessScreen.render(host);
-  const rows = seen.render.groups[0].rows;
-  eq(rows.map(r => r.meta), ['Started by Ana', 'BOQ 40% done · not started', 'Not started'], 'meta');
-  ok(rows.every(r => !/^BOQ (started|not started)/.test(r.meta)), 'BOQ without a %');
-  handlers.c1({ stopPropagation() {} });
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: X4_VIEW(), wr_counts: { needs_scope: 0 }, wr_scope_detail: detail }));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  ok(seen.render.custom === true && typeof seen.render.onCustom === 'function', 'the Scopes tab draws its own body');
+  const el = customEl();
+  seen.render.onCustom(el);
+  const h = el.innerHTML;
+  ok(/II · Arch/.test(h) && /1 of 3 started/.test(h) && /data-wr-startall="c1"/.test(h) && /III · Str/.test(h), 'tables: ' + h.slice(0, 300));
+  ok(/BOQ 40% done/.test(h) && !/BOQ (started|not started)/.test(h) && !/BOQ\s*<\/div>/.test(h), 'BOQ only with a %');
+  eq(seen.render.groups.reduce((a, g) => a.concat(g.rows.map(r => r.id)), []), ['s:a', 's:b', 's:d', 's:x'], 'row ids in table order');
+  clickIn(el, '[data-wr-startall]', { wrStartall: 'c1' });
   eq(seen.modal.title, 'Start all 2 scopes of Arch?', 'plural');
-  handlers.c2({ stopPropagation() {} });
+  clickIn(el, '[data-wr-startall]', { wrStartall: 'c2' });
   eq(seen.modal.title, 'Start 1 scope of Str?', 'singular');
+  clickIn(el, '[data-wr-open]', { wrOpen: 'b' });
+  eq(seen.opened[seen.opened.length - 1], ['reqScopes', 's:b'], 'the name opens the scope pop-up');
   const panel = { dataset: { svId: '1' }, isConnected: true, innerHTML: '', querySelector: () => null };
   seen.render.onSelect('s:b', panel, {});
   for (let i = 0; i < 5 && !seen.lines.length; i++) await tick();
-  const items = seen.lines[0];
-  eq(items.map(i => i.pills[0]), [{ text: 'On hold', tone: 'gold' }, { text: 'Can buy now', tone: 'done' }], 'item pills');
+  eq(seen.lines[0].map(i => i.pills[0]), [{ text: 'On hold', tone: 'gold' }, { text: 'Can buy now', tone: 'done' }], 'item pills');
+});
+atest('SC1: header: kicker = project · Main Contract, live chip, Recently started with the unseen count, tile hints', async () => {
+  const rows = [{ id: 'e1', label: 'Wall', to_state: 'started', actor_name: 'Leo', created_at: '2026-11-29T05:00:00Z' }];
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: X4_VIEW(), wr_counts: { needs_scope: 0, phone_unseen: 2 }, wr_phone_starts: rows }));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  eq(seen.render.kicker, 'Proj · Main Contract', 'kicker');
+  eq(seen.render.live, 'Work readiness: On', 'live chip');
+  ok(/data-wr-recent/.test(seen.render.headHtml) && /Recently started/.test(seen.render.headHtml) && />2</.test(seen.render.headHtml), seen.render.headHtml);
+  eq(seen.render.tiles.map(t => t.hint), [sb.WR.page.TILE_HINTS.now, sb.WR.page.TILE_HINTS.hold, sb.WR.page.TILE_HINTS.needs], 'hints');
+  ok(!seen.render.groups.some(g => /phone/i.test(g.title || '')), 'no "Started from a phone" group in the list any more');
+});
+atest('SC2: switch on sends one wr_set_scope (p_started true, fresh uuid op) even when pressed twice', async () => {
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: X4_VIEW(), wr_counts: {},
+    wr_set_scope: () => gate.then(() => ({ now: 1 })) }));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  const el = customEl();
+  seen.render.onCustom(el);
+  clickIn(el, '[data-wr-toggle]', { wrToggle: 'b' }, { 'aria-checked': 'false' });
+  clickIn(el, '[data-wr-toggle]', { wrToggle: 'b' }, { 'aria-checked': 'false' });
+  release();
+  for (let i = 0; i < 10; i++) await tick();
+  const sent = seen.args.wr_set_scope || [];
+  eq(sent.length, 1, 'one call');
+  ok(sent[0].p_started === true && sent[0].p_sub_item === 'b' && sent[0].p_folder === 'F' && /^[0-9a-f-]{36}$/.test(sent[0].p_op), JSON.stringify(sent[0]));
+  ok(seen.toasts.some(t => t === 'B started · 1 item can be bought now'), 'toast: ' + seen.toasts);
+});
+atest('SC3: a failed switch-on shows the error and draws the switch off again', async () => {
+  const err = Object.assign(new Error('BAD_SCOPE'), { __reject: true });
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: X4_VIEW(), wr_counts: {}, wr_set_scope: err }));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  const el = customEl();
+  seen.render.onCustom(el);
+  const before = seen.renders;
+  clickIn(el, '[data-wr-toggle]', { wrToggle: 'b' }, { 'aria-checked': 'false' });
+  for (let i = 0; i < 10; i++) await tick();
+  ok(seen.toasts.includes(sb.WR.errorMessage(err)), 'error toast: ' + seen.toasts);
+  ok(seen.renders > before, 'redrawn');
+  const el2 = customEl();
+  seen.render.onCustom(el2);
+  const sw = (el2.innerHTML.match(/<button[^>]*data-wr-toggle="b"[^>]*>/) || [''])[0];
+  ok(/aria-checked="false"/.test(sw) && !/disabled/.test(sw), 'switch off and usable again: ' + sw);
+});
+atest('SC4: switch off asks first: "Switch A back to Not started?", the note sent trimmed, p_started false', async () => {
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: X4_VIEW(), wr_counts: {}, wr_set_scope: () => ({}) }));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  const el = customEl();
+  seen.render.onCustom(el);
+  clickIn(el, '[data-wr-toggle]', { wrToggle: 'a' }, { 'aria-checked': 'true' });
+  eq(seen.modal.title, 'Switch A back to Not started?', 'title');
+  eq(seen.modal.sub, '1 unbought item goes on hold again. Bought items stay bought.', 'sub');
+  ok(/name="note"/.test(seen.modal.body) && /maxlength="300"/.test(seen.modal.body), 'note box');
+  eq(seen.args.wr_set_scope, undefined, 'nothing sent before the confirm');
+  await seen.modal.onSubmit({ note: { value: '  crew left  ' } });
+  const a = seen.args.wr_set_scope[0];
+  ok(a.p_started === false && a.p_note === 'crew left' && a.p_sub_item === 'a', JSON.stringify(a));
+});
+atest('SC5: a redraw while a scope pop-up is open keeps it: the ids still carry the open row', async () => {
+  const detail = { card: { sub_item_id: 'b', label: 'B', state: 'not_started', teams: [], positions: [] }, history: [], items: [] };
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: X4_VIEW(), wr_counts: {}, wr_scope_detail: detail }));
+  const host = fakeHost();
+  await sb.WorkReadinessScreen.render(host);
+  seen.render.onSelect('s:b', { dataset: { svId: '1' }, isConnected: true, innerHTML: '', querySelector: () => null }, {});
+  seen.render.search.onInput('B');
+  for (let i = 0; i < 5; i++) await tick();
+  eq(seen.render.selectedId, 's:b', 'still selected');
+  ok(seen.render.groups.some(g => g.rows.some(r => r.id === 's:b')), 'its id is still listed');
 });
 atest('X5: Setup › Projects hides the Work readiness section quietly when the server has no wr_* functions; other errors are shown', async () => {
   const run = async (err) => {
@@ -646,7 +735,7 @@ atest('WR-P1b: the registered scopes counter returns the sum', async () => {
   sb.RequestsAdmin = { rpc: async () => ({ needs_scope: 4, phone_unseen: 1 }) };
   eq(await reg.scopes(), 5, 'nav count');
 });
-atest('WR-P2: a server without wr_phone_starts hides the group quietly; other failures are thrown', async () => {
+atest('WR-P2: a server without wr_phone_starts hides Recently started quietly; other failures are thrown', async () => {
   const miss = Object.assign(new Error('Could not find the function public.wr_phone_starts'), { code: 'PGRST202', __reject: true });
   const { WR } = loadWith({ wr_phone_starts: miss });
   eq(await WR.phoneStarts(), null, 'missing');
@@ -660,49 +749,562 @@ atest('WR-P2: a server without wr_phone_starts hides the group quietly; other fa
     wr_scopes_view: view, wr_counts: { needs_scope: 0, phone_unseen: 0 }, wr_phone_starts: miss });
   const host = { innerHTML: '', querySelector: () => ({}), querySelectorAll: () => [] };
   await sb.WorkReadinessScreen.render(host);
-  ok(!seen.render.groups.some(g => /phone/i.test(g.title)), 'no group');
+  ok(!/data-wr-recent/.test(seen.render.headHtml || ''), 'no Recently started button');
+  ok(seen.render.custom === true, 'the rest of the page still draws');
 });
-atest('WR-P3: the group lists each start; Seen sends one fresh op and the newest rendered created_at', async () => {
+const PHONE_VIEW = () => ({ folder: { id: 'F' }, tiles: { now: 0, hold: 0, needs: 0 }, to_tag: [], bought_early_allowed: false, groups: [] });
+const PHONE_BASE = { pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
+  wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, enabled: true, has_boq: true }] };
+atest('WR-P3: Recently started lists each start; Seen sends one fresh op and the newest created_at', async () => {
   const rows = [
     { id: 'e2', label: 'Wall', to_state: 'started', actor_name: 'Leo', note: 'go', project_name: 'Proj', work_name: 'Main Contract', created_at: '2026-11-29T05:00:00Z' },
     { id: 'e1', label: 'Slab', to_state: 'not_started', actor_name: 'Leo', note: '', project_name: 'Proj', work_name: 'Main Contract', created_at: '2026-11-29T03:00:00Z' }];
-  const view = { folder: { id: 'F' }, tiles: { now: 0, hold: 0, needs: 0 }, to_tag: [], bought_early_allowed: false, groups: [] };
   const sent = [];
-  const { sb, seen } = loadWith({ pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
-    wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, enabled: true, has_boq: true }],
-    wr_scopes_view: view, wr_counts: { needs_scope: 0, phone_unseen: 0 }, wr_phone_starts: rows,
-    wr_mark_seen: (a) => { sent.push(a); return {}; } });
-  let seenBtn;
+  const { sb, seen } = loadWith(Object.assign({}, PHONE_BASE, { wr_scopes_view: PHONE_VIEW(), wr_counts: { needs_scope: 0, phone_unseen: 2 }, wr_phone_starts: rows,
+    wr_mark_seen: (a) => { sent.push(a); return {}; } }));
+  let recentClick;
   const host = { innerHTML: '', querySelector: () => ({}),
-    querySelectorAll: (sel) => sel === '[data-wr-seen]' ? [{ disabled: false, addEventListener: (k, f) => { seenBtn = f; } }] : [] };
+    querySelectorAll: (sel) => sel === '[data-wr-recent]' ? [{ addEventListener: (k, f) => { recentClick = f; } }] : [] };
   await sb.WorkReadinessScreen.render(host);
-  const g = seen.render.groups[0];
-  eq(g.title, 'Started from a phone (2)', 'title');
-  eq(g.rows.map(r => r.title.split(' · ').slice(0, 2).join(' | ')), ['Wall | Started by Leo', 'Slab | Not started by Leo'], 'rows');
-  ok(/data-wr-seen/.test(g.meta), 'Seen button');
-  await seenBtn({ stopPropagation() {} });
+  recentClick({ stopPropagation() {} });
+  eq(seen.opened[seen.opened.length - 1], ['reqScopes', 'recent'], 'opens the Recently started pop-up');
+  seen.render.onSelect('recent', { dataset: { svId: 'recent' }, isConnected: true, innerHTML: '', querySelector: () => null }, {});
+  const items = seen.lines[seen.lines.length - 1];
+  eq(items.map(i => i.t.split(' · ').slice(0, 2).join(' | ')), ['Wall | Started by Leo', 'Slab | Not started by Leo'], 'rows');
+  ok(/data-wr-seen/.test(seen.body.innerHTML) && /Seen/.test(seen.body.innerHTML), 'Seen button');
+  await seen.body.on.click({ target: { closest: (s) => s === '[data-wr-seen]' ? { disabled: false } : null }, stopPropagation() {} });
   eq(sent.length, 1, 'one call');
   eq(sent[0].p_upto, '2026-11-29T05:00:00Z', 'newest created_at');
   ok(/^[0-9a-f-]{36}$/.test(sent[0].p_op), 'op id');
 });
-atest('WR-P4: the server lists the newest 100 starts only: a full list says so, and never claims to be complete (final review 10)', async () => {
+atest('WR-P4: 100 starts say "Newest 100 shown"; 99 do not; never "all"', async () => {
   const mk = (n) => Array.from({ length: n }, (_, i) => ({ id: 'e' + i, label: 'Scope ' + i, to_state: 'started', actor_name: 'Leo', note: '',
     project_name: 'Proj', work_name: 'Main Contract', created_at: new Date(Date.UTC(2026, 10, 29, 5, 0, 0) - i * 60e3).toISOString() }));
-  const view = { folder: { id: 'F' }, tiles: { now: 0, hold: 0, needs: 0 }, to_tag: [], bought_early_allowed: false, groups: [] };
   const run = async (rows) => {
-    const { sb, seen } = loadWith({ pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
-      wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, enabled: true, has_boq: true }],
-      wr_scopes_view: view, wr_counts: { needs_scope: 0, phone_unseen: 130 }, wr_phone_starts: rows });
+    const { sb, seen } = loadWith(Object.assign({}, PHONE_BASE, { wr_scopes_view: PHONE_VIEW(), wr_counts: { needs_scope: 0, phone_unseen: 130 }, wr_phone_starts: rows }));
     await sb.WorkReadinessScreen.render({ innerHTML: '', querySelector: () => ({}), querySelectorAll: () => [] });
-    return { g: seen.render.groups[0], WR: sb.WR };
+    seen.render.onSelect('recent', { dataset: { svId: 'recent' }, isConnected: true, innerHTML: '', querySelector: () => null }, {});
+    return { html: seen.body.innerHTML, n: seen.lines[seen.lines.length - 1].length, WR: sb.WR };
   };
   const full = await run(mk(100));
   eq(full.WR.PHONE_STARTS_MAX, 100, 'the server\'s cap');
-  ok(/Newest 100 shown/.test(full.g.meta) && /data-wr-seen/.test(full.g.meta), 'full list: ' + full.g.meta);
-  eq(full.g.rows.length, 100, 'rows');
+  ok(/Newest 100 shown/.test(full.html) && full.n === 100, 'full list: ' + full.html);
   const some = await run(mk(99));
-  ok(!/Newest/.test(some.g.meta), 'a shorter list says nothing more: ' + some.g.meta);
-  ok(!/\ball\b/i.test(full.g.title + full.g.meta), 'no "all" claim');
+  ok(!/Newest/.test(some.html), 'a shorter list says nothing more');
+  ok(!/\ball\b/i.test(full.html), 'no "all" claim');
+});
+console.log('\nSP: the Scopes page parts (WR.page, 1 Dec 2026)');
+test('SP1: a started scope row: BOQ %, count, by-line, switch on, History', () => {
+  const { WR } = loadWith({});
+  const h = WR.page.scopeRowHtml({ sub_item_id: 'a', label: 'Ceiling', state: 'started', pct: 35.2, teams: ['Team Mario'], positions: ['Carpenter'],
+    now: 8, hold: 0, changed_by_name: 'Mario Santos', changed_via: 'phone', changed_at: '2026-11-27T02:00:00Z' }, { earlyCount: 0 });
+  ok(/Team Mario · Carpenter/.test(h) && /BOQ 35% done/.test(h) && /8 can buy now/.test(h), h);
+  ok(/by Mario Santos · phone/.test(h) && /data-wr-history="a"/.test(h), 'by-line + History: ' + h);
+  ok(/<button[^>]*class="att-switch[^"]*"[^>]*>/.test(h), 'att-switch markup');
+  const sw = (h.match(/<button[^>]*data-wr-toggle="a"[^>]*>/) || [''])[0];
+  ok(/role="switch"/.test(sw) && /aria-checked="true"/.test(sw), 'switch on: ' + sw);
+  ok(/Can start now/.test(h), 'switch label');
+});
+test('SP2: a not-started row with no %, no team, nothing requested', () => {
+  const { WR } = loadWith({});
+  const h = WR.page.scopeRowHtml({ sub_item_id: 'b', label: 'Painting', state: 'not_started', pct: null, teams: [], positions: [], now: 0, hold: 0 }, { earlyCount: 0 });
+  ok(!/BOQ/.test(h) && /No team or position yet/.test(h) && /Nothing requested yet/.test(h) && /not started yet/.test(h), h);
+  ok(/aria-checked="false"/.test(h) && !/data-wr-history/.test(h), 'off, no History');
+  ok(/5 on hold/.test(WR.page.scopeRowHtml({ sub_item_id: 'c', label: 'Wall', state: 'not_started', pct: 0, teams: [], positions: [], now: 0, hold: 5 }, {})), 'on hold count');
+  ok(/by Ana, /.test(WR.page.scopeRowHtml({ sub_item_id: 'd', label: 'Roof', state: 'started', pct: 0, teams: [], positions: [], now: 1, hold: 0,
+    changed_by_name: 'Ana', changed_via: 'office', changed_at: '2026-11-25T02:00:00Z' }, {})), 'office by-line has a date');
+  ok(/disabled/.test(WR.page.scopeRowHtml({ sub_item_id: 'e', label: 'X', state: 'started', teams: [], positions: [], now: 0, hold: 0 }, { busy: true }).match(/<button[^>]*data-wr-toggle[^>]*>/)[0]), 'busy disables');
+  ok(/&lt;b&gt;/.test(WR.page.scopeRowHtml({ sub_item_id: 'f', label: '<b>', state: 'started', teams: [], positions: [], now: 0, hold: 0 }, {})), 'escaped');
+});
+test('SP3: early count line, singular and plural; never for 0', () => {
+  const { WR } = loadWith({});
+  const base = { sub_item_id: 'c', label: 'Floor', state: 'not_started', pct: 0, teams: [], positions: [], now: 0, hold: 3 };
+  ok(/1 item bought early/.test(WR.page.scopeRowHtml(base, { earlyCount: 1 })), 'one');
+  ok(/2 items bought early/.test(WR.page.scopeRowHtml(base, { earlyCount: 2 })), 'two');
+  ok(!/bought early/.test(WR.page.scopeRowHtml(base, { earlyCount: 0 })), 'none');
+  eq(WR.page.earlyCounts([{ scope_label: 'Floor' }, { scope_label: 'Floor' }, { scope_label: null }]), { Floor: 2 }, 'grouped by scope');
+});
+test('SP4: cost item head: "1 of 2 started" + Start all; all started has no button; empty text', () => {
+  const { WR } = loadWith({});
+  const g = { cost_item_id: 'c1', label: 'Arch', division_no: 'II', scopes: [{ state: 'started' }, { state: 'not_started' }] };
+  const h = WR.page.costItemHtml(g, '');
+  ok(/II · Arch/.test(h) && /1 of 2 started/.test(h) && /data-wr-startall="c1"/.test(h) && /Start all/.test(h), h);
+  const all = WR.page.costItemHtml(Object.assign({}, g, { scopes: [{ state: 'started' }] }), '');
+  ok(/All started/.test(all) && !/data-wr-startall/.test(all), all);
+  ok(/Nothing to buy\. This cost item has no materials\./.test(WR.page.costItemHtml(Object.assign({}, g, { scopes: [] }), '')), 'empty');
+  ok(WR.page.costItemHtml(g, '<div class="ROWS"></div>').indexOf('ROWS') > 0, 'rows inside');
+});
+test('SP5: shopping counts: needs-scope counts as on hold, tools and no-scope lines as can buy now', () => {
+  const { WR } = loadWith({});
+  const L = (why, state, kind) => ({ line_id: String(why) + kind, kind: kind || 'material', scope: why ? { state, why } : undefined });
+  eq(WR.page.shopCounts([L('started', 'now'), L('not_started', 'hold'), L('needs_scope', 'hold'), L('tool', 'now', 'tool'), L(null)]),
+     { now: 3, hold: 2, all: 5 }, 'counts');
+});
+test('SP6: tag card: one button per candidate + Other scope…; none -> Choose a scope; why-lines', () => {
+  const { WR } = loadWith({});
+  const two = WR.page.tagCardHtml({ line_id: 'l1', description: 'Plywood', unit: 'pcs', still_to_buy: 6, requester_name: 'Rey', team_name: 'Team Mario',
+    why: 'pick_scope', pick_from: [{ sub_item_id: 'a', label: 'Ceiling' }, { sub_item_id: 'b', label: 'Wall' }] });
+  ok(/data-wr-pick="l1" data-sub="a"[^>]*>Ceiling/.test(two) && /data-wr-other="l1"[^>]*>Other scope…/.test(two), two);
+  ok(/2 scopes fit Team Mario\. Pick the one this is for\./.test(two) && /Pick a scope/.test(two), 'why pick + chip');
+  const none = WR.page.tagCardHtml({ line_id: 'l2', description: 'Cement', why: 'needs_scope', pick_from: [] });
+  ok(/>Choose a scope</.test(none) && !/data-wr-pick/.test(none) && /Needs a scope/.test(none), none);
+  eq(WR.page.whyLine({ why: 'needs_scope' }), 'No contract, team or position gives it a scope.', 'needs');
+  eq(WR.page.whyLine({ why: 'gone' }), 'Its scope is no longer in the BOQ.', 'gone');
+  eq(WR.page.whyLine({ why: 'pick_scope', pick_from: [{}, {}, {}] }), '3 scopes fit. Pick the one this is for.', 'pick, no team');
+});
+test('SP7: shop row: tool says Tool and has no Change; a held line has the On hold chip; no peso sign', () => {
+  const { WR } = loadWith({});
+  const tool = WR.page.shopRowHtml({ line_id: 't', kind: 'tool', description: 'Drill', unit: 'unit', still_to_buy: 1, requester_name: 'Mario', scope: { state: 'now', why: 'tool' } });
+  ok(/>Tool</.test(tool) && !/data-wr-change/.test(tool) && /data-wr-record="t"/.test(tool) && /Can buy now/.test(tool), tool);
+  const held = WR.page.shopRowHtml({ line_id: 'h', kind: 'material', description: 'Tile', unit: 'box', still_to_buy: 38, requester_name: 'Lito',
+    scope: { state: 'hold', why: 'not_started', scope_name: 'Floor Works' } });
+  ok(/On hold · Floor Works/.test(held) && /data-wr-change="h"/.test(held) && /Record purchase/.test(held) && !/₱/.test(held), held);
+  ok(/38 box · Lito/.test(held), 'qty unit · requester');
+});
+test('SP8: the tile hints are the agreed words', () => {
+  const { WR } = loadWith({});
+  eq(WR.page.TILE_HINTS, { now: 'items of started scopes, plus tools', hold: 'can still be bought, with a reason', needs: 'tag them once, then they follow their scope' }, 'hints');
+});
+console.log('\nSU: every open project, a project that is off, Setup from Scopes (1 Dec 2026)');
+const SU_PROJ = [{ folder_id: 'P', name: 'Proj', completed: false }];
+const SU_VIEW = () => ({ folder: { id: 'F2' }, tiles: { now: 0, hold: 0, needs: 0 }, to_tag: [], bought_early_allowed: false, groups: [] });
+const SU_SETUP = { enabled: false, folder: { id: 'F1', name: 'Main', is_main: true }, teams: [], positions: [], contracts: [], scopes: [] };
+const suHost = () => ({ innerHTML: '', querySelector: () => ({}), querySelectorAll: () => [] });
+atest('SU1: an off project: the off sentence and Off chip; an owner gets Turn it on, which opens the setup on Scopes', async () => {
+  const { sb, seen } = loadWith({ pr_office_projects: SU_PROJ, wr_office_folders: [{ work_folder_id: 'F1', name: 'Main', is_main: true, enabled: false, has_boq: true }],
+    wr_counts: {}, wr_setup: SU_SETUP }, { currentUserRole: 'owner' });
+  await sb.WorkReadinessScreen.render(suHost());
+  eq(seen.render.off.title, 'Work readiness is off for this project.', 'off title');
+  ok(!seen.render.live, 'no green live chip for a project that is off');
+  ok(/class="wrs-off-chip"[^>]*>Work readiness: Off</.test(seen.render.headHtml), 'a grey Off chip: ' + seen.render.headHtml);
+  eq(seen.render.kicker, 'Proj · Main Contract', 'kicker');
+  ok(seen.render.off.button && seen.render.off.button.label === 'Turn it on', 'Turn it on');
+  ok(!seen.calls.includes('wr_scopes_view'), 'an off project is not read');
+  ok(!/data-wr-setup/.test(seen.render.headHtml || ''), 'no Setup button on an off project (Turn it on is the door)');
+  seen.render.off.button.onClick();
+  eq(seen.opened[seen.opened.length - 1], ['reqScopes', 'setup'], 'opens the setup pop-up');
+  seen.render.onSelect('setup', { dataset: { svId: 'setup' }, isConnected: true, innerHTML: '', querySelector: () => null }, {});
+  for (let i = 0; i < 5 && !seen.calls.includes('wr_setup'); i++) await tick();
+  eq(seen.args.wr_setup[0], { p_folder: 'F1' }, 'reads that project\'s setup');
+  for (let i = 0; i < 5 && !(seen.body && seen.body.innerHTML); i++) await tick();
+  ok(/Scopes from the BOQ/.test(seen.body.innerHTML), 'the setup steps are drawn in the pop-up');
+});
+atest('SU2: staff on an off project see the owner sentence and no button', async () => {
+  const { sb, seen } = loadWith({ pr_office_projects: SU_PROJ, wr_office_folders: [{ work_folder_id: 'F1', name: 'Main', is_main: true, enabled: false, has_boq: true }],
+    wr_counts: {} }, { currentUserRole: 'staff' });
+  await sb.WorkReadinessScreen.render(suHost());
+  eq(seen.render.off.title, 'Work readiness is off for this project.', 'title');
+  eq(seen.render.off.text, 'An owner can turn it on in Setup › Projects.', 'text');
+  ok(!seen.render.off.button, 'no button');
+});
+atest('SU3: a project with no BOQ says it cannot be set up, with no button', async () => {
+  const { sb, seen } = loadWith({ pr_office_projects: SU_PROJ, wr_office_folders: [{ work_folder_id: 'F1', name: 'Main', is_main: true, enabled: false, has_boq: false }],
+    wr_counts: {} }, { currentUserRole: 'owner' });
+  await sb.WorkReadinessScreen.render(suHost());
+  eq(seen.render.off.title, 'This project has no BOQ yet, so Work readiness can\'t be set up.', 'no BOQ');
+  ok(!seen.render.off.button, 'no button');
+});
+atest('SU4: no open projects -> "No open projects."', async () => {
+  const { sb, seen } = loadWith({ pr_office_projects: [{ folder_id: 'P', name: 'Old', completed: true }], wr_counts: {} });
+  await sb.WorkReadinessScreen.render(suHost());
+  eq(seen.render.off.title, 'No open projects.', 'none');
+});
+atest('SU5: the picker lists off projects too, opens on the first one that is on, and an owner gets Setup there', async () => {
+  const { sb, seen } = loadWith({ pr_office_projects: SU_PROJ,
+    wr_office_folders: [{ work_folder_id: 'F1', name: 'Main', is_main: true, enabled: false, has_boq: true },
+                        { work_folder_id: 'F2', name: 'Kitchen', is_main: false, enabled: true, has_boq: true }],
+    wr_scopes_view: SU_VIEW(), wr_counts: {} }, { currentUserRole: 'owner' });
+  await sb.WorkReadinessScreen.render(suHost());
+  eq(seen.render.seg.options.map(o => o.label), ['Proj · Main Contract', 'Proj · Kitchen'], 'both listed');
+  eq(seen.render.seg.value, 'F2', 'opens on the one that is on');
+  eq(seen.args.wr_scopes_view[0], { p_folder: 'F2' }, 'reads the one that is on');
+  ok(/data-wr-setup/.test(seen.render.headHtml) && />Setup</.test(seen.render.headHtml), 'Setup button: ' + seen.render.headHtml);
+});
+console.log('\nTG: Lines to tag as cards with one-click picks (1 Dec 2026)');
+const TG_VIEW = (toTag) => ({ folder: { id: 'F' }, tiles: { now: 0, hold: 0, needs: toTag.length }, to_tag: toTag, bought_early_allowed: false, groups: [] });
+async function tagTab(toTag, answers) {
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: TG_VIEW(toTag), wr_counts: {} }, answers || {}));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  seen.render.onTab('tag');
+  for (let i = 0; i < 5 && seen.render.tab !== 'tag'; i++) await tick();
+  const el = customEl();
+  seen.render.onCustom(el);
+  return { sb, seen, el };
+}
+const PLY = { line_id: 'l1', description: 'Plywood', unit: 'pcs', still_to_buy: 6, requester_name: 'Rey', team_name: 'Team Mario', why: 'pick_scope',
+  pick_from: [{ sub_item_id: 'a', label: 'Ceiling' }, { sub_item_id: 'b', label: 'Wall' }] };
+atest('TG1: one click on a candidate sends wr_tag_line once with a fresh uuid op, then "Scope saved"', async () => {
+  let release;
+  const gate = new Promise(r => { release = r; });
+  const { seen, el } = await tagTab([PLY], { wr_tag_line: () => gate.then(() => ({})) });
+  ok(seen.render.custom === true && /data-wr-pick="l1" data-sub="a"/.test(el.innerHTML), 'cards drawn: ' + el.innerHTML.slice(0, 200));
+  eq(seen.render.groups[0].rows.map(r => r.id), ['l:l1'], 'ids for the pop-up');
+  clickIn(el, '[data-wr-pick]', { wrPick: 'l1', sub: 'a' });
+  clickIn(el, '[data-wr-pick]', { wrPick: 'l1', sub: 'a' });
+  release();
+  for (let i = 0; i < 10; i++) await tick();
+  const sent = seen.args.wr_tag_line || [];
+  eq(sent.length, 1, 'one call');
+  ok(sent[0].p_line === 'l1' && sent[0].p_sub_item === 'a' && /^[0-9a-f-]{36}$/.test(sent[0].p_op), JSON.stringify(sent[0]));
+  ok(seen.toasts.includes('Scope saved'), 'toast: ' + seen.toasts);
+});
+atest('TG2: a line with no candidates shows only Choose a scope, which opens its pop-up', async () => {
+  const { seen, el } = await tagTab([{ line_id: 'l2', description: 'Cement', why: 'needs_scope', pick_from: [] }]);
+  ok(/>Choose a scope</.test(el.innerHTML) && !/data-wr-pick/.test(el.innerHTML), el.innerHTML);
+  clickIn(el, '[data-wr-other]', { wrOther: 'l2' });
+  eq(seen.opened[seen.opened.length - 1], ['reqScopes', 'l:l2'], 'opens today\'s picker');
+});
+atest('TG3: no lines -> "Every open item has a scope."', async () => {
+  const { el } = await tagTab([]);
+  ok(/Every open item has a scope\./.test(el.innerHTML), el.innerHTML);
+});
+atest('TG4: a failed pick shows the error and lets the buttons be pressed again', async () => {
+  const err = Object.assign(new Error('BAD_SCOPE'), { __reject: true });
+  const { sb, seen, el } = await tagTab([PLY], { wr_tag_line: err });
+  clickIn(el, '[data-wr-pick]', { wrPick: 'l1', sub: 'a' });
+  for (let i = 0; i < 10; i++) await tick();
+  ok(seen.toasts.includes(sb.WR.errorMessage(err)), 'error: ' + seen.toasts);
+  clickIn(el, '[data-wr-pick]', { wrPick: 'l1', sub: 'b' });
+  for (let i = 0; i < 10; i++) await tick();
+  eq((seen.args.wr_tag_line || []).length, 2, 'a second try is sent');
+});
+console.log('\nSH: the Shopping list tab, and Record purchase over Scopes (1 Dec 2026)');
+const SH_LINES = () => [
+  { line_id: 'n1', work_id: 'F', kind: 'material', description: 'Gypsum board', unit: 'pcs', still_to_buy: 24, requester_name: 'Mario', scope: { state: 'now', why: 'started', scope_name: 'Ceiling Works' } },
+  { line_id: 'h1', work_id: 'F', kind: 'material', description: 'Floor tile', unit: 'box', still_to_buy: 38, requester_name: 'Lito', scope: { state: 'hold', why: 'not_started', scope_name: 'Floor Works' } },
+  { line_id: 'h2', work_id: 'F', kind: 'material', description: 'Cement', unit: 'bag', still_to_buy: 20, requester_name: 'Joel', scope: { state: 'hold', why: 'needs_scope' } },
+  { line_id: 't1', work_id: 'F', kind: 'tool', description: 'Drill', unit: 'unit', still_to_buy: 1, requester_name: 'Mario', scope: { state: 'now', why: 'tool' } },
+  { line_id: 'x1', work_id: 'F', kind: 'material', description: 'Nails', unit: 'kg', still_to_buy: 2, requester_name: 'Ben' }];
+const SH_VIEW = () => ({ folder: { id: 'F' }, tiles: { now: 3, hold: 1, needs: 1 }, to_tag: [], bought_early_allowed: true, groups: [] });
+async function shopPage(canBuy, extra) {
+  const recorded = [];
+  const PA = { me: async () => ({ canBuy, isOwner: true, userId: 'U' }), recordIn: (host, me, c) => { recorded.push({ host, me, c }); } };
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: SH_VIEW(), wr_counts: {}, wr_bought_early: [], pur_shopping_list: SH_LINES() }),
+    Object.assign({ PurchasingAdmin: PA }, extra || {}));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  return { sb, seen, recorded };
+}
+async function openShop(seen) {
+  seen.render.onTab('shop');
+  for (let i = 0; i < 5 && seen.render.tab !== 'shop'; i++) await tick();
+  const el = customEl();
+  seen.render.onCustom(el);
+  return el;
+}
+atest('SH1: no Shopping list tab, and no pur_shopping_list call, for an account that cannot buy', async () => {
+  const { seen } = await shopPage(false);
+  ok(!seen.render.tabs.some(t => t.id === 'shop'), 'no tab: ' + JSON.stringify(seen.render.tabs.map(t => t.id)));
+  ok(!seen.calls.includes('pur_shopping_list'), 'never read');
+});
+atest('SH2: the segment counts Can buy now / On hold / All, one list; it opens on Can buy now with its rows only', async () => {
+  const { seen } = await shopPage(true);
+  const tab = seen.render.tabs.find(t => t.id === 'shop');
+  ok(tab && tab.label === 'Shopping list', 'tab');
+  const el = await openShop(seen);
+  const h = el.innerHTML;
+  ok(/Can buy now \(3\)/.test(h) && /On hold \(2\)/.test(h) && /All, one list \(5\)/.test(h), 'counts: ' + h.slice(0, 400));
+  ok(/Items of started scopes, plus tools\. Tools never wait\./.test(h), 'note');
+  ok(/data-wr-record="n1"/.test(h) && /data-wr-record="t1"/.test(h) && /data-wr-record="x1"/.test(h) && !/data-wr-record="h1"/.test(h), 'Can buy now rows only');
+  eq(seen.args.pur_shopping_list[0], { p_batch: null, p_folder: 'P', p_scope: 'open' }, 'asked by project (the server filters by the request\'s project)');
+  eq(seen.render.search.placeholder, 'Search items…', 'the search box searches items');
+});
+atest('SH3: On hold shows the held lines; leaving and coming back opens on Can buy now again', async () => {
+  const { seen } = await shopPage(true);
+  let el = await openShop(seen);
+  clickIn(el, '[data-wr-shopseg]', { wrShopseg: 'hold' });
+  for (let i = 0; i < 5; i++) await tick();
+  el = customEl(); seen.render.onCustom(el);
+  ok(/data-wr-record="h1"/.test(el.innerHTML) && /data-wr-record="h2"/.test(el.innerHTML) && !/data-wr-record="n1"/.test(el.innerHTML), 'held rows');
+  seen.render.onTab('scopes');
+  for (let i = 0; i < 5; i++) await tick();
+  el = await openShop(seen);
+  ok(/data-wr-record="n1"/.test(el.innerHTML) && !/data-wr-record="h1"/.test(el.innerHTML), 'back on Can buy now');
+});
+atest('SH4: Record purchase opens over Scopes: PA.recordIn gets [the row] and a back that stays on Scopes', async () => {
+  const { seen, recorded } = await shopPage(true);
+  const el = await openShop(seen);
+  clickIn(el, '[data-wr-record]', { wrRecord: 'n1' });
+  eq(seen.opened[seen.opened.length - 1], ['reqScopes', 'rec:n1'], 'opens in the Scopes pop-up');
+  seen.render.onSelect('rec:n1', { dataset: { svId: 'rec:n1' }, isConnected: true, innerHTML: '', querySelector: () => null }, {});
+  for (let i = 0; i < 5 && !recorded.length; i++) await tick();
+  eq(recorded.length, 1, 'recordIn called once');
+  eq(recorded[0].c.requestLines.map(l => l.line_id), ['n1'], 'that one line');
+  ok(typeof recorded[0].c.back === 'function', 'a way back to Scopes');
+  const before = seen.renders;
+  recorded[0].c.back();
+  for (let i = 0; i < 5; i++) await tick();
+  ok(seen.renders > before, 'back redraws Scopes');
+});
+test('SH5: Record purchase leaves through one helper: back when given, otherwise Purchasing as today', () => {
+  const calls = [];
+  const PA = loadRecord(null, [], { switchView: (v) => calls.push(['switch', v]) });
+  ok(typeof PA.recordIn === 'function' && typeof PA.afterRecord === 'function', 'recordIn + afterRecord');
+  PA.openPurchase = (id) => calls.push(['purchase', id]);
+  PA.afterRecord({ back: () => calls.push(['back']) }, null);
+  PA.afterRecord({}, null);
+  PA.afterRecord(null, 'P1');
+  eq(calls, [['back'], ['switch', 'reqPurchasing'], ['purchase', 'P1']], 'back / Purchasing list / the purchase');
+  const src = read(path.join(JS_DIR, 'purchasing-admin-record.js'));
+  ok((src.match(/afterRecord\(was, /g) || []).length === 2, 'Save done and Cancel both leave through afterRecord');
+  ok(/PA\.openRecord = function \(c\) \{\s*ctx = c; st = null;\s*PA\.ui\.tab = 'record';\s*root\.switchView\('reqPurchasing'\);/.test(src), 'openRecord unchanged');
+});
+test('SH6: an on-hold line in Record purchase gets the warning above its reason box', () => {
+  const { WR } = loadWith({});
+  eq(WR.earlyWarning('Floor Works'), 'Floor Works hasn\'t started yet. You can still buy it. The owner will see who bought early and why.', 'with a scope');
+  eq(WR.earlyWarning(null), 'It has no scope yet. You can still buy it. The owner will see who bought early and why.', 'no scope');
+  const src = read(path.join(JS_DIR, 'purchasing-admin-record.js'));
+  const e = src.slice(src.indexOf('function earlyHtml('), src.indexOf('function lineHtml('));
+  ok(/root\.WR\.earlyWarning\(r\.scope\)/.test(e) && e.indexOf('earlyWarning') < e.indexOf('data-f="earlyReason"'), 'warning above the reason box');
+});
+console.log('\nFX: final review fixes (1 Dec 2026)');
+atest('FX1: the Shopping list asks for the whole project and keeps only this folder\'s lines (Main Contract and Additional Works)', async () => {
+  const lines = [
+    { line_id: 'm1', work_id: 'P', kind: 'material', description: 'Main item', unit: 'pcs', still_to_buy: 1, scope: { state: 'now', why: 'started', scope_name: 'A' } },
+    { line_id: 'a1', work_id: 'AW', kind: 'material', description: 'Kitchen item', unit: 'pcs', still_to_buy: 2, scope: { state: 'now', why: 'started', scope_name: 'K' } }];
+  const PA = { me: async () => ({ canBuy: true, isOwner: true }), recordIn: () => {} };
+  const { sb, seen } = loadWith({ pr_office_projects: [{ folder_id: 'P', name: 'Proj', completed: false }],
+    wr_office_folders: [{ work_folder_id: 'P', name: 'Proj', is_main: true, enabled: true, has_boq: true },
+                        { work_folder_id: 'AW', name: 'Kitchen', is_main: false, enabled: true, has_boq: true }],
+    wr_scopes_view: { folder: { id: 'P' }, tiles: { now: 0, hold: 0, needs: 0 }, to_tag: [], bought_early_allowed: false, groups: [] },
+    wr_counts: {}, pur_shopping_list: lines }, { PurchasingAdmin: PA });
+  await sb.WorkReadinessScreen.render(fakeHost());
+  let el = await openShop(seen);
+  ok(/data-wr-record="m1"/.test(el.innerHTML) && !/data-wr-record="a1"/.test(el.innerHTML), 'Main Contract: its own lines only');
+  seen.render.seg.onChange('AW');
+  for (let i = 0; i < 10; i++) await tick();
+  el = await openShop(seen);
+  ok(/data-wr-record="a1"/.test(el.innerHTML) && !/data-wr-record="m1"/.test(el.innerHTML), 'Additional Works: its own lines');
+  ok(seen.args.pur_shopping_list.every(a => a.p_folder === 'P'), 'always asked by project: ' + JSON.stringify(seen.args.pur_shopping_list));
+});
+atest('FX2: the per-scope "bought early" line survives a trip to another tab and back', async () => {
+  const view = X4_VIEW(); view.bought_early_allowed = true;
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: view, wr_counts: {}, wr_bought_early: [{ id: 'e1', scope_label: 'B' }] }));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  let el = customEl(); seen.render.onCustom(el);
+  ok(/1 item bought early/.test(el.innerHTML), 'first draw');
+  seen.render.onTab('early');
+  for (let i = 0; i < 10; i++) await tick();
+  seen.render.onTab('scopes');
+  for (let i = 0; i < 10; i++) await tick();
+  el = customEl(); seen.render.onCustom(el);
+  ok(/1 item bought early/.test(el.innerHTML), 'still there after Bought early → Scopes');
+});
+atest('FX3: an older reload that lands last never draws over a newer one', async () => {
+  const stale = X4_VIEW();
+  const fresh = X4_VIEW(); fresh.groups[0].scopes[1].state = 'started'; fresh.groups[0].scopes[1].now = 1; fresh.groups[0].scopes[1].hold = 0;
+  let n = 0, releaseOld;
+  const oldGate = new Promise(r => { releaseOld = r; });
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_counts: {},
+    wr_scopes_view: () => { n++; return n === 1 ? X4_VIEW() : n === 2 ? oldGate.then(() => stale) : fresh; } }));
+  const host = fakeHost();
+  await sb.WorkReadinessScreen.render(host);               // n=1: first draw
+  const older = sb.WorkReadinessScreen.render(host);        // n=2: waits on the gate (stale answer)
+  for (let i = 0; i < 3; i++) await tick();
+  await sb.WorkReadinessScreen.render(host);                // n=3: fresh answer, drawn
+  releaseOld(); await older;                                // the older one lands last
+  const el = customEl(); seen.render.onCustom(el);
+  const sw = (el.innerHTML.match(/<button[^>]*data-wr-toggle="b"[^>]*>/) || [''])[0];
+  ok(/aria-checked="true"/.test(sw), 'the newer answer stays on screen: ' + sw);
+});
+atest('FX4: after a switch-on, the switch stays disabled until the reload has drawn the new state', async () => {
+  let releaseReload;
+  const reloadGate = new Promise(r => { releaseReload = r; });
+  let n = 0;
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_counts: {}, wr_set_scope: () => ({ now: 1 }),
+    wr_scopes_view: () => { n++; return n === 1 ? X4_VIEW() : reloadGate.then(() => X4_VIEW()); } }));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  let el = customEl(); seen.render.onCustom(el);
+  clickIn(el, '[data-wr-toggle]', { wrToggle: 'b' }, { 'aria-checked': 'false' });
+  for (let i = 0; i < 10; i++) await tick();
+  seen.render.search.onInput('');                            // a redraw from the cache while the reload waits
+  for (let i = 0; i < 5; i++) await tick();
+  el = customEl(); seen.render.onCustom(el);
+  const sw = (el.innerHTML.match(/<button[^>]*data-wr-toggle="b"[^>]*>/) || [''])[0];
+  ok(/disabled/.test(sw), 'still disabled while the reload is on its way: ' + sw);
+  releaseReload();
+  for (let i = 0; i < 10; i++) await tick();
+  el = customEl(); seen.render.onCustom(el);
+  ok(!/disabled/.test((el.innerHTML.match(/<button[^>]*data-wr-toggle="b"[^>]*>/) || [''])[0]), 'usable again once the reload drew');
+});
+atest('FX5: an open Record purchase is not drawn again (and wiped) by a background reload', async () => {
+  const { seen, recorded } = await shopPage(true);
+  await openShop(seen);
+  const panel = { dataset: { svId: 'rec:n1' }, isConnected: true, innerHTML: '', querySelector: () => null };
+  seen.render.onSelect('rec:n1', panel, {});
+  for (let i = 0; i < 5 && !recorded.length; i++) await tick();
+  seen.render.onSelect('rec:n1', panel, {});                 // what the frame does on a refreshPanel reload
+  for (let i = 0; i < 5; i++) await tick();
+  eq(recorded.length, 1, 'drawn once');
+  seen.render.onClose();
+  seen.render.onSelect('rec:n1', panel, {});                 // opened again after closing: drawn fresh
+  for (let i = 0; i < 5 && recorded.length < 2; i++) await tick();
+  eq(recorded.length, 2, 'drawn again after a close');
+});
+console.log('\nLO: the final review\'s leftovers (1 Dec 2026)');
+atest('LO1: a setup that fails to load from Scopes shows the error in the pop-up, not an alert over a blank box', async () => {
+  const err = Object.assign(new Error('OWNER_REQUIRED'), { __reject: true });
+  let alerts = 0;
+  const { sb, seen } = loadWith({ pr_office_projects: SU_PROJ, wr_office_folders: [{ work_folder_id: 'F1', name: 'Main', is_main: true, enabled: false, has_boq: true }],
+    wr_counts: {}, wr_setup: err }, { currentUserRole: 'owner', alert: () => { alerts++; } });
+  await sb.WorkReadinessScreen.render(suHost());
+  const panel = { dataset: { svId: 'setup' }, isConnected: true, innerHTML: '', querySelector: () => null };
+  seen.render.onSelect('setup', panel, {});
+  ok(/Loading/.test(panel.innerHTML), 'a Loading line while it reads: ' + panel.innerHTML);
+  for (let i = 0; i < 10 && !seen.errors.length; i++) await tick();
+  eq(seen.errors, [sb.WR.errorMessage(err)], 'the error, in the pop-up');
+  eq(alerts, 0, 'no alert');
+});
+atest('LO1b: Setup › Projects still alerts as before when the setup fails to load', async () => {
+  const err = Object.assign(new Error('OWNER_REQUIRED'), { __reject: true });
+  let alerts = 0;
+  const { WR } = loadWith({ wr_setup: err }, { alert: () => { alerts++; } });
+  await WR.openSetupPage({ work_folder_id: 'F1', name: 'Main' }, { panel: {} });
+  eq(alerts, 1, 'alert');
+});
+atest('LO2: the scope pop-up\'s "Not started yet…" form says "1 unbought item goes"', async () => {
+  const view = X4_VIEW();
+  const detail = { card: { sub_item_id: 'a', label: 'A', state: 'started', teams: [], positions: [] }, history: [],
+    items: [{ line_id: 'l1', description: 'Cement', unit: 'bag', still_to_buy: 3, state: 'now' }] };
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: view, wr_counts: {}, wr_scope_detail: detail }));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  let back;
+  const panel = { dataset: { svId: '1' }, isConnected: true, innerHTML: '',
+    querySelector: (s) => s === '[data-wr-back]' ? { addEventListener: (k, f) => { back = f; } } : null };
+  seen.render.onSelect('s:a', panel, {});
+  for (let i = 0; i < 10 && !back; i++) await tick();
+  back();
+  eq(seen.form.sub, '1 unbought item goes on hold again. Bought items stay bought.', 'singular');
+});
+atest('LO3: the Bought early tab shows how many', async () => {
+  const view = X4_VIEW(); view.bought_early_allowed = true;
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: view, wr_counts: {},
+    wr_bought_early: [{ id: 'e1', scope_label: 'B' }, { id: 'e2', scope_label: 'X' }] }));
+  await sb.WorkReadinessScreen.render(fakeHost());
+  eq(seen.render.tabs.find(t => t.id === 'early').count, 2, 'count on the Scopes tab');
+  seen.render.onTab('early');
+  for (let i = 0; i < 10; i++) await tick();
+  eq(seen.render.tabs.find(t => t.id === 'early').count, 2, 'count on the Bought early tab itself');
+});
+test('LO4: the Shopping list is ordered like Purchasing\'s: earliest open weekly cutoff first, no batch last', () => {
+  const { WR } = loadWith({});
+  const P = (cut, still) => ({ cutoff_at: cut, still_to_buy: still });
+  const lines = [
+    { line_id: 'a', portions: [P('2026-12-05T10:00:00Z', 2)] },
+    { line_id: 'b', portions: [] },
+    { line_id: 'c', portions: [P('2026-12-02T10:00:00Z', 1)] },
+    { line_id: 'd', portions: [P('2026-12-01T10:00:00Z', 0), P('2026-12-08T10:00:00Z', 4)] },
+    { line_id: 'e', portions: [P('2026-12-02T10:00:00Z', 3)] }];
+  eq(WR.page.shopOrder(lines).map(l => l.line_id), ['c', 'e', 'a', 'd', 'b'], 'order (ties keep the server\'s order)');
+});
+atest('LO4b: the Shopping list tab draws its rows in that order', async () => {
+  const lines = [
+    { line_id: 'late', work_id: 'F', kind: 'material', description: 'Late', unit: 'pcs', still_to_buy: 1, portions: [{ cutoff_at: '2026-12-09T10:00:00Z', still_to_buy: 1 }], scope: { state: 'now', why: 'started' } },
+    { line_id: 'soon', work_id: 'F', kind: 'material', description: 'Soon', unit: 'pcs', still_to_buy: 1, portions: [{ cutoff_at: '2026-12-02T10:00:00Z', still_to_buy: 1 }], scope: { state: 'now', why: 'started' } }];
+  const PA = { me: async () => ({ canBuy: true }), recordIn: () => {} };
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: SH_VIEW(), wr_counts: {}, wr_bought_early: [], pur_shopping_list: lines }), { PurchasingAdmin: PA });
+  await sb.WorkReadinessScreen.render(fakeHost());
+  const el = await openShop(seen);
+  ok(el.innerHTML.indexOf('data-wr-record="soon"') < el.innerHTML.indexOf('data-wr-record="late"'), 'soonest first');
+});
+test('LO5: one title rule for cost items (WR.page.costItemTitle), used by the table and the pop-up', () => {
+  const { WR } = loadWith({});
+  eq(WR.page.costItemTitle({ division_no: 'II', label: 'Arch' }), 'II · Arch', 'with a division');
+  eq(WR.page.costItemTitle({ label: '' }), 'Cost item', 'no label');
+  const src = read(path.join(JS_DIR, 'work-readiness-screen.js'));
+  ok(/WR\.page\.costItemTitle\(/.test(src) && !/function groupTitle\(/.test(src), 'the screen uses it');
+});
+console.log('\nST: the setup steps in the video\'s layout (1 Dec 2026)');
+const ST_SETUP = () => ({ enabled: false, folder: { id: 'F', name: 'Main', is_main: true }, teams: [{ id: 't1', name: 'Team Mario' }], positions: ['Carpenter'], contracts: [],
+  scopes: [{ sub_item_id: 'a', label: 'A', cost_item_id: 'c1', cost_label: 'Arch', division_no: 'II', started: true, open_items: 0, teams: [], positions: [] },
+           { sub_item_id: 'b', label: 'B', cost_item_id: 'c1', cost_label: 'Arch', division_no: 'II', started: false, open_items: 2, teams: [], positions: [] },
+           { sub_item_id: 'x', label: 'X', cost_item_id: 'c2', cost_label: 'Elec', division_no: 'III', started: false, open_items: 1, teams: [], positions: [] }] });
+async function setupAt(step, answers) {
+  const { sb, seen } = loadWith(Object.assign({ wr_setup: ST_SETUP(), wr_setup_preview: { now: 3, hold: 2, needs: 1 } }, answers || {}), { currentUserRole: 'owner' });
+  await sb.WR.openSetupPage({ work_folder_id: 'F', name: 'Main', is_main: true }, { panel: {}, label: 'Proj · Main Contract' });
+  seen.body.contains = () => true;
+  const press = (attr) => seen.body.on.click({ target: { closest: () => ({ dataset: {}, hasAttribute: (n) => n === attr }) } });
+  for (let i = 1; i < step; i++) press('data-wr-next');
+  for (let i = 0; i < 10; i++) await tick();
+  return { sb, seen, html: seen.body.innerHTML };
+}
+atest('ST1: the head, the step bar and step 1\'s cards, one per cost item', async () => {
+  const { seen, html } = await setupAt(1);
+  eq(seen.pageOpts.kicker, 'Setup · Owner accounts', 'kicker');
+  eq(seen.pageOpts.title, 'Proj · Main Contract', 'the project label');
+  ok(/<ol class="wrs-steps">/.test(html), 'step bar');
+  const cur = (html.match(/<li[^>]*aria-current="step"[^>]*>[\s\S]*?<\/li>/) || [''])[0];
+  ok(/>1</.test(cur) && /Scopes from the BOQ/.test(cur), 'step 1 is current: ' + cur);
+  ok(/The scopes, from the BOQ/.test(html) && /In BOQ order\. Read only: nothing here changes the BOQ\./.test(html), 'title + sub');
+  eq((html.match(/class="wrs-setup-card"/g) || []).length, 2, 'one card per cost item');
+  ok(/>Arch</.test(html) && />Elec</.test(html), 'card titles');
+});
+atest('ST2: step 3 has the same cards with a tick box per scope; finished steps show ✓; a started scope stays locked', async () => {
+  const { html } = await setupAt(3);
+  eq((html.match(/class="wrs-setup-card"/g) || []).length, 2, 'cards');
+  const done = (html.match(/<li[^>]*>[\s\S]*?<\/li>/g) || []).slice(0, 2);
+  ok(done.length === 2 && done.every(li => /✓/.test(li)), 'steps 1 and 2 ticked: ' + done.join(' | '));
+  ok(/Which scopes already started\?/.test(html), 'title');
+  ok(/data-wr-start="a" checked disabled>/.test(html) && /Switch it back on the Scopes screen\./.test(html), 'locked started scope');
+  ok(/data-wr-start="b">/.test(html), 'a scope not started stays free');
+});
+atest('ST3: the footer: Cancel on the left, Back and Next on the right', async () => {
+  const { html } = await setupAt(2);
+  ok(/<div class="wrs-setup-foot"><button[^>]*data-wr-cancel[^>]*>Cancel<\/button><div class="wrs-setup-foot-right">/.test(html), 'Cancel alone on the left');
+  const right = html.slice(html.indexOf('wrs-setup-foot-right'));
+  ok(/data-wr-back/.test(right) && /data-wr-next/.test(right), 'Back and Next on the right');
+});
+atest('ST4: step 4 shows the preview as three tiles', async () => {
+  const { html } = await setupAt(4);
+  ok(/class="wrs-setup-tiles"/.test(html), 'tiles');
+  ok(/>3<[\s\S]*can be bought now/.test(html) && />2<[\s\S]*will be on hold/.test(html) && />1<[\s\S]*need a scope/.test(html), html.slice(html.indexOf('wrs-setup-tiles'), html.indexOf('wrs-setup-tiles') + 600));
+  ok(/data-wr-apply/.test(html) && />Turn on</.test(html), 'Turn on');
+});
+atest('ST5: Setup › Projects shows the project label in the head (Main Contract and Additional Works)', async () => {
+  const slot = { hidden: false, children: { length: 1 }, classList: { contains: () => true } };
+  const host = { innerHTML: '', hidden: false, parentElement: slot };
+  const { sb, seen } = loadWith({ wr_office_folders: [{ work_folder_id: 'F', name: 'Main', is_main: true, has_boq: true, enabled: true, now: 0, hold: 0, needs: 0 },
+                                                      { work_folder_id: 'K', name: 'Kitchen', is_main: false, has_boq: true, enabled: true, now: 0, hold: 0, needs: 0 }],
+    wr_setup: ST_SETUP() }, { currentUserRole: 'owner' });
+  sb.document = { getElementById: () => host };
+  const sec = sb.WR.setupSection({ folder_id: 'P', name: 'Proj' }, { panel: {} });
+  await sec.mount();
+  sec.onClick({ closest: (s) => s === '[data-wr-edit]' ? { dataset: { wrEdit: 'F' }, disabled: false } : null });
+  for (let i = 0; i < 10 && !seen.pageOpts; i++) await tick();
+  eq(seen.pageOpts.title, 'Proj · Main Contract', 'main');
+  seen.pageOpts = null;
+  sec.onClick({ closest: (s) => s === '[data-wr-edit]' ? { dataset: { wrEdit: 'K' }, disabled: false } : null });
+  for (let i = 0; i < 10 && !seen.pageOpts; i++) await tick();
+  eq(seen.pageOpts.title, 'Proj · Kitchen', 'Additional Works');
+});
+atest('NB1: step 1 numbers each cost item (1, 2…) and each scope (1.1, 1.2…) in BOQ order; counts are quiet', async () => {
+  const { html } = await setupAt(1);
+  ok(/<span class="wrs-setup-num">1<\/span>Arch/.test(html) && /<span class="wrs-setup-num">2<\/span>Elec/.test(html), 'cost items numbered');
+  ok(html.indexOf('>1.1<') < html.indexOf('>1.2<') && html.indexOf('>1.2<') < html.indexOf('>2.1<'), 'scopes numbered in order');
+  ok(/<span class="wrs-setup-idx">1\.1<\/span>A</.test(html) && /<span class="wrs-setup-idx">2\.1<\/span>X</.test(html), 'number before the name');
+  ok(/<strong class="wrs-setup-n is-some">2 items<\/strong>/.test(html) && /<strong class="wrs-setup-n is-some">1 item<\/strong>/.test(html), 'requested items stand out');
+  ok(/<span class="wrs-setup-n is-none"[^>]*>–<\/span>/.test(html) && !/open item/.test(html), 'none is a light dash');
+});
+atest('NB2: a scope with no name says so', async () => {
+  const s = ST_SETUP(); s.scopes[1].label = '  ';
+  const { html } = await setupAt(1, { wr_setup: s });
+  ok(/<span class="wrs-setup-idx">1\.2<\/span><span class="wrs-setup-noname">\(no name in the BOQ\)<\/span>/.test(html), html.slice(html.indexOf('1.2') - 40, html.indexOf('1.2') + 120));
+});
+atest('NB3: one summary line: cost items, scopes and items requested (singular, plural, none)', async () => {
+  let { html } = await setupAt(1);
+  ok(/<p class="wrs-setup-sum">2 cost items · 3 scopes · 3 items requested<\/p>/.test(html), 'plural');
+  const one = ST_SETUP(); one.scopes = [Object.assign({}, one.scopes[2])];
+  ({ html } = await setupAt(1, { wr_setup: one }));
+  ok(/1 cost item · 1 scope · 1 item requested/.test(html), 'singular');
+  const none = ST_SETUP(); none.scopes.forEach(x => { x.open_items = 0; });
+  ({ html } = await setupAt(1, { wr_setup: none }));
+  ok(/2 cost items · 3 scopes · nothing requested yet/.test(html), 'none');
+});
+atest('NB4: step 3 uses the same numbers and quiet counts beside the tick boxes; step 2 numbers its rows', async () => {
+  const three = (await setupAt(3)).html;
+  ok(/data-wr-start="b"> <span class="wrs-setup-idx">1\.2<\/span>B/.test(three), 'tick box, number, name');
+  ok(/<span class="wrs-setup-num">2<\/span>Elec/.test(three) && /wrs-setup-sum/.test(three), 'numbered cards + summary');
+  const two = (await setupAt(2)).html;
+  ok(/<span class="wrs-setup-idx">1\.1<\/span>A/.test(two) && /<span class="wrs-setup-idx">2\.1<\/span>X/.test(two), 'step 2 rows numbered');
 });
 test('X7: every JS / CSS file Work Readiness changed is cache-busted on or after 29 Nov 2026', () => {
   const html = read(path.join(ROOT, 'admin.html'));
@@ -713,6 +1315,46 @@ test('X7: every JS / CSS file Work Readiness changed is cache-busted on or after
     ok(vs.length === 1, f + ': ' + vs.length + ' tags');
     ok(vs[0] >= '20261129a', f + ' still at ' + vs[0]);
   }
+});
+test('X7b: every file the video-layout Scopes page changed is cache-busted on or after 1 Dec 2026', () => {
+  const html = read(path.join(ROOT, 'admin.html'));
+  for (const f of ['css/purchasing-admin.css', 'css/requests-admin.css', 'css/split-view.css', 'js/split-view.js', 'js/purchasing-admin-record.js',
+                   'js/work-readiness.js', 'js/work-readiness-page.js', 'js/work-readiness-screen.js', 'js/work-readiness-setup.js']) {
+    const vs = [...html.matchAll(new RegExp(f.replace(/[.]/g, '\\.') + '\\?v=(\\d{8}[a-z]?)', 'g'))].map(m => m[1]);
+    ok(vs.length === 1, f + ': ' + vs.length + ' tags');
+    ok(vs[0] >= '20261201a', f + ' still at ' + vs[0]);
+  }
+});
+// Materials Quotation (0127): a scope's pop-up opens Materials Quotation on that scope.
+async function scopePopUp(items, withMq) {
+  const detail = { card: { sub_item_id: 'b', label: 'Ceiling Works', state: 'not_started', teams: [], positions: [], pct: 40 }, history: [], items };
+  const { sb, seen } = loadWith(Object.assign({}, ONE_FOLDER, { wr_scopes_view: X4_VIEW(), wr_counts: { needs_scope: 0 }, wr_scope_detail: detail }));
+  const SVo = sb.SplitView, RAo = sb.RequestsAdmin;
+  SVo.lbtn = (label, attrs) => '<button ' + (attrs || '') + '>' + label + '</button>';
+  SVo.panelHtml = (p) => { seen.panel = p; return ''; };
+  RAo.state = {}; RAo.views = withMq ? { reqQuotation: () => {} } : {};
+  sb.switchView = (v) => { seen.switched = v; };
+  let closed = 0; SVo.closePop = () => { closed++; };
+  const cmp = { handlers: {}, addEventListener(k, f) { this.handlers[k] = f; } };
+  await sb.WorkReadinessScreen.render(fakeHost());
+  seen.render.onSelect('s:b', { dataset: { svId: '1' }, isConnected: true, innerHTML: '', querySelector: (s) => s === '[data-wr-compare]' ? cmp : null }, {});
+  for (let i = 0; i < 8 && !seen.panel; i++) await tick();
+  return { seen, RAo, cmp, closed: () => closed };
+}
+atest('MQ1: Compare prices on a scope with items opens Materials Quotation on that scope (no price, no mq_ call)', async () => {
+  const { seen, RAo, cmp, closed } = await scopePopUp([{ line_id: 'l1', description: 'Cement', unit: 'bag', still_to_buy: 3, state: 'hold' }], true);
+  ok(/data-wr-compare/.test(seen.panel.actions) && /Compare prices/.test(seen.panel.actions), seen.panel.actions);
+  cmp.handlers.click();
+  eq(RAo.state.mqScope, { work_id: 'F', sub_item_id: 'b', label: 'Ceiling Works' }, 'hand-off');
+  eq(seen.switched, 'reqQuotation', 'opens the screen');
+  ok(closed() >= 1, 'closes the scope pop-up first');
+  ok(!/\bmq_[a-z_]+/.test(read(path.join(JS_DIR, 'work-readiness-screen.js'))), 'work-readiness-screen.js names no mq_ function');
+});
+atest('MQ2: no Compare prices for a scope with no items, or before Materials Quotation is loaded', async () => {
+  const a = await scopePopUp([], true);
+  ok(!/Compare prices/.test(a.seen.panel.actions || ''), 'no items');
+  const b = await scopePopUp([{ line_id: 'l1', description: 'Cement', unit: 'bag', still_to_buy: 3, state: 'hold' }], false);
+  ok(!/Compare prices/.test(b.seen.panel.actions || ''), 'module not loaded');
 });
 test('X8: css: the setup chip sets its font parts one by one (no invalid "font: 600 13px inherit")', () => {
   const css = read(path.join(ROOT, 'css/requests-admin.css'));

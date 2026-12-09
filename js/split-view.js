@@ -203,6 +203,9 @@
             '<div class="sv-card-title">' + esc(r.title) + '</div>' +
             (r.sub ? '<div class="sv-card-sub">' + esc(r.sub) + '</div>' : '') +
             (r.meta ? '<div class="sv-card-meta">' + esc(r.meta) + '</div>' : '') +
+            // r.extra: the screen's own content (already escaped), e.g. supplier
+            // choices; a press on its controls is the screen's, not "open card".
+            (r.extra ? '<div class="sv-card-extra" data-sv-own>' + r.extra + '</div>' : '') +
             (r.dots ? '<div class="sv-dots">' + dotsOf(r.dots).map(d =>
                 '<span class="sv-dot sv-dot--' + d.tone + '" title="' + esc(d.label) + '">' + esc(d.ch) + '</span>').join('') + '</div>' : '') +
             '<div class="sv-card-foot">' +
@@ -477,7 +480,8 @@
             esc(o.label) + '</button>').join('') + '</div>' : '';
         const tiles = (cfg.tiles || []).length ? '<div class="sv-tiles">' + cfg.tiles.map(t =>
             '<button type="button" class="sv-tile' + (t.tab === cfg.tab ? ' is-on' : '') + '" data-sv-tile="' + esc(t.tab || '') + '">' +
-              '<span class="sv-tile-n sv-tone-' + esc(t.tone || 'ink') + '">' + esc(t.n) + '</span><span class="sv-tile-label">' + esc(t.label) + '</span></button>').join('') + '</div>' : '';
+              '<span class="sv-tile-n sv-tone-' + esc(t.tone || 'ink') + '">' + esc(t.n) + '</span><span class="sv-tile-label">' + esc(t.label) + '</span>' +
+              (t.hint ? '<span class="sv-tile-hint">' + esc(t.hint) + '</span>' : '') + '</button>').join('') + '</div>' : '';
         const legend = (cfg.legend || []).length ? '<div class="sv-legend">' + cfg.legend.map(l =>
             '<span class="sv-legend-item"><span class="sv-dot sv-dot--' + esc(l.tone) + '"></span>' + esc(l.label) + '</span>').join('') + '</div>' : '';
         const ticked = cfg.tickBar ? (cfg.tickBar.count != null ? cfg.tickBar.count : tickCount(cfg.groups)) : 0;
@@ -487,11 +491,13 @@
             '<div class="sv">' +
               '<div class="sv-head">' +
                 '<div class="sv-head-text">' +
+                  (cfg.kicker ? '<div class="sv-kicker sv-head-kicker">' + esc(cfg.kicker) + '</div>' : '') +
                   '<h2 class="sv-title">' + esc(cfg.title) + '</h2>' +
                   (cfg.sub ? '<div class="sv-sub">' + esc(cfg.sub) + '</div>' : '') +
                 '</div>' +
                 (cfg.live ? '<span class="sv-live"><span class="sv-live-dot"></span>' + esc(cfg.live) + '</span>' : '') +
                 seg +
+                (cfg.headHtml ? '<div class="sv-head-actions">' + cfg.headHtml + '</div>' : '') +
                 ((cfg.more || []).length ? '<div class="sv-more"><button type="button" class="sv-more-btn" data-sv-more-toggle aria-haspopup="menu" aria-expanded="false">More<i data-lucide="ellipsis"></i></button>' + menuHtml(cfg.more) + '</div>' : '') +
                 (prim ? '<button type="button" class="sv-primary" data-sv-primary>' +
                     (primIcon ? '<i data-lucide="' + esc(primIcon) + '"></i>' : '') + esc(prim.label) + '</button>' : '') +
@@ -574,6 +580,7 @@
                 if (card) show(card.dataset.id, true);
                 return;
             }
+            if (e.target.closest('[data-sv-own] button, [data-sv-own] a, [data-sv-own] input, [data-sv-own] label, [data-sv-own] select')) return;
             const card = e.target.closest('.sv-card');
             if (!card) return;
             if (card.dataset.id === m.current && popOwner() === cfg.key) closePop();

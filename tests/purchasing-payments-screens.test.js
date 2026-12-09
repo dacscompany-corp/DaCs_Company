@@ -165,6 +165,98 @@ test('R7 in the report: an entry voided later stays on its day, marked; the void
   }
 });
 
+// ── The Daily report grouped by kind (design B, owner 9 Dec 2026) ──
+// The 9 Dec 2026 report the owner sent: ₱28,221 opening, ₱3,000 in,
+// ₱31,448 out (a ₱20,000 void among it), closing ₱227 short.
+const DEC9 = { from: '2026-12-09', to: '2026-12-09', days: [{ day: '2026-12-09', opening: 28221, closing: -227,
+  received: [{ amount: 3000, method: 'gcash' }], refunds_in: [],
+  payments: [{ amount: 998, supplier: null, items: ['DaCs Delivery'], projects: ['J. Apo Residence'], purchase_status: 'void' },
+             { amount: 998, supplier: null, items: ['DaCs Delivery'], projects: ['J. Apo Residence'] },
+             { amount: 100, supplier: null, items: ['DaCs Delivery'], projects: ['Eagle Residence'] },
+             { amount: 944, supplier: null, items: ['DaCs Delivery'], projects: ['J. Apo Residence'] }],
+  spends: [{ id: 'a', kind: 'overhead', amount: 80, label: 'Delivery Fee', place: 'Prado Residence' },
+           { id: 'b', kind: 'overhead', amount: 1000, label: 'Sako', place: 'J. Apo Residence' },
+           { id: 'c', kind: 'overhead', amount: 105, label: 'Dacs Delivery', place: 'J. Apo Residence' }],
+  returns: [{ amount: 7223, handed_on: '2026-12-09' }],
+  reversals: [{ what: 'Petty cash given', entry_day: '2026-11-18', amount: 20000, effect: -20000, reason: 'done' }] }] };
+
+test('grouped report: the owner\'s 9 Dec report walks from ₱28,221 to ₱0 held, ₱227 short', () => {
+  const g = pa.reportGroups(DEC9);
+  eq(g.groups.map(x => [x.title, x.total, x.rows.length]), [['Money in', 3000, 1], ['Paid to suppliers', -3040, 4],
+     ['Paid overhead', -1185, 3], ['Returned to the owner', -7223, 1], ['Voids', -20000, 1]]);
+  eq([g.opening, g.closing, g.held, g.shortfall, g.diff, g.totalOut, g.entries], [28221, -227, 0, 227, 0, 31448, 10]);
+  eq(g.outs.map(o => o.key + ' ' + o.pctText), ['supplier 10%', 'overhead 4%', 'returned 23%', 'void 64%']);
+  const sup = g.groups[1].rows[0];
+  eq([sup.main, sup.sub, sup.places, sup.tags.map(t => t.text)], ['DaCs Delivery', 'No supplier', ['J. Apo Residence'], ['Purchase voided']]);
+  eq(g.groups[4].rows[0].main, 'Petty cash received of 18 Nov 2026', 'a voided issue reads as its entry row does');
+  eq([g.groups[3].rows[0].main, g.multiDay], ['Handed over 9 Dec 2026', false]);
+});
+test('grouped report: the same entries and pesos as the day-by-day rows, and every walk reaches the server\'s closing', () => {
+  const reps = [DEC9,
+    { days: [
+      { day: '2026-10-19', opening: 0, closing: 5000, received: [{ amount: 5000, method: 'cash', note: 'run 1' }], refunds_in: [], payments: [], returns: [] },
+      { day: '2026-10-20', opening: 5000, closing: -300, received: [], refunds_in: [],
+        payments: [{ amount: 5300, supplier: 'Wilcon, Malolos', items: ['Cement', 'Sand'], projects: ['Barlin'], warehouse: false }], returns: [] }] },
+    { days: [
+      { day: '2026-10-20', opening: 1000, closing: 700, received: [], refunds_in: [], returns: [], reversals: [],
+        payments: [{ amount: 300, supplier: 'Wilcon', items: ['Cement'], projects: ['Barlin'], voided_on: '2026-10-22' }] },
+      { day: '2026-10-22', opening: 700, closing: 0, received: [], refunds_in: [], payments: [], returns: [],
+        reversals: [{ what: 'Paid to supplier', entry_day: '2026-10-20', amount: 300, effect: 300, reason: 'double entry' },
+                    { what: 'Petty cash given', entry_day: '2026-10-18', amount: 1000, effect: -1000, reason: 'given twice' }] }] },
+    { days: [{ day: '2026-11-18', opening: 500, closing: 18880, received: [{ amount: 20000, method: 'gcash', disputed: true }], refunds_in: [], payments: [],
+      spends: [{ id: 's1', kind: 'payroll', amount: 1000, label: 'Juan · Mason', place: 'Sulit Residence', split_group: 'g1' },
+               { id: 's2', kind: 'payroll', amount: 500, label: 'Juan · Mason', place: 'Sulit Residence', split_group: 'g1' },
+               { id: 's3', kind: 'overhead', amount: 120, label: 'Delivery Fee', place: 'Company overhead' }], returns: [],
+      reversals: [] }, { day: '2026-11-19', opening: 18880, closing: 15910, received: [], refunds_in: [], spends: [], returns: [], reversals: [],
+      payments: [{ amount: 2970, supplier: 'Ace', items: [], projects: [], warehouse: true }] }] }];
+  for (const rep of reps) {
+    const g = pa.reportGroups(rep);
+    const rows = pa.reportRows(rep).filter(r => r.held == null);
+    const all = g.groups.flatMap(x => x.rows);
+    eq(all.length, rows.length, 'one grouped row per entry row');
+    const sum = (xs) => Math.round(xs.reduce((s, v) => s + v, 0) * 100) / 100;
+    eq(sum(all.map(r => r.amount)), sum(rows.map(r => (r.amountIn === '' ? 0 : r.amountIn) - (r.amountOut === '' ? 0 : r.amountOut))), 'same pesos');
+    eq(g.diff, 0, 'the walk reaches the closing');
+    eq(g.groups.reduce((s, x) => s + x.total, 0), g.net);
+  }
+  const r7 = pa.reportGroups(reps[2]);
+  eq(r7.groups.map(x => x.key), ['supplier', 'void'], 'groups keep their order and skip empty kinds');
+  eq(r7.groups[1].rows.map(r => r.amount), [300, -1000], 'a void is signed by its effect on cash held');
+  eq(r7.groups[0].rows[0].tags.map(t => t.text), ['Voided on 22 Oct 2026'], 'voided later: still counted on its day, marked');
+  eq([r7.multiDay, r7.held, r7.shortDays], [true, 0, []]);
+  eq(r7.outs.map(o => o.key + ' ' + o.amount), ['supplier 300', 'void 1000'], 'a void that took money out is money out');
+  const two = pa.reportGroups(reps[1]);
+  eq([two.held, two.shortfall, two.shortDays], [0, 300, []]);
+  const lab = pa.reportGroups(reps[3]);
+  eq(lab.groups.map(x => [x.key, x.total]), [['in', 20000], ['supplier', -2970], ['labor', -1500], ['overhead', -120]]);
+  eq(lab.groups[0].rows[0].tags.map(t => t.text), ['Buyer says not received']);
+  eq([lab.groups[1].rows[0].main, lab.groups[1].rows[0].places], ['Ace', ['Warehouse']], 'no items: the supplier is the line');
+  eq(lab.groups[2].rows.length, 1, 'a split payroll entry is one line');
+  eq(pa.reportGroups({ days: [{ day: '2026-10-01', opening: -50, closing: -20, received: [{ amount: 30, method: 'cash' }] },
+                              { day: '2026-10-02', opening: -20, closing: 10, received: [{ amount: 30, method: 'cash' }] }] }).shortDays,
+     ['2026-10-01'], 'an earlier day that ended short is named');
+  eq([pa.niceDay('2026-12-09'), pa.niceDay('2026-01-31', false)], ['9 Dec 2026', '31 Jan'], 'a calendar day from its parts');
+});
+test('grouped report on screen: opens By kind, Day by day shows the ledger, Print keeps the ledger, every word escaped', () => {
+  const cash = read('js/purchasing-admin-cash.js');
+  const panel = cash.slice(cash.indexOf('async function reportPanel('), cash.indexOf('function reportTable('));
+  ok(/view: 'kind'/.test(panel), 'opens grouped by kind');
+  ok(panel.includes('>By kind<') && panel.includes('>Day by day<') && /data-view="day"/.test(panel), 'the switch');
+  ok(/byDay \? table : reportGrouped\(rep\)/.test(panel), 'Day by day is the same ledger table');
+  ok(/'<h2>Petty cash — ' \+ esc\(rep\.name\) \+ '<\/h2>[\s\S]*?\+ table \+/.test(panel), 'Print keeps the day-by-day table');
+  ok(/att-btn att-btn--primary" data-pdf/.test(panel), 'Download PDF is the main button');
+  const grouped = cash.slice(cash.indexOf('function reportGrouped('));
+  ok(grouped.includes('PA.reportGroups(rep)'), 'the figures come from the pure half');
+  ok(grouped.includes('Unreconciled shortfall') && grouped.includes('Where the money went'), 'the rail');
+  // Every value from the server goes through esc(): no raw r.main / r.sub / p / t.text / x.title.
+  ok(!/\+ (r\.main|r\.sub|p|t\.text|x\.title) \+/.test(grouped), 'a server word is put on screen unescaped');
+  const css = read('css/purchasing-admin.css');
+  ['.pur-dr-rail', '.pur-dr-groups', '.pur-dr-row', '.pur-dr-bar', '.pur-dr-short'].forEach(c => ok(css.includes(c + ' '), c + ' styled'));
+  const html = read('admin.html');
+  ok(!html.includes('purchasing-admin-cash.js?v=20261209a') && !html.includes('purchasing-admin-core.js?v=20261126a') &&
+     !html.includes('purchasing-admin.css?v=20261201a'), 'the three files are re-fetched');
+});
+
 test('F5: a reversal is named with the words of the entry it undoes', () => {
   // The server names its reversals ('what'); the report must use the entry rows' own labels.
   const sql = read('supabase/migrations/0102_purchase_payments.sql');

@@ -87,6 +87,12 @@
             : 'Why buy it before it has a scope?';
     }
 
+    // The warning above Record purchase's reason box: a warning, not a block.
+    function earlyWarning(scopeName) {
+        return (scopeName ? scopeName + ' hasn\'t started yet.' : 'It has no scope yet.') +
+            ' You can still buy it. The owner will see who bought early and why.';
+    }
+
     // lines: items that may carry scope = { state: 'now'|'hold' }. A line with
     // no scope counts as now (nothing holds it).
     function filterLines(lines, mode) {
@@ -190,6 +196,9 @@
             esc(o.label) + '</span><span class="req-muted"> ' + esc(o.cost_label || '') + (o.fits ? ' · fits this request' : '') + '</span></label>').join('');
     }
 
+    // Tag a line with one scope (the Lines-to-tag cards' one-click picks).
+    const tagLine = (op, lineId, subItemId) => rpc('wr_tag_line', { p_op: op, p_line: lineId, p_sub_item: subItemId });
+
     // Tag a line with the scope chosen in a form made by choiceHtml; throws if none.
     async function tagFromForm(form, lineId, op) {
         const pick = form.querySelector('input[name=scope]:checked');
@@ -236,8 +245,8 @@
         return saved === true;
     }
 
-    root.WR = { WORDS, ERRORS, errorMessage, serverMissing, chip, reasonLabel, filterLines, shopSwitch, newOp, rpc, lineStates,
-                choiceHtml, tagFromForm, pickScope, record, correct, replace, boughtEarly, addReason, counts, navCount, phoneStarts, PHONE_STARTS_MAX, markSeen };
+    root.WR = { WORDS, ERRORS, errorMessage, serverMissing, chip, reasonLabel, earlyWarning, filterLines, shopSwitch, newOp, rpc, lineStates,
+                choiceHtml, tagFromForm, tagLine, pickScope, record, correct, replace, boughtEarly, addReason, counts, navCount, phoneStarts, PHONE_STARTS_MAX, markSeen };
 
     // The red "needs you" count on Requests › Scopes: items that still need a scope.
     if (root.NavCounts) {

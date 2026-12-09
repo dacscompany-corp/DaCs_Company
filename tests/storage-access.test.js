@@ -83,6 +83,11 @@ const FOLDERS = {
   // 0116: PM payment photos — the generic office rule (owner / staff), the same access as the
   // payment rows themselves; never clients. 0116 adds no storage rule.
   paymentReceipts: 'admin',
+  // 0127: uploaded supplier price lists (Materials Quotation) — the generic office rule
+  // (owner / staff), like tools; workers and clients never. 0127 adds no storage rule.
+  supplierPrices: 'admin',
+  // 0130: Site Daily Report photos — the assigned supervisor writes; that company's office and the assigned supervisor read (sr_file_ok).
+  siteReports: 'siteReports',
 };
 const OWNER_ONLY_SQL = "('quotations', 'reimbursementReceipts')";
 const CLIENT_PROJECT_SQL = "('weeklyBillReceipts', 'procurementReceipts', 'accomplishmentReports', 'projectTerms')";
@@ -206,6 +211,27 @@ test('purchase receipts are buyer-locked (0097): buyers of THAT company only, be
   const from = sql.lastIndexOf('create policy "uploads_admin_update"');
   const upd = sql.slice(from, sql.indexOf(');', from) + 2);
   ok(upd.includes("split_part(name, '/', 1) = 'purchases'") && upd.includes('pur_buyer()'), 'overwrite policy is not buyer-locked for purchases');
+});
+
+test('0130: siteReports goes through sr_file_ok first in both rules', () => {
+  const r = lastFn('uploads_can_read');
+  const w = lastFn('uploads_can_write');
+  ok(r.includes("v_folder = 'siteReports' then\n    return sr_file_ok(p_name, false);"), 'read rule for siteReports missing or reshaped');
+  ok(w.includes("v_folder = 'siteReports' then\n    return sr_file_ok(p_name, true);"), 'write rule for siteReports missing or reshaped');
+  ok(r.indexOf("v_folder = 'siteReports'") < r.indexOf('p_owner_id = v_uid::text then return true'), 'read: siteReports must precede the uploader read-back');
+  ok(r.indexOf("v_folder = 'siteReports'") < r.indexOf('if is_owner() or is_staff() then return true'), 'read: siteReports must precede the generic rule');
+  ok(w.indexOf("v_folder = 'siteReports'") < w.indexOf('if is_owner() or is_staff() then return true'), 'write: siteReports must precede the generic rule');
+});
+
+test("0130: a site report photo is never overwritten (latest uploads_admin_update, USING and WITH CHECK)", () => {
+  const sql = allRules();
+  const from = sql.lastIndexOf('create policy "uploads_admin_update"');
+  const upd = sql.slice(from, sql.indexOf(');', from) + 2);
+  const line = "split_part(name, '/', 1) = 'siteReports' then false";
+  const first = upd.indexOf(line);
+  ok(first !== -1, 'siteReports is not mapped to false in the overwrite policy');
+  ok(upd.indexOf(line, first + 1) !== -1, 'siteReports must be false in BOTH the USING and the WITH CHECK clause');
+  ok(upd.indexOf(line) < upd.indexOf('else (is_owner() or is_staff())'), 'the siteReports case must come before the generic office branch');
 });
 
 test('petty-cash return photos are locked to the main owner and their uploader (0102, R13), before every other rule', () => {

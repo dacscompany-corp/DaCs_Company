@@ -702,3 +702,90 @@
 .wr-row { padding: 8px 0; border-bottom: 1px solid #ECECEA; }
 .wr-chip { border: 1px solid #DCDCDA; background: #fff; border-radius: 999px; padding: 4px 10px; margin: 2px 0; font-weight: 600; font-size: 13px; font-family: inherit; color: #3A3A3C; cursor: pointer; }
 .wr-chip.is-on { border-color: #1A5C3A; background: #EAF2EC; color: #1A5C3A; }
+
+/* ── Requests › Scopes in the video layout (1 Dec 2026): a table per cost item, a switch per scope ── */
+.wrs-head-btn { display: inline-flex; align-items: center; gap: 6px; }
+.wrs-off-chip { display: inline-flex; align-items: center; font-size: 12px; font-weight: 600; color: #55555A; background: #EDEDE8; border-radius: 999px; padding: 4px 10px; }
+.wrs-head-btn .sv-tab-n { margin-left: 2px; }
+.wrs-table { background: #fff; border: 1.5px solid #E5E5E5; border-radius: 16px; overflow: hidden; margin: 0 0 14px; }
+.wrs-ci { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 12px 18px; background: #F7F7F4; border-bottom: 1px solid #ECECEA; }
+.wrs-ci-title { margin: 0; font-family: inherit; font-size: 13.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #1C1C1E; }
+.wrs-ci-right { display: flex; align-items: center; gap: 10px; }
+.wrs-ci-meta { font-size: 13px; color: #6C6C70; font-weight: 600; }
+.wrs-ci-empty { padding: 14px 18px; color: #6C6C70; font-size: 14px; }
+.wrs-row { display: grid; grid-template-columns: minmax(180px, 1.6fr) minmax(130px, 1fr) minmax(130px, 1fr) minmax(170px, 1.2fr) auto; align-items: center; gap: 14px; padding: 12px 18px; border-top: 1px solid #F0F0EE; }
+.wrs-ci + .wrs-row { border-top: 0; }
+.wrs-row-name { all: unset; cursor: pointer; font-weight: 700; font-size: 15px; color: #1C1C1E; }
+.wrs-row-name:hover, .wrs-row-name:focus-visible { color: #1A5C3A; text-decoration: underline; }
+.wrs-row-sub { font-size: 13px; color: #6C6C70; margin-top: 2px; }
+.wrs-row-history { margin-left: 6px; font-size: 13px; }
+.wrs-row-pct { font-size: 12.5px; color: #6C6C70; margin-bottom: 5px; }
+.wrs-bar { max-width: 200px; height: 5px; border-radius: 999px; background: #ECECEA; overflow: hidden; }
+.wrs-bar span { display: block; height: 100%; background: #8A8A8E; border-radius: 999px; }
+.wrs-count { font-weight: 700; font-size: 14.5px; }
+.wrs-count--now { color: #1A5C3A; }
+.wrs-count--hold { color: #7C5E2A; }
+.wrs-count--none { color: #6C6C70; font-weight: 600; }
+.wrs-row-early { font-size: 12.5px; color: #7C5E2A; margin-top: 2px; }
+.wrs-row-state { text-align: right; }
+.wrs-state { display: inline-flex; align-items: center; gap: 5px; font-weight: 700; font-size: 14px; }
+.wrs-state i, .wrs-state svg { width: 15px; height: 15px; }
+.wrs-state--started { color: #1A5C3A; }
+.wrs-state--not { color: #7C5E2A; }
+.wrs-row-by { font-size: 12.5px; color: #6C6C70; margin-top: 2px; }
+.wrs-switch { border: 1px solid #DCDCDA; border-radius: 999px; padding: 6px 12px; background: #fff; white-space: nowrap; }
+.wrs-switch[aria-checked="true"] { border-color: #1A5C3A; }
+.wrs-shoprow, .wrs-tagcard { display: grid; align-items: center; gap: 14px; padding: 12px 18px; background: #fff; border: 1.5px solid #E5E5E5; border-radius: 14px; margin-bottom: 8px; }
+.wrs-shopbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.wrs-shoprow { grid-template-columns: minmax(180px, 1.6fr) minmax(150px, 1.2fr) auto auto; }
+.wrs-shop-name { font-weight: 700; font-size: 15px; }
+.wrs-shop-scope { font-size: 14px; color: #3A3A3C; }
+.wrs-tagcard { grid-template-columns: 1fr auto; }
+.wrs-tag-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 15px; }
+.wrs-tag-why { font-size: 13.5px; color: #3A3A3C; margin-top: 4px; }
+.wrs-tag-act { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.wrs-pick { border-color: #1A5C3A; color: #1A5C3A; }
+@media (max-width: 1000px) {
+    .wrs-row { grid-template-columns: minmax(160px, 1.4fr) minmax(120px, 1fr) minmax(150px, 1fr) auto; }
+    .wrs-row-boq { grid-column: 1 / -1; order: 9; }
+}
+@media (max-width: 760px) {
+    .wrs-row, .wrs-shoprow, .wrs-tagcard { grid-template-columns: 1fr auto; }
+    .wrs-row-count, .wrs-row-state, .wrs-shop-scope, .wrs-shop-chip { grid-column: 1 / -1; text-align: left; }
+}
+
+/* ── The setup steps in the video layout (1 Dec 2026): step bar, cards per cost item, tiles ── */
+.wrs-steps { list-style: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin: 0 0 14px; padding: 0; }
+.wrs-steps li { display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 5px; border-radius: 999px; background: #F4F4F1; color: #6C6C70; font-weight: 600; font-size: 13px; }
+.wrs-steps li.is-on { background: #EAF2EC; color: #1A5C3A; }
+.wrs-steps li.is-done { color: #3A3A3C; }
+.wrs-step-n { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 1px solid #DCDCDA; font-size: 12px; }
+.wrs-steps li.is-on .wrs-step-n, .wrs-steps li.is-done .wrs-step-n { background: #1A5C3A; border-color: #1A5C3A; color: #fff; }
+.wrs-setup-title { margin: 4px 0 4px; font-family: inherit; font-size: 20px; font-weight: 700; color: #1C1C1E; }
+.wrs-setup-sub { margin: 0 0 14px; font-size: 13.5px; color: #6C6C70; }
+.wrs-setup-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; align-items: stretch; }
+.wrs-setup-card { background: #fff; border: 1.5px solid #E5E5E5; border-radius: 14px; padding: 12px 14px; }
+.wrs-setup-card-title { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #3A3A3C; margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid #F0F0EE; }
+.wrs-setup-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 10px; padding: 5px 0; }
+.wrs-setup-name { font-weight: 600; font-size: 14px; color: #1C1C1E; display: inline-flex; align-items: flex-start; gap: 6px; line-height: 1.35; }
+.wrs-setup-name input { width: 16px; height: 16px; accent-color: #1A5C3A; }
+.wrs-setup-n { font-size: 12.5px; white-space: nowrap; padding-top: 1px; }
+.wrs-setup-n.is-some { color: #1A5C3A; font-weight: 700; }
+.wrs-setup-n.is-none { color: #B5B5B0; }
+.wrs-setup-num { display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px; border-radius: 50%; background: #1A5C3A; color: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: 0; flex: none; }
+.wrs-setup-idx { display: inline-block; min-width: 30px; margin-right: 4px; font-size: 12px; font-weight: 600; color: #8A8A8E; font-variant-numeric: tabular-nums; }
+.wrs-setup-noname { font-style: italic; font-weight: 500; color: #8A8A8E; }
+.wrs-setup-sum { margin: -6px 0 14px; font-size: 13.5px; font-weight: 600; color: #3A3A3C; }
+.wrs-setup-tick { cursor: pointer; }
+.wrs-setup-locked { grid-column: 1 / -1; font-size: 12px; color: #1A5C3A; }
+.wrs-setup-who-list { background: #fff; border: 1.5px solid #E5E5E5; border-radius: 14px; padding: 4px 14px; margin-bottom: 12px; }
+.wrs-setup-who { display: grid; grid-template-columns: minmax(150px, 1fr) 3fr; gap: 12px; align-items: start; }
+.wrs-setup-who:last-child { border-bottom: 0; }
+.wrs-setup-who-name { display: flex; flex-direction: column; gap: 2px; }
+.wrs-setup-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.wrs-setup-tile { background: #fff; border: 1.5px solid #E5E5E5; border-radius: 14px; padding: 14px 16px; }
+.wrs-setup-tile-n { font-family: var(--mono, 'IBM Plex Mono', monospace); font-size: 28px; font-weight: 500; }
+.wrs-setup-tile-l { font-size: 14px; color: #55555A; font-weight: 500; }
+.wrs-setup-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 1px solid #ECECEA; }
+.wrs-setup-foot-right { display: flex; gap: 8px; }
+@media (max-width: 760px) { .wrs-setup-who { grid-template-columns: 1fr; } .wrs-setup-tiles { grid-template-columns: 1fr; } .wrs-steps { justify-content: flex-start; } }

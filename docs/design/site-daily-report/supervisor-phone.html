@@ -1,0 +1,177 @@
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Playfair+Display:wght@600&display=swap');
+.sr-row{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.sr-col{display:flex;flex-direction:column;align-items:center}
+.sr-phone{width:292px;border:10px solid #1c1c1e;border-radius:38px;background:#f4f3ef;overflow:hidden;font-family:'Barlow',system-ui,sans-serif;color:#1c1c1e;box-shadow:0 10px 30px rgba(0,0,0,.18);text-align:left}
+.sr-status{display:flex;justify-content:space-between;padding:6px 18px 2px;background:#0f6342;color:#fff;font-size:11px;font-weight:600}
+.sr-head{background:#0f6342;color:#fff;padding:6px 16px 14px}
+.sr-head .t{font-size:11px;opacity:.8;letter-spacing:.04em}
+.sr-head h4{font-family:'Playfair Display',Georgia,serif;font-size:19px;margin:2px 0 1px;font-weight:600}
+.sr-head small{font-size:12px;opacity:.85}
+.sr-body{padding:10px 12px;height:540px;overflow:hidden;position:relative}
+.sr-card{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:8px;border:1px solid #e4e2da}
+.sr-label{font-size:10px;letter-spacing:.07em;text-transform:uppercase;color:#6c6c70;font-weight:700;margin:10px 2px 5px}
+.sr-label em{font-style:normal;text-transform:none;letter-spacing:0;font-weight:500;color:#0f6342}
+.sr-btn{display:block;width:100%;background:#0f6342;color:#fff;border-radius:10px;padding:10px;font-weight:600;font-size:14px;text-align:center;margin-top:8px}
+.sr-btn.ghost{background:#fff;color:#0f6342;border:1.5px solid #0f6342}
+.sr-pill{display:inline-block;font-size:10.5px;padding:2px 8px;border-radius:999px;font-weight:700;white-space:nowrap}
+.p-red{background:#fde8e6;color:#b3261e}.p-green{background:#e3f1ea;color:#0f6342}.p-amber{background:#fff1d6;color:#8a5a00}.p-blue{background:#e6eefc;color:#1d4ed8}
+.sr-r{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13.5px;font-weight:600}
+.sr-sub{font-size:11.5px;color:#6c6c70;margin-top:2px}
+.sr-line{border-top:1px solid #eeece6;margin:7px 0}
+.sr-seg{display:flex;border:1px solid #d9d6cc;border-radius:7px;overflow:hidden;font-size:10px;font-weight:600;flex-shrink:0}
+.sr-seg span{padding:3px 6px;color:#55555a}.sr-seg .sel{background:#0f6342;color:#fff}.sr-seg .sel.bad{background:#b3261e}
+.sr-why{font-size:11px;color:#b3261e;margin-top:3px}
+.sr-chip{display:inline-block;border:1px solid #d9d6cc;border-radius:999px;padding:3px 10px;font-size:11.5px;margin:0 3px 5px 0;background:#fff;font-weight:500}
+.sr-chip.sel{background:#0f6342;color:#fff;border-color:#0f6342}
+.sr-photo{display:inline-block;width:50px;height:50px;border-radius:8px;background:linear-gradient(135deg,#cfc8b6,#9c9480);margin-right:5px;vertical-align:top}
+.sr-add{display:inline-flex;width:50px;height:50px;border-radius:8px;border:1.5px dashed #b9b4a6;align-items:center;justify-content:center;color:#8a8579;font-size:22px;vertical-align:top}
+.sr-tabs{position:absolute;bottom:0;left:0;right:0;display:flex;border-top:1px solid #e4e2da;background:#fff}
+.sr-tabs div{flex:1;text-align:center;font-size:11px;padding:9px 0 12px;color:#6c6c70;font-weight:500}
+.sr-tabs .on{color:#0f6342;font-weight:700}
+.sr-badge{background:#b3261e;color:#fff;border-radius:999px;font-size:9px;padding:1px 5px;margin-left:3px}
+.sr-steps{display:flex;gap:4px;font-size:10px;font-weight:600;margin-bottom:6px}
+.sr-steps span{background:#fff;border:1px solid #e4e2da;border-radius:6px;padding:2px 6px;color:#6c6c70}
+.sr-steps .on{background:#0f6342;color:#fff;border-color:#0f6342}
+.sr-fade{position:absolute;left:0;right:0;bottom:0;height:120px;background:linear-gradient(rgba(244,243,239,0),#f4f3ef 55%)}
+.sr-sticky{position:absolute;left:12px;right:12px;bottom:12px}
+.sr-prog{height:6px;background:rgba(255,255,255,.3);border-radius:3px;overflow:hidden;margin-top:8px}
+.sr-prog i{display:block;height:100%;width:50%;background:#fff}
+.sr-q{font-family:'Playfair Display',Georgia,serif;font-size:21px;margin:8px 2px 12px;font-weight:600}
+.sr-big{background:#fff;border:1.5px solid #d9d6cc;border-radius:12px;padding:11px 14px;font-size:14.5px;font-weight:600;margin-bottom:7px}
+.sr-big.sel{border-color:#0f6342;background:#e3f1ea;color:#0f6342}
+.sr-text{background:#fff;border:1px solid #d9d6cc;border-radius:10px;padding:9px 11px;font-size:12.5px;color:#1c1c1e;min-height:44px}
+.sr-two{display:flex;gap:8px}.sr-two .sr-btn{flex:1}
+.sr-cap{font-size:12.5px;color:var(--text-secondary);margin-top:10px;max-width:292px;text-align:center}
+.sr-tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--text-secondary);margin-bottom:8px}
+</style>
+
+<h2>Supervisor's iPhone: which report layout feels right?</h2>
+<p class="subtitle">On the left is the home screen, which is the same either way. Click <b>A</b> or <b>B</b> for the report itself. All names and numbers are made up.</p>
+
+<div class="sr-row">
+
+  <!-- HOME (context) -->
+  <div class="sr-col">
+    <div class="sr-tag">Home screen (same for both)</div>
+    <div class="sr-phone">
+      <div class="sr-status"><span>4:20</span><span>●●● 5G ▮</span></div>
+      <div class="sr-head">
+        <div class="t">DAC'S SITE REPORT</div>
+        <h4>Good afternoon, Ramon</h4>
+        <small>Saturday, 6 Dec 2026</small>
+      </div>
+      <div class="sr-body">
+        <div class="sr-label">Today's reports</div>
+        <div class="sr-card">
+          <div class="sr-r"><span>Sample Residence</span><span class="sr-pill p-red">Not sent</span></div>
+          <div class="sr-sub">Due 5:00 PM · 8 workers timed in</div>
+          <div class="sr-btn">Start today's report</div>
+        </div>
+        <div class="sr-card">
+          <div class="sr-r"><span>Mabalacat Kiosk</span><span class="sr-pill p-green">Sent 3:12 PM</span></div>
+          <div class="sr-sub">You can still edit until midnight</div>
+        </div>
+
+        <div class="sr-label">My needs from the office</div>
+        <div class="sr-card">
+          <div class="sr-r"><span>Pullout permit (barangay)</span><span class="sr-pill p-blue">Handling</span></div>
+          <div class="sr-sub">Needed Mon 8 Dec · <b>Ana</b> is on it</div>
+          <div class="sr-line"></div>
+          <div class="sr-r"><span>Delivery: sand 3 cu.m</span><span class="sr-pill p-amber">Received</span></div>
+          <div class="sr-sub">Needed Tue 9 Dec · waiting for someone to take it</div>
+          <div class="sr-line"></div>
+          <div class="sr-r"><span>Client: tile colour</span><span class="sr-pill p-green">Done</span></div>
+          <div class="sr-sub">"Client picked beige 30×30." — Ana</div>
+        </div>
+        <div class="sr-btn ghost">+ Ask the office for something</div>
+
+        <div class="sr-tabs"><div class="on">Today</div><div>Needs<span class="sr-badge">2</span></div><div>History</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="cards" style="flex:1;min-width:640px">
+
+    <!-- OPTION A -->
+    <div class="card" data-choice="a" onclick="toggleSelect(this)">
+      <div class="card-image" style="display:flex;justify-content:center;padding:16px;background:transparent">
+        <div class="sr-phone">
+          <div class="sr-status"><span>4:24</span><span>●●● 5G ▮</span></div>
+          <div class="sr-head">
+            <div class="t">SAMPLE RESIDENCE</div>
+            <h4>Today's report</h4>
+            <small>Sat 6 Dec · saved on the phone as you type</small>
+          </div>
+          <div class="sr-body">
+            <div class="sr-steps"><span class="on">① Today</span><span>② Tomorrow</span><span>③ Needs</span></div>
+
+            <div class="sr-label">Work done today <em>· from yesterday's plan</em></div>
+            <div class="sr-card">
+              <div class="sr-r"><span>Wall tiling – CR 1</span><span class="sr-seg"><span class="sel">Done</span><span>Ongoing</span><span>Not yet</span></span></div>
+              <div class="sr-line"></div>
+              <div class="sr-r"><span>Ceiling framing</span><span class="sr-seg"><span>Done</span><span class="sel">Ongoing</span><span>Not yet</span></span></div>
+              <div class="sr-line"></div>
+              <div class="sr-r"><span>Electrical 2F</span><span class="sr-seg"><span>Done</span><span>Ongoing</span><span class="sel bad">Not yet</span></span></div>
+              <div class="sr-why">Why? No materials — conduit not delivered</div>
+              <div class="sr-line"></div>
+              <div class="sr-sub" style="color:#0f6342;font-weight:600">+ Add other work done</div>
+            </div>
+
+            <div class="sr-label">Photos</div>
+            <div class="sr-card"><span class="sr-photo"></span><span class="sr-photo"></span><span class="sr-photo"></span><span class="sr-add">+</span></div>
+
+            <div class="sr-label">Workers today <em>· from attendance</em></div>
+            <div class="sr-card">
+              <div class="sr-r"><span>8 timed in</span><span class="sr-pill p-green">✓ Correct</span></div>
+              <div class="sr-sub">Juan, Pedro, Arnel, Nonoy +4 · <span style="color:#0f6342;font-weight:600">Change</span></div>
+            </div>
+
+            <div class="sr-label">Problems today</div>
+            <div><span class="sr-chip">None</span><span class="sr-chip sel">Rain</span><span class="sr-chip sel">No materials</span><span class="sr-chip">Waiting for permit</span><span class="sr-chip">Client change</span><span class="sr-chip">Other</span></div>
+
+            <div class="sr-fade"></div>
+            <div class="sr-sticky"><div class="sr-btn">Next: Tomorrow ›</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>A. One page, mostly filled in for you</h3>
+        <p>Three sections (Today, Tomorrow, Needs) on one scrolling page. Yesterday's plan and today's attendance are already there, so most days it's <b>tap to confirm</b>. Fastest once it's a daily habit, and easy to check before sending.</p>
+      </div>
+    </div>
+
+    <!-- OPTION B -->
+    <div class="card" data-choice="b" onclick="toggleSelect(this)">
+      <div class="card-image" style="display:flex;justify-content:center;padding:16px;background:transparent">
+        <div class="sr-phone">
+          <div class="sr-status"><span>4:24</span><span>●●● 5G ▮</span></div>
+          <div class="sr-head">
+            <div class="t">SAMPLE RESIDENCE · TODAY'S REPORT</div>
+            <h4>Step 3 of 6</h4>
+            <div class="sr-prog"><i></i></div>
+          </div>
+          <div class="sr-body">
+            <div class="sr-q">Any problems today?</div>
+            <div class="sr-big">None</div>
+            <div class="sr-big sel">✓ Rain</div>
+            <div class="sr-big sel">✓ No materials</div>
+            <div class="sr-big">Waiting for permit</div>
+            <div class="sr-big">Client change</div>
+            <div class="sr-big">Other</div>
+            <div class="sr-label">Note (optional)</div>
+            <div class="sr-text">Rained 1–3 PM, tiling stopped. Conduit for 2F not delivered.</div>
+            <div class="sr-sticky"><div class="sr-two"><div class="sr-btn ghost">‹ Back</div><div class="sr-btn">Next ›</div></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="card-body">
+        <h3>B. One question per screen</h3>
+        <p>Six short steps with a Next button: Work done → Photos → Problems → Tomorrow's work → Tomorrow's workers → Needs. <b>Hard to skip anything</b> and easy in the first weeks, but more taps every single day.</p>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<p class="subtitle" style="margin-top:22px"><b>Ideas shown on both:</b> today's list starts from <b>yesterday's "tomorrow" plan</b>, so the president sees <b>planned vs. done</b>. Workers come from <b>attendance</b>. "Not yet" asks why. Needs show <b>who in the office is handling them</b>.</p>

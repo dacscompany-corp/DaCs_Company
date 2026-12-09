@@ -1,0 +1,2006 @@
+{
+  "columns": [
+    {
+      "column_default": "gen_random_uuid()",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "att_position_duties",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "att_position_duties",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "position",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "att_position_duties",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "duties",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "att_position_duties",
+      "udt_name": "text"
+    },
+    {
+      "column_default": "true",
+      "column_name": "active",
+      "data_type": "boolean",
+      "is_nullable": "NO",
+      "table_name": "att_position_duties",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": null,
+      "column_name": "updated_by",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "att_position_duties",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "att_position_duties",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "att_position_duties",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "id",
+      "data_type": "bigint",
+      "is_nullable": "NO",
+      "table_name": "att_report_eligibility",
+      "udt_name": "int8"
+    },
+    {
+      "column_default": null,
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "att_report_eligibility",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "worker_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "att_report_eligibility",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "eligible",
+      "data_type": "boolean",
+      "is_nullable": "NO",
+      "table_name": "att_report_eligibility",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": null,
+      "column_name": "effective_on",
+      "data_type": "date",
+      "is_nullable": "NO",
+      "table_name": "att_report_eligibility",
+      "udt_name": "date"
+    },
+    {
+      "column_default": null,
+      "column_name": "role",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "att_report_eligibility",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "status",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "att_report_eligibility",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "source",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "att_report_eligibility",
+      "udt_name": "text"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "recorded_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "att_report_eligibility",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": "'09:00:00'::time without time zone",
+      "column_name": "default_start_time",
+      "data_type": "time without time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "time"
+    },
+    {
+      "column_default": "500",
+      "column_name": "reward_amount",
+      "data_type": "numeric",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "numeric"
+    },
+    {
+      "column_default": "60",
+      "column_name": "evaluation_grace_hours",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "int4"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "50",
+      "column_name": "min_accuracy_m",
+      "data_type": "numeric",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "numeric"
+    },
+    {
+      "column_default": "false",
+      "column_name": "require_geofence",
+      "data_type": "boolean",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": "0",
+      "column_name": "min_app_version",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "int4"
+    },
+    {
+      "column_default": "0",
+      "column_name": "min_workmate_version",
+      "data_type": "integer",
+      "is_nullable": "NO",
+      "table_name": "attendance_config",
+      "udt_name": "int4"
+    },
+    {
+      "column_default": "gen_random_uuid()",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_closure",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_closure",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "project_system",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_closure",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "folder_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_closure",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "pm_project_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_closure",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "closed_on",
+      "data_type": "date",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_closure",
+      "udt_name": "date"
+    },
+    {
+      "column_default": null,
+      "column_name": "reason",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_closure",
+      "udt_name": "text"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_closure",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_closure",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": "gen_random_uuid()",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_config",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_config",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "project_system",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_config",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "folder_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_config",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "pm_project_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_config",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": "'{1,2,3,4,5}'::smallint[]",
+      "column_name": "working_days",
+      "data_type": "ARRAY",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_config",
+      "udt_name": "_int2"
+    },
+    {
+      "column_default": null,
+      "column_name": "start_time_override",
+      "data_type": "time without time zone",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_config",
+      "udt_name": "time"
+    },
+    {
+      "column_default": "true",
+      "column_name": "attendance_enabled",
+      "data_type": "boolean",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_config",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_config",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_config",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "gen_random_uuid()",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "project_system",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "folder_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "pm_project_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "effective_from",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "latitude",
+      "data_type": "double precision",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "longitude",
+      "data_type": "double precision",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": "150",
+      "column_name": "radius_m",
+      "data_type": "numeric",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "numeric"
+    },
+    {
+      "column_default": "true",
+      "column_name": "enabled",
+      "data_type": "boolean",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "created_by",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_project_geofence",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": "gen_random_uuid()",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "worker_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "worker_name",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "worker_position",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "work_date",
+      "data_type": "date",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "date"
+    },
+    {
+      "column_default": "1",
+      "column_name": "session_seq",
+      "data_type": "smallint",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "int2"
+    },
+    {
+      "column_default": "'working'::text",
+      "column_name": "status",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_project_name",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_photo_path",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_description",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_lat",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_lng",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_accuracy_m",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_event_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": "false",
+      "column_name": "timein_was_offline",
+      "data_type": "boolean",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "timein_received_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_project_name",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_photo_path",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_description",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_lat",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_lng",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_accuracy_m",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_event_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_was_offline",
+      "data_type": "boolean",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_received_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "total_minutes",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "int4"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_records",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_project_system",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_folder_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_pm_project_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_project_system",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_folder_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_pm_project_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "abandoned_by",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "abandoned_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "abandoned_note",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_location_status",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_distance_m",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_is_mock",
+      "data_type": "boolean",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_geofence_lat",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_geofence_lng",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_geofence_radius_m",
+      "data_type": "numeric",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "numeric"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_location_status",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_distance_m",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_is_mock",
+      "data_type": "boolean",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_geofence_lat",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_geofence_lng",
+      "data_type": "double precision",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "float8"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_geofence_radius_m",
+      "data_type": "numeric",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "numeric"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_trusted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_trusted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "timein_app_version",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "int4"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_app_version",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "int4"
+    },
+    {
+      "column_default": null,
+      "column_name": "timeout_extra_photo_paths",
+      "data_type": "ARRAY",
+      "is_nullable": "YES",
+      "table_name": "attendance_records",
+      "udt_name": "_text"
+    },
+    {
+      "column_default": "gen_random_uuid()",
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "worker_id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "worker_name",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "worker_position",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "week_start",
+      "data_type": "date",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "date"
+    },
+    {
+      "column_default": null,
+      "column_name": "week_end",
+      "data_type": "date",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "date"
+    },
+    {
+      "column_default": null,
+      "column_name": "required_days",
+      "data_type": "smallint",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "int2"
+    },
+    {
+      "column_default": null,
+      "column_name": "completed_days",
+      "data_type": "smallint",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "int2"
+    },
+    {
+      "column_default": null,
+      "column_name": "on_time_days",
+      "data_type": "smallint",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "int2"
+    },
+    {
+      "column_default": null,
+      "column_name": "late_days",
+      "data_type": "smallint",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "int2"
+    },
+    {
+      "column_default": null,
+      "column_name": "missing_days",
+      "data_type": "smallint",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "int2"
+    },
+    {
+      "column_default": null,
+      "column_name": "status",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "text"
+    },
+    {
+      "column_default": "0",
+      "column_name": "amount",
+      "data_type": "numeric",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "numeric"
+    },
+    {
+      "column_default": "false",
+      "column_name": "paid",
+      "data_type": "boolean",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": null,
+      "column_name": "paid_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "paid_by",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "evaluated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "0",
+      "column_name": "unverified_days",
+      "data_type": "smallint",
+      "is_nullable": "NO",
+      "table_name": "attendance_weekly_rewards",
+      "udt_name": "int2"
+    },
+    {
+      "column_default": null,
+      "column_name": "id",
+      "data_type": "uuid",
+      "is_nullable": "NO",
+      "table_name": "profiles",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": "'admin'::text",
+      "column_name": "kind",
+      "data_type": "text",
+      "is_nullable": "NO",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "role",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "owner_id",
+      "data_type": "uuid",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "uuid"
+    },
+    {
+      "column_default": null,
+      "column_name": "email",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "first_name",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "last_name",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "display_name",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": "'active'::text",
+      "column_name": "status",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": "false",
+      "column_name": "agreement_accepted",
+      "data_type": "boolean",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": null,
+      "column_name": "legacy_uid",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "created_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": "now()",
+      "column_name": "updated_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "agreement_accepted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "allowed_modules",
+      "data_type": "jsonb",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "jsonb"
+    },
+    {
+      "column_default": null,
+      "column_name": "agreement_signature",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "agreement_ip",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "agreement_signature_image",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": "false",
+      "column_name": "is_partner",
+      "data_type": "boolean",
+      "is_nullable": "NO",
+      "table_name": "profiles",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": "false",
+      "column_name": "partner_agreement_accepted",
+      "data_type": "boolean",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "bool"
+    },
+    {
+      "column_default": null,
+      "column_name": "partner_agreement_accepted_at",
+      "data_type": "timestamp with time zone",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "timestamptz"
+    },
+    {
+      "column_default": null,
+      "column_name": "partner_agreement_signature",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "partner_agreement_signature_image",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "partner_agreement_ip",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "agreement_doc_version",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "int4"
+    },
+    {
+      "column_default": null,
+      "column_name": "partner_agreement_doc_version",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "int4"
+    },
+    {
+      "column_default": null,
+      "column_name": "position",
+      "data_type": "text",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "text"
+    },
+    {
+      "column_default": null,
+      "column_name": "worker_no",
+      "data_type": "integer",
+      "is_nullable": "YES",
+      "table_name": "profiles",
+      "udt_name": "int4"
+    }
+  ],
+  "constraints": [
+    {
+      "conname": "att_position_duties_pkey",
+      "contype": "p",
+      "def": "PRIMARY KEY (id)",
+      "tbl": "att_position_duties"
+    },
+    {
+      "conname": "att_report_eligibility_pkey",
+      "contype": "p",
+      "def": "PRIMARY KEY (id)",
+      "tbl": "att_report_eligibility"
+    },
+    {
+      "conname": "att_report_eligibility_source_check",
+      "contype": "c",
+      "def": "CHECK ((source = ANY (ARRAY['launch'::text, 'profile'::text])))",
+      "tbl": "att_report_eligibility"
+    },
+    {
+      "conname": "att_report_eligibility_worker_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (worker_id) REFERENCES profiles(id) ON DELETE CASCADE",
+      "tbl": "att_report_eligibility"
+    },
+    {
+      "conname": "attendance_config_amount_ck",
+      "contype": "c",
+      "def": "CHECK ((reward_amount >= (0)::numeric))",
+      "tbl": "attendance_config"
+    },
+    {
+      "conname": "attendance_config_grace_ck",
+      "contype": "c",
+      "def": "CHECK (((evaluation_grace_hours >= 0) AND (evaluation_grace_hours <= 336)))",
+      "tbl": "attendance_config"
+    },
+    {
+      "conname": "attendance_config_min_app_version_ck",
+      "contype": "c",
+      "def": "CHECK ((min_app_version >= 0))",
+      "tbl": "attendance_config"
+    },
+    {
+      "conname": "attendance_config_min_workmate_version_ck",
+      "contype": "c",
+      "def": "CHECK ((min_workmate_version >= 0))",
+      "tbl": "attendance_config"
+    },
+    {
+      "conname": "attendance_config_owner_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "tbl": "attendance_config"
+    },
+    {
+      "conname": "attendance_config_pkey",
+      "contype": "p",
+      "def": "PRIMARY KEY (owner_id)",
+      "tbl": "attendance_config"
+    },
+    {
+      "conname": "attendance_project_closure_created_by_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL",
+      "tbl": "attendance_project_closure"
+    },
+    {
+      "conname": "attendance_project_closure_folder_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE CASCADE",
+      "tbl": "attendance_project_closure"
+    },
+    {
+      "conname": "attendance_project_closure_owner_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "tbl": "attendance_project_closure"
+    },
+    {
+      "conname": "attendance_project_closure_pkey",
+      "contype": "p",
+      "def": "PRIMARY KEY (id)",
+      "tbl": "attendance_project_closure"
+    },
+    {
+      "conname": "attendance_project_closure_pm_project_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (pm_project_id) REFERENCES construction_projects(id) ON DELETE CASCADE",
+      "tbl": "attendance_project_closure"
+    },
+    {
+      "conname": "attendance_project_closure_system_ck",
+      "contype": "c",
+      "def": "CHECK ((project_system = ANY (ARRAY['pc'::text, 'pm'::text])))",
+      "tbl": "attendance_project_closure"
+    },
+    {
+      "conname": "attendance_project_closure_target_ck",
+      "contype": "c",
+      "def": "CHECK ((((project_system = 'pc'::text) AND (folder_id IS NOT NULL) AND (pm_project_id IS NULL)) OR ((project_system = 'pm'::text) AND (pm_project_id IS NOT NULL) AND (folder_id IS NULL))))",
+      "tbl": "attendance_project_closure"
+    },
+    {
+      "conname": "attendance_project_config_days_ck",
+      "contype": "c",
+      "def": "CHECK (((working_days <@ ARRAY[(1)::smallint, (2)::smallint, (3)::smallint, (4)::smallint, (5)::smallint, (6)::smallint, (7)::smallint]) AND ((array_length(working_days, 1) >= 1) AND (array_length(working_days, 1) <= 7))))",
+      "tbl": "attendance_project_config"
+    },
+    {
+      "conname": "attendance_project_config_folder_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE CASCADE",
+      "tbl": "attendance_project_config"
+    },
+    {
+      "conname": "attendance_project_config_owner_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "tbl": "attendance_project_config"
+    },
+    {
+      "conname": "attendance_project_config_pkey",
+      "contype": "p",
+      "def": "PRIMARY KEY (id)",
+      "tbl": "attendance_project_config"
+    },
+    {
+      "conname": "attendance_project_config_pm_project_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (pm_project_id) REFERENCES construction_projects(id) ON DELETE CASCADE",
+      "tbl": "attendance_project_config"
+    },
+    {
+      "conname": "attendance_project_config_system_ck",
+      "contype": "c",
+      "def": "CHECK ((project_system = ANY (ARRAY['pc'::text, 'pm'::text])))",
+      "tbl": "attendance_project_config"
+    },
+    {
+      "conname": "attendance_project_config_target_ck",
+      "contype": "c",
+      "def": "CHECK ((((project_system = 'pc'::text) AND (folder_id IS NOT NULL) AND (pm_project_id IS NULL)) OR ((project_system = 'pm'::text) AND (pm_project_id IS NOT NULL) AND (folder_id IS NULL))))",
+      "tbl": "attendance_project_config"
+    },
+    {
+      "conname": "attendance_geofence_lat_ck",
+      "contype": "c",
+      "def": "CHECK (((latitude >= ('-90'::integer)::double precision) AND (latitude <= (90)::double precision)))",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_geofence_lng_ck",
+      "contype": "c",
+      "def": "CHECK (((longitude >= ('-180'::integer)::double precision) AND (longitude <= (180)::double precision)))",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_geofence_radius_ck",
+      "contype": "c",
+      "def": "CHECK (((radius_m >= (10)::numeric) AND (radius_m <= (5000)::numeric)))",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_geofence_system_ck",
+      "contype": "c",
+      "def": "CHECK ((project_system = ANY (ARRAY['pc'::text, 'pm'::text])))",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_geofence_target_ck",
+      "contype": "c",
+      "def": "CHECK ((((project_system = 'pc'::text) AND (folder_id IS NOT NULL) AND (pm_project_id IS NULL)) OR ((project_system = 'pm'::text) AND (pm_project_id IS NOT NULL) AND (folder_id IS NULL))))",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_project_geofence_created_by_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (created_by) REFERENCES auth.users(id) ON DELETE SET NULL",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_project_geofence_folder_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (folder_id) REFERENCES folders(id) ON DELETE CASCADE",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_project_geofence_owner_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_project_geofence_pkey",
+      "contype": "p",
+      "def": "PRIMARY KEY (id)",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_project_geofence_pm_project_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (pm_project_id) REFERENCES construction_projects(id) ON DELETE CASCADE",
+      "tbl": "attendance_project_geofence"
+    },
+    {
+      "conname": "attendance_abandon_trail_ck",
+      "contype": "c",
+      "def": "CHECK (((status = 'abandoned'::text) OR ((abandoned_by IS NULL) AND (abandoned_at IS NULL) AND (abandoned_note IS NULL))))",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_complete_chk",
+      "contype": "c",
+      "def": "CHECK (((status <> 'complete'::text) OR (timeout_at IS NOT NULL)))",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_order_chk",
+      "contype": "c",
+      "def": "CHECK (((timeout_at IS NULL) OR (timeout_at >= timein_at)))",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_records_abandoned_by_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (abandoned_by) REFERENCES auth.users(id) ON DELETE SET NULL",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_records_owner_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_records_pkey",
+      "contype": "p",
+      "def": "PRIMARY KEY (id)",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_records_timein_folder_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (timein_folder_id) REFERENCES folders(id) ON DELETE SET NULL",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_records_timein_pm_project_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (timein_pm_project_id) REFERENCES construction_projects(id) ON DELETE SET NULL",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_records_timeout_folder_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (timeout_folder_id) REFERENCES folders(id) ON DELETE SET NULL",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_records_timeout_pm_project_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (timeout_pm_project_id) REFERENCES construction_projects(id) ON DELETE SET NULL",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_records_worker_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (worker_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_status_chk",
+      "contype": "c",
+      "def": "CHECK ((status = ANY (ARRAY['working'::text, 'complete'::text, 'abandoned'::text])))",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_timein_project_ck",
+      "contype": "c",
+      "def": "CHECK ((((timein_project_system IS NULL) AND (timein_folder_id IS NULL) AND (timein_pm_project_id IS NULL)) OR ((timein_project_system = 'pc'::text) AND (timein_folder_id IS NOT NULL) AND (timein_pm_project_id IS NULL)) OR ((timein_project_system = 'pm'::text) AND (timein_pm_project_id IS NOT NULL) AND (timein_folder_id IS NULL))))",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_timeout_project_ck",
+      "contype": "c",
+      "def": "CHECK ((((timeout_project_system IS NULL) AND (timeout_folder_id IS NULL) AND (timeout_pm_project_id IS NULL)) OR ((timeout_project_system = 'pc'::text) AND (timeout_folder_id IS NOT NULL) AND (timeout_pm_project_id IS NULL)) OR ((timeout_project_system = 'pm'::text) AND (timeout_pm_project_id IS NOT NULL) AND (timeout_folder_id IS NULL))))",
+      "tbl": "attendance_records"
+    },
+    {
+      "conname": "attendance_weekly_rewards_amount_ck",
+      "contype": "c",
+      "def": "CHECK (((status = 'qualified'::text) OR (amount = (0)::numeric)))",
+      "tbl": "attendance_weekly_rewards"
+    },
+    {
+      "conname": "attendance_weekly_rewards_monday_ck",
+      "contype": "c",
+      "def": "CHECK ((EXTRACT(isodow FROM week_start) = (1)::numeric))",
+      "tbl": "attendance_weekly_rewards"
+    },
+    {
+      "conname": "attendance_weekly_rewards_owner_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "tbl": "attendance_weekly_rewards"
+    },
+    {
+      "conname": "attendance_weekly_rewards_paid_by_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (paid_by) REFERENCES auth.users(id) ON DELETE SET NULL",
+      "tbl": "attendance_weekly_rewards"
+    },
+    {
+      "conname": "attendance_weekly_rewards_paid_ck",
+      "contype": "c",
+      "def": "CHECK (((paid = false) OR (paid_at IS NOT NULL)))",
+      "tbl": "attendance_weekly_rewards"
+    },
+    {
+      "conname": "attendance_weekly_rewards_pkey",
+      "contype": "p",
+      "def": "PRIMARY KEY (id)",
+      "tbl": "attendance_weekly_rewards"
+    },
+    {
+      "conname": "attendance_weekly_rewards_span_ck",
+      "contype": "c",
+      "def": "CHECK ((week_end = (week_start + 4)))",
+      "tbl": "attendance_weekly_rewards"
+    },
+    {
+      "conname": "attendance_weekly_rewards_status_ck",
+      "contype": "c",
+      "def": "CHECK ((status = ANY (ARRAY['qualified'::text, 'disqualified'::text])))",
+      "tbl": "attendance_weekly_rewards"
+    },
+    {
+      "conname": "attendance_weekly_rewards_worker_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (worker_id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "tbl": "attendance_weekly_rewards"
+    },
+    {
+      "conname": "profiles_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE",
+      "tbl": "profiles"
+    },
+    {
+      "conname": "profiles_kind_check",
+      "contype": "c",
+      "def": "CHECK ((kind = ANY (ARRAY['admin'::text, 'client'::text, 'construction_client'::text])))",
+      "tbl": "profiles"
+    },
+    {
+      "conname": "profiles_owner_id_fkey",
+      "contype": "f",
+      "def": "FOREIGN KEY (owner_id) REFERENCES auth.users(id) ON DELETE SET NULL",
+      "tbl": "profiles"
+    },
+    {
+      "conname": "profiles_pkey",
+      "contype": "p",
+      "def": "PRIMARY KEY (id)",
+      "tbl": "profiles"
+    }
+  ],
+  "policies": [
+    {
+      "cmd": "ALL",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_config_admin_all",
+      "qual": "((is_owner() OR is_staff()) AND can_access(owner_id))",
+      "roles": "{public}",
+      "tablename": "attendance_config",
+      "with_check": "((is_owner() OR is_staff()) AND can_access(owner_id))"
+    },
+    {
+      "cmd": "SELECT",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_config_worker_select",
+      "qual": "(is_worker() AND (owner_id = attendance_data_owner()))",
+      "roles": "{public}",
+      "tablename": "attendance_config",
+      "with_check": null
+    },
+    {
+      "cmd": "ALL",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_project_closure_admin_all",
+      "qual": "((is_owner() OR is_staff()) AND can_access(owner_id))",
+      "roles": "{public}",
+      "tablename": "attendance_project_closure",
+      "with_check": "((is_owner() OR is_staff()) AND can_access(owner_id))"
+    },
+    {
+      "cmd": "SELECT",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_project_closure_worker_select",
+      "qual": "(is_worker() AND (owner_id = attendance_data_owner()))",
+      "roles": "{public}",
+      "tablename": "attendance_project_closure",
+      "with_check": null
+    },
+    {
+      "cmd": "ALL",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_project_config_admin_all",
+      "qual": "((is_owner() OR is_staff()) AND can_access(owner_id))",
+      "roles": "{public}",
+      "tablename": "attendance_project_config",
+      "with_check": "((is_owner() OR is_staff()) AND can_access(owner_id))"
+    },
+    {
+      "cmd": "SELECT",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_project_config_worker_select",
+      "qual": "(is_worker() AND (owner_id = attendance_data_owner()))",
+      "roles": "{public}",
+      "tablename": "attendance_project_config",
+      "with_check": null
+    },
+    {
+      "cmd": "ALL",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_geofence_admin_all",
+      "qual": "((is_owner() OR is_staff()) AND can_access(owner_id))",
+      "roles": "{public}",
+      "tablename": "attendance_project_geofence",
+      "with_check": "((is_owner() OR is_staff()) AND can_access(owner_id))"
+    },
+    {
+      "cmd": "SELECT",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_geofence_worker_select",
+      "qual": "(is_worker() AND (owner_id = attendance_data_owner()))",
+      "roles": "{public}",
+      "tablename": "attendance_project_geofence",
+      "with_check": null
+    },
+    {
+      "cmd": "SELECT",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_records_admin_select",
+      "qual": "can_access(owner_id)",
+      "roles": "{authenticated}",
+      "tablename": "attendance_records",
+      "with_check": null
+    },
+    {
+      "cmd": "UPDATE",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_records_admin_update",
+      "qual": "can_access(owner_id)",
+      "roles": "{authenticated}",
+      "tablename": "attendance_records",
+      "with_check": "can_access(owner_id)"
+    },
+    {
+      "cmd": "SELECT",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_records_worker_select",
+      "qual": "(worker_id = auth.uid())",
+      "roles": "{authenticated}",
+      "tablename": "attendance_records",
+      "with_check": null
+    },
+    {
+      "cmd": "ALL",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_weekly_rewards_admin_all",
+      "qual": "((is_owner() OR is_staff()) AND can_access(owner_id))",
+      "roles": "{public}",
+      "tablename": "attendance_weekly_rewards",
+      "with_check": "((is_owner() OR is_staff()) AND can_access(owner_id))"
+    },
+    {
+      "cmd": "SELECT",
+      "permissive": "PERMISSIVE",
+      "policyname": "attendance_weekly_rewards_worker_select",
+      "qual": "(worker_id = auth.uid())",
+      "roles": "{public}",
+      "tablename": "attendance_weekly_rewards",
+      "with_check": null
+    },
+    {
+      "cmd": "UPDATE",
+      "permissive": "PERMISSIVE",
+      "policyname": "profiles_admin_update",
+      "qual": "(is_owner() OR is_staff())",
+      "roles": "{public}",
+      "tablename": "profiles",
+      "with_check": "(is_owner() OR is_staff())"
+    },
+    {
+      "cmd": "INSERT",
+      "permissive": "PERMISSIVE",
+      "policyname": "profiles_insert",
+      "qual": null,
+      "roles": "{public}",
+      "tablename": "profiles",
+      "with_check": "((id = auth.uid()) AND ((role IS NULL) OR (role = 'client'::text)))"
+    },
+    {
+      "cmd": "SELECT",
+      "permissive": "PERMISSIVE",
+      "policyname": "profiles_read",
+      "qual": "(auth.uid() IS NOT NULL)",
+      "roles": "{public}",
+      "tablename": "profiles",
+      "with_check": null
+    },
+    {
+      "cmd": "UPDATE",
+      "permissive": "PERMISSIVE",
+      "policyname": "profiles_update",
+      "qual": "(id = auth.uid())",
+      "roles": "{public}",
+      "tablename": "profiles",
+      "with_check": "(id = auth.uid())"
+    }
+  ],
+  "indexes": [
+    {
+      "indexdef": "CREATE UNIQUE INDEX att_position_duties_pkey ON public.att_position_duties USING btree (id)",
+      "indexname": "att_position_duties_pkey",
+      "tablename": "att_position_duties"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX att_position_duties_uniq ON public.att_position_duties USING btree (owner_id, lower(\"position\"))",
+      "indexname": "att_position_duties_uniq",
+      "tablename": "att_position_duties"
+    },
+    {
+      "indexdef": "CREATE INDEX att_report_eligibility_idx ON public.att_report_eligibility USING btree (owner_id, worker_id, effective_on, id)",
+      "indexname": "att_report_eligibility_idx",
+      "tablename": "att_report_eligibility"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX att_report_eligibility_pkey ON public.att_report_eligibility USING btree (id)",
+      "indexname": "att_report_eligibility_pkey",
+      "tablename": "att_report_eligibility"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_config_pkey ON public.attendance_config USING btree (owner_id)",
+      "indexname": "attendance_config_pkey",
+      "tablename": "attendance_config"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_project_closure_folder_uniq ON public.attendance_project_closure USING btree (folder_id, closed_on) WHERE (folder_id IS NOT NULL)",
+      "indexname": "attendance_project_closure_folder_uniq",
+      "tablename": "attendance_project_closure"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_project_closure_owner_date_idx ON public.attendance_project_closure USING btree (owner_id, closed_on DESC)",
+      "indexname": "attendance_project_closure_owner_date_idx",
+      "tablename": "attendance_project_closure"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_project_closure_pkey ON public.attendance_project_closure USING btree (id)",
+      "indexname": "attendance_project_closure_pkey",
+      "tablename": "attendance_project_closure"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_project_closure_pm_uniq ON public.attendance_project_closure USING btree (pm_project_id, closed_on) WHERE (pm_project_id IS NOT NULL)",
+      "indexname": "attendance_project_closure_pm_uniq",
+      "tablename": "attendance_project_closure"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_project_config_folder_uniq ON public.attendance_project_config USING btree (folder_id) WHERE (folder_id IS NOT NULL)",
+      "indexname": "attendance_project_config_folder_uniq",
+      "tablename": "attendance_project_config"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_project_config_owner_idx ON public.attendance_project_config USING btree (owner_id)",
+      "indexname": "attendance_project_config_owner_idx",
+      "tablename": "attendance_project_config"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_project_config_pkey ON public.attendance_project_config USING btree (id)",
+      "indexname": "attendance_project_config_pkey",
+      "tablename": "attendance_project_config"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_project_config_pm_uniq ON public.attendance_project_config USING btree (pm_project_id) WHERE (pm_project_id IS NOT NULL)",
+      "indexname": "attendance_project_config_pm_uniq",
+      "tablename": "attendance_project_config"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_geofence_folder_idx ON public.attendance_project_geofence USING btree (folder_id, effective_from DESC) WHERE (folder_id IS NOT NULL)",
+      "indexname": "attendance_geofence_folder_idx",
+      "tablename": "attendance_project_geofence"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_geofence_pm_idx ON public.attendance_project_geofence USING btree (pm_project_id, effective_from DESC) WHERE (pm_project_id IS NOT NULL)",
+      "indexname": "attendance_geofence_pm_idx",
+      "tablename": "attendance_project_geofence"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_project_geofence_pkey ON public.attendance_project_geofence USING btree (id)",
+      "indexname": "attendance_project_geofence_pkey",
+      "tablename": "attendance_project_geofence"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_owner_date_idx ON public.attendance_records USING btree (owner_id, work_date DESC)",
+      "indexname": "attendance_owner_date_idx",
+      "tablename": "attendance_records"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_records_pkey ON public.attendance_records USING btree (id)",
+      "indexname": "attendance_records_pkey",
+      "tablename": "attendance_records"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_records_timein_flagged_idx ON public.attendance_records USING btree (owner_id, work_date DESC) WHERE ((timein_location_status IS NOT NULL) AND (timein_location_status <> 'verified'::text))",
+      "indexname": "attendance_records_timein_flagged_idx",
+      "tablename": "attendance_records"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_records_timein_folder_idx ON public.attendance_records USING btree (timein_folder_id) WHERE (timein_folder_id IS NOT NULL)",
+      "indexname": "attendance_records_timein_folder_idx",
+      "tablename": "attendance_records"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_records_timein_pmproj_idx ON public.attendance_records USING btree (timein_pm_project_id) WHERE (timein_pm_project_id IS NOT NULL)",
+      "indexname": "attendance_records_timein_pmproj_idx",
+      "tablename": "attendance_records"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_timein_event_uniq ON public.attendance_records USING btree (timein_event_id)",
+      "indexname": "attendance_timein_event_uniq",
+      "tablename": "attendance_records"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_timeout_event_uniq ON public.attendance_records USING btree (timeout_event_id) WHERE (timeout_event_id IS NOT NULL)",
+      "indexname": "attendance_timeout_event_uniq",
+      "tablename": "attendance_records"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_worker_date_idx ON public.attendance_records USING btree (worker_id, work_date DESC)",
+      "indexname": "attendance_worker_date_idx",
+      "tablename": "attendance_records"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_worker_day_uniq ON public.attendance_records USING btree (worker_id, work_date, session_seq)",
+      "indexname": "attendance_worker_day_uniq",
+      "tablename": "attendance_records"
+    },
+    {
+      "indexdef": "CREATE INDEX attendance_weekly_rewards_owner_week_idx ON public.attendance_weekly_rewards USING btree (owner_id, week_start DESC)",
+      "indexname": "attendance_weekly_rewards_owner_week_idx",
+      "tablename": "attendance_weekly_rewards"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_weekly_rewards_pkey ON public.attendance_weekly_rewards USING btree (id)",
+      "indexname": "attendance_weekly_rewards_pkey",
+      "tablename": "attendance_weekly_rewards"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX attendance_weekly_rewards_worker_week_uniq ON public.attendance_weekly_rewards USING btree (worker_id, week_start)",
+      "indexname": "attendance_weekly_rewards_worker_week_uniq",
+      "tablename": "attendance_weekly_rewards"
+    },
+    {
+      "indexdef": "CREATE INDEX profiles_email_idx ON public.profiles USING btree (lower(email))",
+      "indexname": "profiles_email_idx",
+      "tablename": "profiles"
+    },
+    {
+      "indexdef": "CREATE INDEX profiles_legacy_idx ON public.profiles USING btree (legacy_uid)",
+      "indexname": "profiles_legacy_idx",
+      "tablename": "profiles"
+    },
+    {
+      "indexdef": "CREATE INDEX profiles_owner_idx ON public.profiles USING btree (owner_id)",
+      "indexname": "profiles_owner_idx",
+      "tablename": "profiles"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX profiles_pkey ON public.profiles USING btree (id)",
+      "indexname": "profiles_pkey",
+      "tablename": "profiles"
+    },
+    {
+      "indexdef": "CREATE UNIQUE INDEX profiles_worker_no_uniq ON public.profiles USING btree (worker_no) WHERE (worker_no IS NOT NULL)",
+      "indexname": "profiles_worker_no_uniq",
+      "tablename": "profiles"
+    }
+  ]
+}

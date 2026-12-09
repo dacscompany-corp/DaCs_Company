@@ -79,3 +79,12 @@ android-receipt-share/build/
 android-receipt-share/app/build/
 android-receipt-share/.gradle/
 android-receipt-share/local.properties
+
+# ── Local-only: never on GitHub (or the Vercel site, which serves the repo) ──
+# Removed from the repo 10 Dec 2026 (owner's choice); the copies on the laptop stay.
+.review-*/
+.vscode/
+.claude/
+.backup/
+.worktrees/
+tmp/

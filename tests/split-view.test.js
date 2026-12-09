@@ -169,6 +169,17 @@ test('a card\'s next-step button never also toggles the card', () => {
   ok(/show\([^,()]+, true\)/.test(SRC), 'it opens the item with start');
 });
 
+test('a card can carry extra content (already escaped) whose buttons never open the card', () => {
+  const card = SRC.slice(SRC.indexOf('function cardHtml('), SRC.indexOf('function groupHtml('));
+  ok(/r\.extra \? '<div class="sv-card-extra" data-sv-own>' \+ r\.extra \+ '<\/div>' : ''/.test(card), 'drawn under the meta, before the foot');
+  ok(card.indexOf('r.extra') > card.indexOf('r.meta') && card.indexOf('r.extra') < card.indexOf('sv-card-foot'), 'its place in the card');
+  const r = SRC.slice(SRC.indexOf('function render('), SRC.indexOf('function fill('));
+  ok(/if \(e\.target\.closest\('\[data-sv-own\] button, \[data-sv-own\] a, \[data-sv-own\] input, \[data-sv-own\] label, \[data-sv-own\] select'\)\) return;/.test(r),
+     'a press on its own controls is left to the screen');
+  ok(r.indexOf("closest('[data-sv-own]") < r.indexOf("const card = e.target.closest('.sv-card');"), 'checked before the card opens');
+  ok(/\.sv-card-extra \{/.test(src('css/split-view.css')), 'styled');
+});
+
 test('cards open from the keyboard', () => {
   ok(/e\.key === 'Enter' \|\| e\.key === ' '/.test(SRC), 'Enter or Space');
 });
@@ -222,6 +233,16 @@ test('page shell for existing item pages, and the wide pop-up', () => {
   const p = SRC.slice(SRC.indexOf('function page(panel, p)'), SRC.indexOf('function page(panel, p)') + 1600);
   ok(/sv-page-body/.test(p) && /data-sv-next/.test(p), 'a body to fill and Next');
   ok(/sv-pop-box--wide/.test(SRC), 'a wide pop-up for the largest pages and forms');
+});
+
+test('a screen may add a kicker, head buttons and tile hints (Scopes, 1 Dec 2026) — drawn only when given', () => {
+  const r = SRC.slice(SRC.indexOf('function render('), SRC.indexOf('function fill('));
+  ok(/cfg\.kicker \? '<div class="sv-kicker sv-head-kicker">' \+ esc\(cfg\.kicker\) \+ '<\/div>' : ''/.test(r), 'kicker: escaped, only when given');
+  ok(r.indexOf('sv-head-kicker') < r.indexOf('sv-title'), 'kicker above the title');
+  ok(/cfg\.headHtml \? '<div class="sv-head-actions">' \+ cfg\.headHtml \+ '<\/div>' : ''/.test(r), 'head buttons: already escaped, only when given');
+  ok(/t\.hint \? '<span class="sv-tile-hint">' \+ esc\(t\.hint\) \+ '<\/span>' : ''/.test(r), 'tile hint: escaped, only when given');
+  const css = src('css/split-view.css');
+  ok(/\.sv-head-actions \{[^}]*display: flex/.test(css) && /\.sv-tile-hint \{/.test(css), 'styled');
 });
 
 test('custom tab body, and big pages a stray click or Escape never closes', () => {
@@ -406,8 +427,10 @@ test('the frame is loaded before the Requests scripts, cache-busted', () => {
   for (const f of ['css/attendance-admin.css', 'js/attendance-admin.js', 'js/app-updates-admin.js'])
     ok(h.includes(f + '?v=20261116c'), f + ' cache-busted');
   // Changed again by the Requests Queue and Purchasing updates (PR #48, 25 Nov 2026);
-  // split-view.js and requests-admin-detail.js again by Work Readiness (29 Nov 2026).
-  for (const [f, v] of [['js/split-view.js', '20261129a'], ['css/split-view.css', '20261125c'],
+  // split-view.js and requests-admin-detail.js again by Work Readiness (29 Nov 2026);
+  // split-view.js and split-view.css again by the video-layout Scopes page (1 Dec 2026: kicker, head buttons, tile hints),
+  // and by Materials Quotation's cards (1 Dec 2026: a card's extra content).
+  for (const [f, v] of [['js/split-view.js', '20261201b'], ['css/split-view.css', '20261201b'],
                         ['js/requests-admin-queue.js', '20261125a'], ['js/requests-admin-detail.js', '20261129a']])
     ok(h.includes(f + '?v=' + v), f + ' cache-busted');
   ok(h.indexOf('js/split-view.js') < h.indexOf('js/requests-admin-core.js'), 'order');

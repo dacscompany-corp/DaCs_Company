@@ -55,3 +55,44 @@ A notification should arrive within a few seconds on any subscribed device.
 - Dead subscriptions (uninstalled/expired) are auto-removed when the push returns 404/410.
 - Timezone: change the cron in `wrangler.toml` if you ever need a different time
   (Cloudflare crons are UTC; PHT = UTC+8).
+
+## Site report pushes (0130)
+Two more crons run the Site Daily Report pushes (the service worker and bell are in the app):
+- `30 8 * * *` = **4:30 PM Manila** reminder to supervisors who have not sent today's report.
+- `0 10 * * *` = **6:00 PM Manila** summary to owner accounts.
+
+The server sends nothing on Sundays. Test one job by hand (add `&debug=1` to see who was sent to):
+```
+https://dacs-notify.<your-subdomain>.workers.dev/run?key=YOUR_TRIGGER_KEY&job=reminder&debug=1
+https://dacs-notify.<your-subdomain>.workers.dev/run?key=YOUR_TRIGGER_KEY&job=summary&debug=1
+```
+**`wrangler.toml` is git-ignored**, so the cron list lives only on the machine that deploys. A new
+machine must re-add **all four** crons (`59 15 * * *`, `30 8 * * *`, `0 10 * * *`, `*/5 * * * *`) before
+`npx wrangler deploy`, or the missing ones silently stop.
+
+## Site report emails (0131, 0132)
+A fourth cron, `*/5 * * * *` (**every 5 minutes**), wakes the `sr-report-email` Edge Function. It
+turns each new Site Daily Report send or edit into a formal PDF and emails it, **through Gmail**
+(dacsapplication@gmail.com, to itself, every chosen address in Bcc), to the addresses the main owner
+sets on Daily Reports › Supervisors › "Email copy of every report" (up to 5; never saved =
+dacsapplication@gmail.com; empty = paused). The function keeps its own queue (`sr_report_emails`), so
+a failed email is tried again later and nothing is lost. Reports sent before 0131 are not emailed.
+
+One-time setup (each step needs the owner's go-ahead):
+1. On **dacsapplication@gmail.com**, turn on **2-Step Verification**, then make an **app password**
+   (Google Account › Security › App passwords). Google shows 16 letters in groups; spaces don't matter.
+2. In **Supabase › Edge Functions › Secrets**, add `GMAIL_APP_PASSWORD` (those 16 letters) and
+   `REPORT_EMAIL_KEY` (a long random string, e.g. PowerShell:
+   `[guid]::NewGuid().ToString('N') + [guid]::NewGuid().ToString('N')`). Optional: `GMAIL_USER`
+   (default dacsapplication@gmail.com).
+3. Sign in to Cloudflare as dacsapplication@ (`npx wrangler login` in this folder) and give the
+   worker the **same** key: `npx wrangler secret put REPORT_EMAIL_KEY`.
+4. Apply migrations `0131` and `0132`, then deploy the function **without** the sign-in check (the
+   shared key protects it): `npx supabase functions deploy sr-report-email --no-verify-jwt`.
+5. Add `*/5 * * * *` to `wrangler.toml` (done on the developer's machine) and `npx wrangler deploy`.
+   The free plan allows 5 cron triggers per account; this worker then uses 4.
+6. Type the addresses on the card and press Save. Its status line says "Gmail not set up yet",
+   "Not sent yet", "Last sent: …" or "Problem: …".
+
+Test by hand: `/run?key=YOUR_TRIGGER_KEY&job=email&debug=1` answers with how many were claimed, sent and
+failed. While `GMAIL_APP_PASSWORD` is unset the function takes nothing, so reports wait in the queue.

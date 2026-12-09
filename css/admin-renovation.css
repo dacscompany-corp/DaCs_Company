@@ -724,6 +724,36 @@ button.btn-primary:hover,
   .portal-module-link { white-space: nowrap; }
 }
 
+/* Ten primary tabs (Daily Reports, 0130) no longer fit beside the brand and the
+   account at the old spacing. The tab row must never widen the page (that pushed
+   the account pill off the right edge): width 0, and it grows into the free space.
+   The tabs stay on one row beside the logo down to 1500px, a little tighter at each
+   step (owner, 7 Dec 2026); below 1500px they take their own full-width row, as
+   they already do under 900px. */
+@media (min-width: 901px) {
+  .portal-topnav > .portal-primary-tabs { width: 0; }
+}
+@media (min-width: 901px) and (max-width: 1919.98px) {
+  .portal-topnav { gap: 20px; padding-left: 24px; padding-right: 24px; }
+  .portal-topnav > .portal-primary-tabs .portal-ptab { padding: 9px 12px; }
+}
+@media (min-width: 1500px) and (max-width: 1679.98px) {
+  .portal-topnav { gap: 12px; padding-left: 20px; padding-right: 20px; }
+  .portal-topnav > .portal-primary-tabs { gap: 0; }
+  .portal-topnav > .portal-primary-tabs .portal-ptab { padding: 9px; font-size: 13px; }
+}
+@media (min-width: 901px) and (max-width: 1499.98px) {
+  .portal-topnav { flex-wrap: wrap; row-gap: 10px; }
+  .portal-topnav > .portal-topnav-tools { margin-left: auto; }
+  .portal-topnav > .portal-primary-tabs {
+    order: 3;
+    flex: 1 0 100%;
+    align-self: auto;
+    padding: 6px 0;
+    border-top: 1px solid var(--brand-hair);
+  }
+}
+
 /* ════════════════════════════════════════════════════════════
    PROJECT CONTROL — Redesigned dashboard (pc-* namespace)
 ═════════════════════════════════════════════════════════════ */

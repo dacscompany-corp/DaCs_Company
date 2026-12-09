@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
   if (cErr || !caller?.user) return json({ error: "Invalid session" }, 401, c);
 
   const { data: prof } = await admin
-    .from("profiles").select("role").eq("id", caller.user.id).single();
+    .from("profiles").select("role, owner_id, status").eq("id", caller.user.id).single();
   if (!prof || !["owner", "staff"].includes(prof.role ?? "")) {
     return json({ error: "Forbidden — owner/staff only" }, 403, c);
   }
@@ -68,6 +68,17 @@ Deno.serve(async (req) => {
   const role = body.role != null ? String(body.role) : (kind === "admin" ? "worker" : "client");
   if (prof.role === "staff" && role === "owner")
     return json({ error: "staff cannot create owners" }, 403, c);
+
+  // A Supervisor account is created by the main owner only (owner role, no
+  // owner_id, active -- never allowed_modules), and always for their own company.
+  const isSupervisor = role === "supervisor";
+  if (isSupervisor) {
+    const mainOwner = prof.role === "owner" && prof.owner_id == null &&
+      (prof.status ?? "active") === "active";
+    if (!mainOwner)
+      return json({ error: "Only the main owner can create a Supervisor account" }, 403, c);
+    if (kind !== "admin") return json({ error: "invalid kind" }, 400, c);
+  }
 
   // 3) Create the auth user. A duplicate email REFUSES the whole request.
   //
@@ -99,7 +110,7 @@ Deno.serve(async (req) => {
     id: uid,
     kind,
     role,
-    owner_id: body.ownerUid ?? null,
+    owner_id: isSupervisor ? caller.user.id : (body.ownerUid ?? null),
     email,
     first_name: body.firstName ?? null,
     last_name: body.lastName ?? null,
@@ -110,6 +121,17 @@ Deno.serve(async (req) => {
   };
   const { error: pErr } = await admin.from("profiles").upsert(profileRow, { onConflict: "id" });
   if (pErr) return json({ error: pErr.message }, 400, c);
+
+  // 5) Supervisor accounts leave a trail (sr_role_events, 0130).
+  if (isSupervisor) {
+    const { error: lErr } = await admin.from("sr_role_events").insert({
+      owner_id: caller.user.id,
+      user_id: uid,
+      action: "created",
+      by_user: caller.user.id,
+    });
+    if (lErr) return json({ error: "Supervisor account created, but the log failed: " + lErr.message }, 500, c);
+  }
 
   return json({ uid }, 200, c);
 });

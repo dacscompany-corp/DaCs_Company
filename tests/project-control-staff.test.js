@@ -43,7 +43,8 @@ function harness(role) {
   const names = ['FoldersGrid', 'PageHead', 'KPIStrip', 'ProjectLedger', 'CostBudget', 'FlowCards',
     'RecentEntries', 'ContractRollup', 'OverheadDrill', 'BillingPeriodsDrill', 'AdditionalWorksDrill',
     'LaborDrill', 'MaterialDrill', 'ItemDetailsModal', 'DocPill', 'LazyReceiptThumb',
-    'ExpenseInboxMount', 'openAddEntry', 'openRowSupportingDocs', 'BillingSummary'];
+    'ExpenseInboxMount', 'openAddEntry', 'openRowSupportingDocs', 'BillingSummary',
+    'OjtStrip', '_ojt', '_ojtView'];
   const api = new Function('React', 'window', 'document', 'URL', 'Blob', 'setTimeout',
     ...Object.keys(allocation), source.slice(start, end) + '\nreturn {' + names.join(',') + '};')(
       React, window, document, URL, Blob, () => {}, ...Object.values(allocation));
@@ -195,6 +196,54 @@ async function test(name, fn) {
     const tree = harness('staff').render('AdditionalWorksDrill', { project, childFolders: [project],
       additionalWorksRaw: [], onOpenChild() {}, folderId: 'f1' });
     staffSafe(tree); assert(!button(tree, 'Edit BOQ breakdown'));
+  });
+  // OJT office accounts (0129): PortalApp sits outside the extraction slice, so the
+  // helpers and the strip run live and PortalApp's wiring is read from its source.
+  const portalEnd = source.indexOf('\n(function() {\n  const mount', end);
+  assert(portalEnd > end, 'SLICE NOT FOUND: PortalApp end marker');
+  const portal = source.slice(end, portalEnd); // PortalApp's own text only
+  const ojtHarness = () => { const h = harness('staff'); h.window.currentIsOjt = true; return h; };
+  await test('ojt staff: workspace opens on Materials, never renders Labor, the dashboard or billing periods', () => {
+    const h = ojtHarness();
+    assert.equal(h.api._ojt(), true);
+    // the first render (state "dashboard") and every non-allowed target land on Materials
+    for (const v of ['dashboard', 'labor', 'periods', 'nonsense', undefined]) assert.equal(h.api._ojtView(v), 'material', String(v));
+    assert(/const shownView = _ojt\(\) \? _ojtView\(view\) : view;/.test(portal), 'PortalApp must derive view through _ojtView');
+    assert(/const setView = \(v\) => setRawView\(_ojt\(\) \? _ojtView\(v\) : v\);/.test(portal), 'PortalApp setView must map through _ojtView');
+    // every panel condition must read the mapped view, never the raw state
+    assert(!/\bview === "/.test(portal), 'PortalApp renders a panel from the raw view');
+    for (const v of ['dashboard', 'labor', 'periods', 'material', 'overhead', 'additionalWorks'])
+      assert(portal.includes('shownView === "' + v + '"'), 'panel "' + v + '" must be gated on shownView');
+    assert(/hasAdditionalWorks: childFolderStats\.length > 0/.test(portal), 'strip shows Additional Works only when the folder has children');
+  });
+  await test('ojt staff: Back from a drill stays on Materials', () => {
+    const h = ojtHarness();
+    assert.equal(h.api._ojtView('dashboard'), 'material'); // every drill's onBack is setView("dashboard")
+    assert(!/onBack: \(\) => setRawView/.test(portal), 'drills must go back through the mapped setView');
+    const backs = portal.match(/onBack: [^,}]*/g) || [];
+    assert(backs.length >= 5 && backs.every(b => b.trim() === 'onBack: () => setView("dashboard")'), 'every drill Back is setView("dashboard")');
+    assert(/onOpenChild: \(id\) => \{ setProjectId\(id\); if \(_ojt\(\)\) setRawView\("material"\); \}/.test(portal), 'opening an Additional Works child opens Materials');
+  });
+  await test('ojt staff: Overhead and Additional Works open; Additional Works shows no peso amount', () => {
+    const h = ojtHarness();
+    for (const v of ['material', 'overhead', 'additionalWorks']) assert.equal(h.api._ojtView(v), v);
+    const withAw = h.render('OjtStrip', { view: 'material', onOpen() {}, hasAdditionalWorks: true });
+    assert.deepEqual(nodes(withAw).filter(n => n.type === 'button').map(n => text(n).trim()), ['Materials', 'Overhead', 'Additional Works']);
+    const without = h.render('OjtStrip', { view: 'material', onOpen() {}, hasAdditionalWorks: false });
+    assert.deepEqual(nodes(without).filter(n => n.type === 'button').map(n => text(n).trim()), ['Materials', 'Overhead']);
+    let opened = null;
+    button(h.render('OjtStrip', { view: 'material', onOpen: v => { opened = v; }, hasAdditionalWorks: true }), 'Overhead').props.onClick();
+    assert.equal(opened, 'overhead');
+    const tree = h.render('AdditionalWorksDrill', { project, childFolders: [project], additionalWorksRaw: [], onOpenChild() {}, folderId: 'f1' });
+    staffSafe(tree);
+  });
+  await test('plain staff and owners: not OJT, default view stays the dashboard', () => {
+    const h = harness('staff');
+    assert.equal(h.api._ojt(), false);
+    const owner = harness('owner'); owner.window.currentIsOjt = true;
+    assert.equal(owner.api._ojt(), false, 'owner is never OJT');
+    assert(/React\.useState\("dashboard"\)/.test(portal) && /const \[view, setRawView\]/.test(portal), 'default view is the dashboard');
+    assert(/_ojt\(\) && React\.createElement\(OjtStrip/.test(portal), 'strip renders only for OJT');
   });
   await test('staff contract rollup cannot display caps or payments', () => {
     staffSafe(harness('staff').render('ContractRollup', { contracts: [contract], folderPayroll: [pay], onOpen() {} }));

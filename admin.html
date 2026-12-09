@@ -5,6 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard | DAC's Building Design Services</title>
     <link rel="icon" href="assets/images/DACS-TRANSPARENT.png" type="image/png">
+    <!-- iPhone install for the site supervisor (0130): Add to Home Screen opens this page as an app -->
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="DAC's">
     <!-- Fonts for the Add Payroll redesign (scoped to #addPayrollModal) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21,9 +25,10 @@
     <!-- Client Reimbursement Tracker Styles -->
     <link rel="stylesheet" href="css/reimbursement-module.css">
     <link rel="stylesheet" href="css/attendance-admin.css?v=20261116c">
-    <link rel="stylesheet" href="css/requests-admin.css?v=20261129a">
-    <link rel="stylesheet" href="css/purchasing-admin.css?v=20261129a">
-    <link rel="stylesheet" href="css/reports-breakdown.css?v=20261204a">
+    <link rel="stylesheet" href="css/requests-admin.css?v=20261201d">
+    <link rel="stylesheet" href="css/purchasing-admin.css?v=20261209a">
+    <link rel="stylesheet" href="css/materials-quotation.css?v=20261210a">
+    <link rel="stylesheet" href="css/site-report.css?v=20261209b">
     <link rel="stylesheet" href="css/workplan-admin.css?v=20261116b">
     <!-- Warranty Retention Register + Fund Styles -->
     <link rel="stylesheet" href="css/warranty-fund.css?v=20260803f">
@@ -50,10 +55,13 @@
          (.trdc-* in css/closeout-dialog.css). Scoped there, not site-wide. -->
     <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Renovation: site-wide design refresh (must load LAST so overrides win) -->
-    <link rel="stylesheet" href="css/admin-renovation.css">
+    <link rel="stylesheet" href="css/admin-renovation.css?v=20261207c">
+    <!-- WorkMate look: sign-in, loading overlay, the building loader (approved 8 Dec 2026) -->
+    <link rel="stylesheet" href="css/wm-look.css?v=20261208b">
+    <script src="js/wm-loader.js?v=20261208a"></script>
     <link rel="stylesheet" href="css/closeout-dialog.css?v=20260803f">
     <!-- Office split-view frame (Attendance / Requests / Work Plan redesign), js/split-view.js -->
-    <link rel="stylesheet" href="css/split-view.css?v=20261125c">
+    <link rel="stylesheet" href="css/split-view.css?v=20261201b">
     <link rel="stylesheet" href="css/weekly-report.css?v=20261123b">
     <!-- Mobile (iOS/Android) responsiveness layer — loads AFTER everything so it overrides module grids at phone widths -->
     <link rel="stylesheet" href="css/admin-mobile.css">
@@ -87,46 +95,79 @@
 </div>
 
 <!-- ══════════ LOADING OVERLAY ══════════ -->
-<div id="loadingOverlay" style="display:none;">
-    <div class="loading-card">
-        <div class="loading-ring">
-            <div></div><div></div><div></div><div></div>
+<!-- The night WorkMate loader (css/wm-look.css, js/wm-loader.js). js/admin.js
+     shows it with style.display = 'flex' and sets the words in #loadingText. -->
+<div id="loadingOverlay" class="wm-night" style="display:none;" role="status" aria-live="polite">
+    <div class="wm-ov">
+        <span data-wm="logo" data-wm-mode="work"></span>
+        <div class="wm-ov-mid">
+            <span data-wm="art" data-wm-mode="work"></span>
+            <div class="wm-ov-name">DAC'S Portal</div>
+            <div class="wm-ov-tag">DAC'S BUILDING DESIGN SERVICES</div>
         </div>
-        <img src="assets/images/DACS-TRANSPARENT.png" alt="DAC's" class="loading-logo">
-        <p class="loading-text" id="loadingText">Signing you in...</p>
+        <div class="wm-ov-foot">
+            <p class="loading-text" id="loadingText">Signing you in...</p>
+            <span data-wm="bars" data-wm-n="32"></span>
+            <div class="wm-ov-wait">PLEASE WAIT</div>
+        </div>
     </div>
 </div>
 
 <!-- ══════════ LOGIN ══════════ -->
-<div id="loginScreen" class="login-screen">
-    <div class="login-container">
-        <div class="login-header">
-            <img src="assets/images/DACS-TRANSPARENT.png" alt="DAC's" class="login-logo">
-            <h1>Admin Dashboard</h1>
-            <p>DAC's Building Design Services</p>
-            <div class="login-header-accent"></div>
+<!-- WorkMate look (approved 8 Dec 2026). The ids are the ones js/admin.js
+     uses: loginForm, loginEmail, loginPassword, eyeIcon, loginBtn, loginError. -->
+<div id="loginScreen" class="wm-login">
+    <section class="wm-brand wm-green" aria-hidden="true">
+        <span data-wm="logo" data-wm-mode="once"></span>
+        <div class="wm-brand-art"><span data-wm="art" data-wm-mode="once"></span></div>
+        <div>
+            <div class="wm-brand-name">DAC'S Portal</div>
+            <div class="wm-brand-tag">DAC'S BUILDING DESIGN SERVICES</div>
         </div>
-        <form id="loginForm" class="login-form">
-            <div class="form-group">
-                <label for="loginEmail">Email</label>
-                <input type="email" id="loginEmail" required placeholder="Enter your email">
-            </div>
-            <div class="form-group">
-                <label for="loginPassword">Password</label>
-                <div class="password-wrapper">
-                    <input type="password" id="loginPassword" required placeholder="Enter your password">
-                    <button type="button" class="toggle-password" aria-label="Toggle password visibility" onclick="togglePasswordVisibility()" tabindex="-1">
-                        <i data-lucide="eye" id="eyeIcon"></i>
-                    </button>
+    </section>
+    <div class="wm-login-main">
+        <form id="loginForm" class="wm-card">
+            <div class="wm-card-top">
+                <span class="wm-badge" aria-hidden="true"><svg viewBox="0 0 100 100" fill="none" stroke-linecap="round" stroke-linejoin="round"><g stroke="#1A5C3A" stroke-width="9"><path d="M14 42 L14 36 L50 12 L86 36 L86 42"/><path d="M14 60 L14 86 L38 86"/><path d="M62 86 L86 86 L86 60"/></g><path d="M40 86 L40 64 L60 64 L60 86" stroke="#C9A86A" stroke-width="8"/></svg></span>
+                <div>
+                    <h1>Welcome back</h1>
+                    <p class="wm-card-sub">Sign in to DAC'S Portal</p>
                 </div>
             </div>
+            <div id="loginError" class="wm-error" role="alert"></div>
+            <label class="wm-field" for="loginEmail">Email
+                <span class="wm-input">
+                    <svg class="wm-ico" viewBox="0 0 24 24" fill="none" stroke="#6B6B66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m3.5 7 8.5 6 8.5-6"/></svg>
+                    <input type="email" id="loginEmail" class="wm-f" required autocomplete="username" placeholder="Enter your email">
+                </span>
+            </label>
+            <label class="wm-field" for="loginPassword">Password
+                <span class="wm-input">
+                    <svg class="wm-ico" viewBox="0 0 24 24" fill="none" stroke="#6B6B66" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+                    <input type="password" id="loginPassword" class="wm-f wm-pw" required autocomplete="current-password" placeholder="Enter your password">
+                    <button type="button" class="wm-eye" aria-label="Show or hide the password" onclick="togglePasswordVisibility()">
+                        <i data-lucide="eye" id="eyeIcon"></i>
+                    </button>
+                </span>
+            </label>
             <!-- Cloudflare Turnstile captcha (DACS Login widget) -->
-            <div class="cf-turnstile" data-sitekey="0x4AAAAAADgIAGT-ZrooN5eY" data-theme="light" style="margin:0 0 14px;display:flex;justify-content:center;"></div>
-            <button type="submit" class="btn-login" id="loginBtn">Sign In</button>
-            <div id="loginError" class="error-message"></div>
+            <div class="wm-check">
+                <div class="cf-turnstile" data-sitekey="0x4AAAAAADgIAGT-ZrooN5eY" data-theme="light" style="margin:0 0 14px;display:flex;justify-content:center;"></div>
+            </div>
+            <button type="submit" class="wm-go" id="loginBtn">Sign in
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            </button>
         </form>
+        <div class="wm-foot">© 2026 DAC'S Building Design Services</div>
     </div>
 </div>
+<script>
+    // Draw the logo, house and tick bar into the two screens above (js/wm-loader.js, loaded in <head>).
+    if (window.WmLoader) {
+        WmLoader.fill(document.getElementById('loadingOverlay'));
+        WmLoader.fill(document.getElementById('loginScreen'));
+    }
+</script>
 
 <!-- ══════════ DASHBOARD ══════════ -->
 <div id="dashboardScreen" class="dashboard-screen" style="display: none;">
@@ -988,153 +1029,8 @@
         </div><!-- /expExpensesView -->
 
         <!-- ════════════ REPORTS ════════════ -->
-        <div id="expReportsView" class="content-view" style="display: none;">
-            <div id="expReportsEmptyState" class="exp-overview-empty" style="display:flex;">
-                <div class="exp-overview-empty-icon">📊</div>
-                <h3>Select a Folder</h3>
-                <p>Click a project folder on the left to generate reports.</p>
-            </div>
-            <div id="expReportsContent" style="display:none;">
-            <!-- REPORTS TOP BAR -->
-            <div class="rpt-header-card">
-                <div class="rpt-topbar">
-                    <div class="rpt-topbar-left">
-                        <div class="rpt-company-badge">
-                            <span class="rpt-company-mark"><i data-lucide="building-2"></i></span>
-                            <div class="rpt-company-info">
-                                <span class="rpt-company-name">DAC's Building Design Services</span>
-                                <span class="rpt-company-meta">
-                                    <span class="rpt-scope-chip" id="rptScopeChip">COMPANY-WIDE</span>
-                                    <span class="rpt-company-sub" id="rptCompanySub">Loading…</span>
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="rpt-topbar-right">
-                        <div class="rpt-select-wrap rpt-folder-wrap">
-                            <i data-lucide="folder" class="rpt-sel-ico"></i>
-                            <span class="rpt-sel-field">
-                                <span class="rpt-sel-cap">Folder</span>
-                                <select id="rptFolderSel" onchange="onRptFolderChange()">
-                                    <option value="">All Folders</option>
-                                </select>
-                            </span>
-                        </div>
-                        <div class="rpt-select-wrap rpt-year-wrap">
-                            <i data-lucide="calendar" class="rpt-sel-ico"></i>
-                            <span class="rpt-sel-field">
-                                <span class="rpt-sel-cap">Year</span>
-                                <select id="rptYearSel" onchange="onRptYearChange()"></select>
-                            </span>
-                        </div>
-                        <button class="rpt-export-btn" onclick="rptbExportPdf()" title="Exports the section and period selected below">
-                            <i data-lucide="download"></i>Export PDF
-                        </button>
-                    </div>
-                </div>
-                <div class="rpt-header-rule"></div>
-                <div class="rpt-header-row2">
-                    <span class="rpt-viewby">View By</span>
-                    <div class="rpt-period-tabs" id="rptPeriodTabs">
-                        <button class="rpt-tab" data-period="daily" onclick="setRptPeriod('daily')"><i data-lucide="sun" class="rpt-tab-ico"></i>Daily</button>
-                        <button class="rpt-tab" data-period="weekly" onclick="setRptPeriod('weekly')"><i data-lucide="calendar-days" class="rpt-tab-ico"></i>Weekly</button>
-                        <button class="rpt-tab active" data-period="monthly" onclick="setRptPeriod('monthly')"><i data-lucide="calendar" class="rpt-tab-ico"></i>Monthly</button>
-                        <button class="rpt-tab" data-period="quarterly" onclick="setRptPeriod('quarterly')"><i data-lucide="layout-grid" class="rpt-tab-ico"></i>Quarterly</button>
-                        <button class="rpt-tab" data-period="semi" onclick="setRptPeriod('semi')"><i data-lucide="split" class="rpt-tab-ico"></i>Semi-Annual</button>
-                        <button class="rpt-tab" data-period="annual" onclick="setRptPeriod('annual')"><i data-lucide="trending-up" class="rpt-tab-ico"></i>Annual</button>
-                    </div>
-                </div>
-            </div>
-            <!-- NEW REPORTS: bar graphs by section (js/reports-breakdown.js) -->
-            <div id="rptbRoot"></div>
-            <!-- The previous Reports screen. Hidden, not deleted: its totals, print and CSV code and tests still run on these ids. -->
-            <div id="rptLegacy" hidden>
-            <!-- AXIS LEGEND HINT -->
-            <div class="rpt-axis-hint" id="rptAxisHint">
-                <i data-lucide="info" class="rpt-axis-hint-ico"></i>
-                <span id="rptAxisHintText">X-axis: <strong>Jan, Feb, Mar…</strong> — Each bar represents one calendar month.</span>
-            </div>
-            <!-- PERIOD KPI ROW -->
-            <div class="rpt-kpi-row" id="rptKpiRow">
-                <div class="rpt-empty-state"><i data-lucide="bar-chart-2" class="rpt-empty-ico"></i><p>Loading company-wide data…</p></div>
-            </div>
-            <section class="pc-report-section">
-                <h2>Period Summary</h2>
-                <button class="rpt-export-btn" onclick="exportRptTable()"><i data-lucide="download"></i>CSV</button>
-                <div class="pc-report-scroll" role="region" aria-label="Period Summary" tabindex="0">
-                    <table class="pc-report-table"><caption>Actual Costs by Period · Costs by date</caption><thead id="rptSummaryHead"></thead><tbody id="rptSummaryTbody"></tbody></table>
-                </div>
-                <div id="rptAllocationReport" data-pc-owner-only></div>
-            </section>
-            <!-- MONTH SPENDING TREND -->
-            <div class="section-card" style="margin-top:1rem;">
-                <div class="card-header">
-                    <div>
-                      <div style="display:flex;align-items:center;gap:8px;">
-                        <h2 id="rptTrendTitle" style="margin:0;">Monthly Spending Trend</h2>
-                        <span class="pc-help-tip" data-tip="This chart shows how much was spent each month on Materials & Costs vs Labor & Payroll. The dashed green line represents the budget allocated for each period. Bars above the dashed line mean spending exceeded the budget.">?</span>
-                      </div>
-                      <p class="card-subtitle" id="rptTrendSubtitle">Materials vs Labor · dashed line = allocated budget</p>
-                    </div>
-                </div>
-                <div class="chart-wrapper" style="height:260px"><canvas id="rptTrendChart"></canvas></div>
-            </div>
-            <!-- DATA ANALYTICS: CATEGORY BREAKDOWN -->
-            <div class="section-card" style="margin-top:1rem;">
-                <div class="card-header">
-                  <div>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                      <h2 style="margin:0;">Category Breakdown</h2>
-                      <span class="pc-help-tip" data-tip="This donut chart shows how total spending is split across expense categories (e.g. Materials, Labor, Cash, GCash, Bank). Each slice represents a category's share of the total. Hover over a slice to see the exact amount.">?</span>
-                    </div>
-                    <p class="card-subtitle">Distribution including payroll</p>
-                  </div>
-                </div>
-                <div class="chart-wrapper" style="height:260px"><canvas id="expCategoryChart"></canvas></div>
-            </div>
-            <!-- BUDGET VS ACTUAL -->
-            <div class="section-card" style="margin-top:1rem;">
-                <div class="card-header">
-                  <div>
-                    <div style="display:flex;align-items:center;gap:8px;">
-                      <h2 style="margin:0;">Budget vs Actual</h2>
-                      <span class="pc-help-tip" data-tip="This chart compares the budget allocated for each billing period (green) against what was actually spent (red). If the red bar exceeds the green, spending went over budget for that period.">?</span>
-                    </div>
-                    <p class="card-subtitle">Allocated budget vs real spend per period</p>
-                  </div>
-                </div>
-                <div class="chart-wrapper" style="height:260px"><canvas id="rptBudgetVsActualChart"></canvas></div>
-            </div>
-            <!-- EXPENSE DETAIL TABLE -->
-            <div class="section-card rpt-table-card" id="rptExpDetailCard" style="display:none">
-                <div class="card-header">
-                    <div><h2>Expense Detail</h2><p class="card-subtitle" id="rptExpDetailSub">All transactions for selected folder</p></div>
-                </div>
-                <div class="table-container">
-                    <table class="appointments-table">
-                        <thead><tr><th>Date</th><th>Project Period</th><th>Expense Name</th><th>Category</th><th>Notes</th><th>Qty</th><th>Amount</th></tr></thead>
-                        <tbody id="rptExpDetailTbody"></tbody>
-                    </table>
-                </div>
-            </div>
-            <!-- PAYROLL DETAIL TABLE -->
-            <div class="section-card rpt-table-card" id="rptPayDetailCard" style="display:none">
-                <div class="card-header">
-                    <div><h2>Payroll Detail</h2><p class="card-subtitle" id="rptPayDetailSub">All payroll entries for selected folder</p></div>
-                </div>
-                <div class="table-container">
-                    <table class="appointments-table">
-                        <thead><tr><th>Date</th><th>Project Period</th><th>Worker Name</th><th>Role</th><th>Days</th><th>Daily Rate</th><th>Total Salary</th></tr></thead>
-                        <tbody id="rptPayDetailTbody"></tbody>
-                    </table>
-                </div>
-            </div>
-            <!-- hidden canvases for legacy compatibility -->
-            <canvas id="expBudgetChart" style="display:none"></canvas>
-            <table style="display:none"><tbody id="expSummaryTbody"></tbody></table>
-            </div><!-- /rptLegacy -->
-            </div><!-- /expReportsContent -->
-        </div>
+        <!-- Materials · Labor · Overhead bar reports; drawn by js/pc-expense-reports.js -->
+        <div id="expReportsView" class="content-view" style="display: none;"></div>
 
         <!-- ════════════ OVERHEAD EXPENSES VIEW ════════════ -->
         <div id="expOverheadView" class="content-view" style="display: none;">
@@ -2636,6 +2532,10 @@
         <div id="attProjectsView"   class="content-view" style="display: none;"></div>
         <div id="attReportsView"    class="content-view" style="display: none;"></div>
         <div id="attWeeklyView" class="content-view" style="display: none;"></div>
+        <!-- Site supervisor daily report (0130): siteReport is the supervisor's phone page,
+             dailyReports the office's. One view each, like attWeekly, so no *_VIEWS group. -->
+        <div id="siteReportView"    class="content-view" style="display: none;"></div>
+        <div id="dailyReportsView"  class="content-view" style="display: none;"></div>
         <div id="attRewardsView"    class="content-view" style="display: none;"></div>
         <!-- Owner-only: publish a worker APK (0079), js/app-updates-admin.js -->
         <div id="attAppUpdatesView" class="content-view" style="display: none;"></div>
@@ -2662,6 +2562,9 @@
         <div id="reqToolsView"      class="content-view" style="display: none;"></div>
         <!-- Scopes (Work Readiness, 0124) — js/work-readiness-screen.js. No money. -->
         <div id="reqScopesView"     class="content-view" style="display: none;"></div>
+        <!-- Materials Quotation (0127) — js/materials-quotation.js. Supplier prices, shown to
+             office staff here only (owner decision 26 Nov 2026); estimates, never money. -->
+        <div id="reqQuotationView" class="content-view" style="display: none;"></div>
         <!-- Work Plan (WorkMate My Work, 0093/0094) — rendered by js/workplan-admin-*.js.
              wpMeeting and wpTask are drill-downs from the Board and Meetings. -->
         <div id="wpBoardView" class="content-view" style="display: none;"></div>
@@ -2736,6 +2639,7 @@
                         <option value="worker">Worker</option>
                         <option value="teamLeader">Team Leader</option>
                         <option value="engineer">Engineer</option>
+                        <option value="supervisor">Supervisor</option>
                     </select>
                     <!-- The chips below drive this; it only holds the value. -->
                     <select id="unStatusFilter" hidden>
@@ -4307,6 +4211,10 @@
         <form id="createFolderForm" onsubmit="handleCreateFolder(event)">
             <div class="exp-form-group"><label>Project Name</label><input type="text" id="folderName" required placeholder="e.g. Santos Residence, Office Renovation"></div>
             <div class="exp-form-group"><label>Description / Address <small style="font-weight:400;color:#888">(optional)</small></label><input type="text" id="folderDesc" placeholder="e.g. 123 Rizal St., Quezon City"></div>
+            <div class="pc-date-pair"><!-- 0134: the site supervisor's target completion bar -->
+                <div class="exp-form-group"><label for="folderStartDate">Start date <small style="font-weight:400;color:#888">(optional)</small></label><input type="date" id="folderStartDate"></div>
+                <div class="exp-form-group"><label for="folderTargetDate">Target completion <small style="font-weight:400;color:#888">(optional)</small></label><input type="date" id="folderTargetDate"></div>
+            </div>
             <div class="exp-form-group"><label>Total Project Budget (₱)</label><input type="text" id="folderBudget" required inputmode="numeric" placeholder="e.g. 5,000,000" oninput="fmtBudgetInput(this)"></div>
             <fieldset id="createFolderAllocationControls" class="pc-allocation-controls" data-pc-owner-only hidden>
                 <legend>Allocation Policy</legend>
@@ -4332,6 +4240,10 @@
         <form id="editFolderForm" onsubmit="handleEditFolder(event)">
             <div class="exp-form-group"><label>Project Name</label><input type="text" id="editFolderName" required placeholder="Project name"></div>
             <div class="exp-form-group"><label>Description / Address <small style="font-weight:400;color:#888">(optional)</small></label><input type="text" id="editFolderDesc" placeholder="e.g. 123 Rizal St."></div>
+            <div class="pc-date-pair"><!-- 0134: the site supervisor's target completion bar -->
+                <div class="exp-form-group"><label for="editFolderStartDate">Start date <small style="font-weight:400;color:#888">(optional)</small></label><input type="date" id="editFolderStartDate"></div>
+                <div class="exp-form-group"><label for="editFolderTargetDate">Target completion <small style="font-weight:400;color:#888">(optional)</small></label><input type="date" id="editFolderTargetDate"></div>
+            </div>
             <div class="exp-form-group"><label>Total Project Budget (₱)</label><input type="text" id="editFolderBudget" required inputmode="numeric" placeholder="e.g. 5,000,000" oninput="fmtBudgetInput(this)"></div>
             <fieldset id="editFolderAllocationControls" class="pc-allocation-controls" data-pc-owner-only hidden>
                 <legend>Allocation Policy</legend>
@@ -5740,9 +5652,9 @@
 <script src="js/expense-pending-save.js?v=20261031a"></script>
 <script src="js/linked-labor.js?v=20261117a"></script>
 <script src="js/petty-cash-pick.js?v=20261126a"></script>
-<script src="js/expenses-module.js?v=20261204a"></script>
-<script src="js/reports-breakdown.js?v=20261204a"></script>
+<script src="js/expenses-module.js?v=20261210a"></script>
 <script src="js/overhead-module.js?v=20261126a"></script>
+<script src="js/pc-expense-reports.js?v=20261204a"></script>
 <script src="js/reimbursement-module.js"></script>
 <script src="js/construction-module.js"></script>
 <script src="js/boq-module.js"></script>
@@ -5750,7 +5662,7 @@
 <script src="js/attendance-admin.js?v=20261116c"></script>
 <script src="js/app-updates-admin.js?v=20261116c"></script>
 <!-- The shared split-view frame + NavCounts; before every screen that uses it. -->
-<script src="js/split-view.js?v=20261129a"></script>
+<script src="js/split-view.js?v=20261201b"></script>
 <script src="js/weekly-report-data.js?v=20261123b"></script>
 <script src="js/weekly-report-print.js?v=20261123b"></script>
 <script src="js/weekly-report-admin.js?v=20261123b"></script>
@@ -5760,19 +5672,28 @@
 <script src="js/requests-admin-setup.js?v=20261129a"></script>
 <script src="js/requests-admin-history.js?v=20261116b"></script>
 <script src="js/requests-admin-gallery.js?v=20261116b"></script>
-<script src="js/work-readiness.js?v=20261130a"></script>
-<script src="js/work-readiness-screen.js?v=20261130a"></script>
-<script src="js/work-readiness-setup.js?v=20261129b"></script>
-<script src="js/purchasing-admin-core.js?v=20261126a"></script>
+<script src="js/work-readiness.js?v=20261201a"></script>
+<script src="js/work-readiness-page.js?v=20261201a"></script>
+<script src="js/work-readiness-screen.js?v=20261201b"></script>
+<script src="js/work-readiness-setup.js?v=20261201d"></script>
+<script src="js/purchasing-admin-core.js?v=20261209a"></script>
 <script src="js/purchasing-admin-list.js?v=20261129a"></script>
-<script src="js/purchasing-admin-record.js?v=20261129b"></script>
+<script src="js/purchasing-admin-record.js?v=20261201a"></script>
 <script src="js/purchasing-admin-purchases.js?v=20261129b"></script>
 <script src="js/purchasing-admin-pay.js?v=20261125b"></script>
-<script src="js/purchasing-admin-cash.js?v=20261126a"></script>
+<script src="js/purchasing-admin-cash.js?v=20261209b"></script>
+<!-- Petty cash Download PDF (9 Dec 2026). After purchasing-admin-cash.js, whose Daily report has the button. Read only. -->
+<script src="js/petty-cash-pdf.js?v=20261209a"></script>
 <script src="js/stock-admin.js?v=20261116b"></script>
 <script src="js/stock-cost-admin.js?v=20261125b"></script>
 <script src="js/reconciliation-admin.js?v=20261125b"></script>
 <script src="js/tools-admin.js?v=20261116b"></script>
+<script src="js/materials-quotation-core.js?v=20261210a"></script>
+<script src="js/materials-quotation.js?v=20261210a"></script>
+<script src="js/site-report-core.js?v=20261209c"></script>
+<script src="js/site-report-data.js?v=20261208d"></script>
+<script src="js/site-report-phone.js?v=20261209c"></script>
+<script src="js/daily-reports-admin.js?v=20261209b"></script>
 <script src="js/workplan-admin-core.js?v=20261116b"></script>
 <script src="js/workplan-admin-form.js?v=20261014a"></script>
 <script src="js/workplan-admin-board.js?v=20261116b"></script>
@@ -6620,7 +6541,7 @@
     const PM_VIEWS   = ['pmProjects','pmWorkspace'];
     const QUOTE_VIEWS = ['quoteList','quoteEditor','quoteRevision'];
     const ATT_VIEWS   = ['attToday','attWorkers','attWorker','attProjects','attReports','attRewards'];
-    const REQ_VIEWS   = ['reqQueue','reqDetail','reqBatches','reqTeams','reqCatalog','reqHistory','reqProjects','reqPurchasing','reqPurchase','reqStock','reqTools','reqScopes'];
+    const REQ_VIEWS   = ['reqQueue','reqDetail','reqBatches','reqTeams','reqCatalog','reqHistory','reqProjects','reqPurchasing','reqPurchase','reqStock','reqTools','reqScopes','reqQuotation'];
     const WP_VIEWS    = ['wpBoard','wpMeetings','wpMeeting','wpTask'];
     const TITLES = {
         dashboard:        'Dashboard',
@@ -6658,6 +6579,8 @@
         attProjects:      'Sites & schedule',
         attReports:       'Hours report',
         attWeekly:        'Weekly reports',
+        siteReport:       'Site Report',
+        dailyReports:     'Daily Reports',
         attRewards:       'Weekly bonus',
         attAppUpdates:    'App updates',
         reqQueue:         'Request queue',
@@ -6672,6 +6595,7 @@
         reqStock:         'Stock',
         reqTools:         'Tools',
         reqScopes:        'Scopes',
+        reqQuotation:     'Materials Quotation',
         wpBoard:          'Work Plan',
         wpMeetings:       'Meetings',
         wpMeeting:        'Meeting',
@@ -6713,7 +6637,12 @@
             } else if (currentUserRole === 'worker' || currentUserRole === 'teamLeader') {
                 const allowed = ['consBatch','consUrgent','consBatchHistory'];
                 if (!allowed.includes(view)) view = 'consBatch';
+            } else if (currentUserRole === 'supervisor') {
+                // Site supervisor (0130): Site Report is the only page they have.
+                if (view !== 'siteReport') view = 'siteReport';
             }
+            // Site Report is the supervisor's page alone; everyone else bounces.
+            if (currentUserRole !== 'supervisor' && view === 'siteReport') view = 'dashboard';
             // Cash Advances (0100) is owner-role only — staff and everyone else
             // bounce to the projects grid. The server refuses them too.
             if (view === 'pmCashAdvances' && currentUserRole !== 'owner') view = 'pmProjects';
@@ -6723,7 +6652,7 @@
         // its allowed module(s) on any screen size; anything else snaps back to
         // the module's default view.
         try {
-            if (Array.isArray(window.currentAllowedModules) && window.currentAllowedModules.length
+            if (window.focusActive && window.focusActive()
                 && typeof window.focusAllowedViews === 'function') {
                 const _allowed = window.focusAllowedViews();
                 if (_allowed.length && !_allowed.includes(view)) {
@@ -6771,7 +6700,7 @@
             if (typeof _syncAllEmptyStates === 'function') _syncAllEmptyStates();
             if (typeof initExpenseModule === 'function') initExpenseModule(view);
         }
-        if (view === 'expReports'   && typeof initReportsDashboard  === 'function') initReportsDashboard();
+        if (view === 'expReports'   && typeof PCReports !== 'undefined') PCReports.init();
         if (view === 'pmReports'    && typeof initPMReportsDashboard === 'function') initPMReportsDashboard();
         if (view === 'expOverhead'  && typeof initOverheadModule     === 'function') initOverheadModule();
         if (view === 'reimbursements' && typeof initReimbursementModule === 'function') initReimbursementModule();
@@ -6803,6 +6732,8 @@
         if (view === 'attAppUpdates' && typeof initAppUpdatesModule === 'function')
             initAppUpdatesModule(document.getElementById('attAppUpdatesView'));
         if (view === 'attWeekly' && typeof initWeeklyReportModule === 'function') initWeeklyReportModule(document.getElementById('attWeeklyView'));
+        if (view === 'siteReport' && typeof initSiteReport === 'function') initSiteReport(document.getElementById('siteReportView'));
+        if (view === 'dailyReports' && typeof initDailyReports === 'function') initDailyReports(document.getElementById('dailyReportsView'));
         if (REQ_VIEWS.includes(view)   && typeof initRequestsModule === 'function') initRequestsModule(view);
         if (WP_VIEWS.includes(view)    && typeof initWorkPlanModule === 'function') initWorkPlanModule(view);
 

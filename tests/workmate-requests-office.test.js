@@ -199,9 +199,9 @@ test('Additional Works deleteChild asks pr_folder_request_count first', () => {
   assert(/nothing was deleted/.test(b.slice(0, b.indexOf('confirm('))), 'a failed check must stop the delete');
 });
 
-test('only owner and staff may sign in to the web portal', () => {
+test('only owner, staff and supervisor may sign in to the web portal', () => {
   const src = read('js/admin.js');
-  assert(/const ADMIN_ROLES = \['owner', 'staff'\];/.test(src), 'ADMIN_ROLES must be exactly owner and staff');
+  assert(/const ADMIN_ROLES = \['owner', 'staff', 'supervisor'\];/.test(src), 'ADMIN_ROLES must be exactly owner, staff and supervisor');
   assert(/use the DACS app on their phone/.test(src), 'workers get a message pointing them to the app');
 });
 

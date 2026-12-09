@@ -20,7 +20,9 @@ document.addEventListener('DOMContentLoaded', () => {
 // leaders use the phone apps (DACS Attendance / DAC'S WorkMate): their old
 // Construction screens here write the legacy requests tables, which 0085
 // made read-only history.
-const ADMIN_ROLES = ['owner', 'staff'];
+// 'supervisor' (0130): a site supervisor signs in to this same page on an iPhone and
+// sees only Site Report. They get no office data load — see the guards below.
+const ADMIN_ROLES = ['owner', 'staff', 'supervisor'];
 
 // Check authentication state
 function checkAuthState() {
@@ -78,37 +80,49 @@ function checkAuthState() {
                 currentAllowedModules = Array.isArray(data.allowedModules) ? data.allowedModules : null;
                 window.currentAllowedModules = currentAllowedModules;
 
-                // Purchasing (0097): the SERVER decides who may buy — the owner,
-                // admin accounts allowed Expenses, staff with the Buyer switch.
-                // The Requests → Purchasing tab follows it. Before 0097 is applied
-                // the call fails and the tab simply stays hidden.
+                // A supervisor (0130) gets none of the office lookups below: these stay false.
                 window.currentCanBuy = false;
-                try {
-                    const { data: purMe } = await window.sbClient.rpc('pur_me');
-                    window.currentCanBuy = !!(purMe && purMe.can_buy);
-                } catch (_) { /* tab stays hidden */ }
-
-                // Stock (0104): on once the main owner switches it on at
-                // launch; until then only the main owner sees the tab (with
-                // the switch). Before 0104 is applied the call fails: hidden.
                 window.currentStockOn = false;
                 window.currentStockMainOwner = false;
-                try {
-                    const { data: stk } = await window.sbClient.rpc('stk_status');
-                    window.currentStockOn = !!(stk && stk.enabled);
-                    window.currentStockMainOwner = !!(stk && stk.is_main_owner);
-                } catch (_) { /* tab stays hidden */ }
-
-                // Tools (0107): the same rule — on once the main owner switches
-                // them on (the ZZ pilot, then launch); until then only the main
-                // owner sees the tab, with the switch. Before 0107: hidden.
                 window.currentToolsOn = false;
                 window.currentToolsMainOwner = false;
-                try {
-                    const { data: tl } = await window.sbClient.rpc('tl_status');
-                    window.currentToolsOn = !!(tl && tl.enabled);
-                    window.currentToolsMainOwner = !!(tl && tl.is_main_owner);
-                } catch (_) { /* tab stays hidden */ }
+                window.currentIsOjt = false;
+                if (currentUserRole !== 'supervisor') {
+                    // Purchasing (0097): the SERVER decides who may buy — the owner,
+                    // admin accounts allowed Expenses, staff with the Buyer switch.
+                    // The Requests → Purchasing tab follows it. Before 0097 is applied
+                    // the call fails and the tab simply stays hidden.
+                    try {
+                        const { data: purMe } = await window.sbClient.rpc('pur_me');
+                        window.currentCanBuy = !!(purMe && purMe.can_buy);
+                    } catch (_) { /* tab stays hidden */ }
+
+                    // Stock (0104): on once the main owner switches it on at
+                    // launch; until then only the main owner sees the tab (with
+                    // the switch). Before 0104 is applied the call fails: hidden.
+                    try {
+                        const { data: stk } = await window.sbClient.rpc('stk_status');
+                        window.currentStockOn = !!(stk && stk.enabled);
+                        window.currentStockMainOwner = !!(stk && stk.is_main_owner);
+                    } catch (_) { /* tab stays hidden */ }
+
+                    // Tools (0107): the same rule — on once the main owner switches
+                    // them on (the ZZ pilot, then launch); until then only the main
+                    // owner sees the tab, with the switch. Before 0107: hidden.
+                    try {
+                        const { data: tl } = await window.sbClient.rpc('tl_status');
+                        window.currentToolsOn = !!(tl && tl.enabled);
+                        window.currentToolsMainOwner = !!(tl && tl.is_main_owner);
+                    } catch (_) { /* tab stays hidden */ }
+
+                    // OJT intern (0129): this account's own switch. False on any
+                    // error (before 0129 is applied, or no answer).
+                    window.currentIsOjt = false;
+                    try {
+                        const { data: ojtMe } = await window.sbClient.rpc('ojt_me');
+                        window.currentIsOjt = ojtMe === true;
+                    } catch (_) { /* not an OJT account */ }
+                }
             } catch (e) {
                 console.warn('Could not fetch user role:', e);
                 await auth.signOut();
@@ -136,7 +150,7 @@ function checkAuthState() {
             showWelcomeToast(user.email, _loginViaForm ? 'Login Successful!' : 'Welcome back!');
             _loginViaForm = false;
             // Start admin notification bell listener immediately after login
-            if (typeof loadNotifications === 'function') loadNotifications();
+            if (currentUserRole !== 'supervisor' && typeof loadNotifications === 'function') loadNotifications();
         } else {
             showLogin();
         }
@@ -241,11 +255,22 @@ async function _showEmployeeAgreementGate(user) {
     if (pdfUrl) {
         // PDF mode: must open the document once before the checkbox unlocks.
         _empReadGateLocked = true;
+        // A stored PDF is a public-style uploads URL. supabase-config.js catches every
+        // click on such a link in the capture phase and STOPS it (opening a signed copy
+        // instead), so this link's own onclick — the unlock — never ran and nobody could
+        // tick the box. Sign it here: a signed link is left alone, the onclick runs, and
+        // the browser opens it as a normal link. Hours, not the 1-hour default, so a box
+        // left open still opens. If signing fails, keep the stored link.
+        let openUrl = pdfUrl;
+        if (/\/storage\/v1\/object\/public\/uploads\//.test(pdfUrl) && window.dacsSignedUrl) {
+            try { openUrl = await window.dacsSignedUrl(pdfUrl, 12 * 3600); }
+            catch (e) { console.warn('Terms PDF sign failed:', e && e.message); }
+        }
         if (textEl) {
             textEl.style.whiteSpace = 'normal';
             textEl.innerHTML =
                 '<div style="padding:4px 0 4px;font-size:13.5px;color:#374151;margin-bottom:12px;">Please open and read the Terms &amp; Conditions before you sign:</div>'
-                + '<a href="' + _empEsc(pdfUrl) + '" target="_blank" rel="noopener" id="emp-agreement-openpdf" onclick="empMarkPdfOpened()" '
+                + '<a href="' + _empEsc(openUrl) + '" target="_blank" rel="noopener" id="emp-agreement-openpdf" onclick="empMarkPdfOpened()" '
                 + 'style="display:inline-flex;align-items:center;gap:8px;padding:12px 20px;border:1.5px solid #111827;border-radius:9px;background:#fff;color:#111827;font-weight:700;font-size:14px;cursor:pointer;text-decoration:none;font-family:inherit;">'
                 + '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>'
                 + 'Open Terms &amp; Conditions (PDF)</a>'
@@ -395,7 +420,7 @@ window.empAcceptAgreement = async function() {
     applyRoleBasedUI();
     showDashboard();
     showWelcomeToast(auth.currentUser?.email || '', 'Welcome!');
-    if (typeof loadNotifications === 'function') loadNotifications();
+    if (currentUserRole !== 'supervisor' && typeof loadNotifications === 'function') loadNotifications();
 };
 
 // Show an error message on the login screen
@@ -420,7 +445,11 @@ function applyRoleBasedUI() {
     const _resetCards = ['mvpDetailBudgetCard'];
     _resetCards.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = ''; });
 
-    if (currentUserRole === 'staff') {
+    if (currentUserRole === 'supervisor') {
+        // Site supervisor (0130): Site Report only, nothing else on the page.
+        setTimeout(() => switchView('siteReport'), 100);
+
+    } else if (currentUserRole === 'staff') {
         // Staff can access all expense + construction views, but NOT the
         // admin-only User Navigator or Client Accounts pages — nor Reports,
         // Client Reimbursement and the Warranty Fund, which are wall-to-wall
@@ -480,7 +509,7 @@ function applyRoleBasedUI() {
     // Module-focus: a flagged account lands directly inside its focused module,
     // overriding the role-based default landing above. Fires last (larger
     // timeout) so it wins over the role default switchView calls.
-    if (Array.isArray(currentAllowedModules) && currentAllowedModules.length) {
+    if (window.focusActive()) {
         const _fv = window.focusDefaultView();
         if (_fv) setTimeout(() => switchView(_fv), 160);
     }
@@ -494,6 +523,7 @@ window.refreshAnalytics = function() {
 
 // Show login screen
 function showLogin() {
+    document.body.classList.remove('sr-mode');
     document.getElementById('loadingOverlay').style.display = 'none';
     document.getElementById('loadingText').textContent = 'Signing you in...';
     document.getElementById('loginScreen').style.display = 'flex';
@@ -506,6 +536,11 @@ function showDashboard() {
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('dashboardScreen').style.display = 'grid';
     document.getElementById('userEmail').textContent = currentUser.email;
+    // Site supervisor (0130): the phone page loads no office data at all — no
+    // expenses, projects, badges or appointments listener. css/site-report.css
+    // hides the office chrome for body.sr-mode.
+    document.body.classList.toggle('sr-mode', currentUserRole === 'supervisor');
+    if (currentUserRole === 'supervisor') return;
     if (typeof initExpensesModule === 'function') initExpensesModule();
     if (typeof loadProjects === 'function') loadProjects();
 
@@ -2315,6 +2350,10 @@ const PRIMARY_NAV = [
         // Scopes (Work Readiness, 0124): which BOQ scopes have started. Office
         // screen, no pesos; the count is items still to tag with a scope.
         { view: 'reqScopes',   label: 'Scopes',         icon: 'list-checks', count: 'scopes' },
+        // Materials Quotation (0127): supplier prices for requested items, the
+        // 3 cheapest, a saved pick per line, a buy list. Office only; staff see
+        // the prices here (owner decision 26 Nov 2026). Estimates, never money.
+        { view: 'reqQuotation', label: 'Materials Quotation', icon: 'tags' },
         { view: 'reqPurchasing', label: 'Purchasing',   icon: 'shopping-cart', count: 'purchasing' },
         { view: 'reqStock',    label: 'Stock',          icon: 'warehouse', count: 'stock' },
         { view: 'reqTools',    label: 'Tools',          icon: 'wrench', count: 'tools' },
@@ -2375,6 +2414,19 @@ const PRIMARY_NAV = [
         { view: 'consInventory',    label: 'Inventory',       icon: 'box' },
       ]
     },
+    // Site supervisor daily report (0130). 'mysite' is the supervisor's phone page
+    // and only a supervisor sees it; 'sitereports' is the office's view of every
+    // site's report (owner, staff and a focused account holding 'sitereports').
+    { id: 'mysite', label: 'Site Report', sub: 'Today · Needs · History', defaultView: 'siteReport',
+      modules: [
+        { view: 'siteReport', label: 'Site Report', icon: 'clipboard-pen' },
+      ]
+    },
+    { id: 'sitereports', label: 'Daily Reports', sub: 'Sites · Needs', defaultView: 'dailyReports',
+      modules: [
+        { view: 'dailyReports', label: 'Daily Reports', icon: 'clipboard-check' },
+      ]
+    },
     { id: 'users', label: 'Users', sub: 'People', defaultView: 'userNavigator',
       modules: [
         { view: 'userNavigator', label: 'Navigator', icon: 'user-round' },
@@ -2388,6 +2440,17 @@ function _activeFocus() {
     return (Array.isArray(currentAllowedModules) && currentAllowedModules.length)
         ? currentAllowedModules : null;
 }
+// OJT office accounts (0129): staff the main owner switched to OJT see only
+// Project Control (Overview, Overhead) and Attendance (four views). Never read
+// from allowed_modules; window.currentIsOjt comes from the server at sign-in.
+const _OJT_NAV = [
+    { id: 'expenses',   views: ['dacsPortal', 'expOverhead'] },
+    { id: 'attendance', views: ['attToday', 'attWorkers', 'attReports', 'attWeekly'] },
+];
+function _ojtStaff() {
+    return typeof currentUserRole !== 'undefined' && currentUserRole === 'staff' && window.currentIsOjt === true;
+}
+window.focusActive = function () { return !!(_activeFocus() || _ojtStaff()); };
 // Sub-views reachable *inside* a section but not shown as their own nav button
 // (e.g. opening a project drills from pmProjects → pmWorkspace). Keep in sync
 // with the *_VIEWS groups in admin.html's switchView so the focus guard doesn't
@@ -2404,6 +2467,8 @@ const _FOCUS_SUBVIEWS = {
     requests: ['reqDetail', 'reqPurchase'],
     // Drill-downs from the Board / Meetings into one meeting or task.
     workplan: ['wpMeeting', 'wpTask'],
+    // mysite / sitereports (0130): no entry on purpose. Each is one view
+    // (siteReport, dailyReports) and an item opens in the pop-up, like Weekly reports.
 };
 // Q3 = B (0097): an account focused on other sections may still BUY when it
 // has the Expenses section — the server (pur_me) says so. Without Requests
@@ -2430,6 +2495,11 @@ function _toolsOnly() {
 }
 // All views reachable inside the focused module(s) — used by the switchView guard.
 window.focusAllowedViews = function () {
+    if (_ojtStaff()) {
+        const v = [];
+        _OJT_NAV.forEach(o => o.views.forEach(x => v.push(x)));
+        return v.concat(['attWorker']);
+    }
     if (!Array.isArray(currentAllowedModules) || !currentAllowedModules.length) return [];
     const views = [];
     PRIMARY_NAV.forEach(p => {
@@ -2444,6 +2514,7 @@ window.focusAllowedViews = function () {
 };
 // Landing view for the first focused module (e.g. 'pm' → 'pmProjects').
 window.focusDefaultView = function () {
+    if (_ojtStaff()) return 'attToday';
     if (!Array.isArray(currentAllowedModules) || !currentAllowedModules.length) return null;
     const p = PRIMARY_NAV.find(x => currentAllowedModules.includes(x.id));
     return p ? p.defaultView : null;
@@ -2457,6 +2528,10 @@ function _visibleNav() {
         .filter(p => {
             // Quotations is peso amounts end to end and owner-only by RLS
             // (0045) — same reasoning as Reimbursement and Warranty Fund.
+            // Site Report (0130) is the supervisor's page alone: a supervisor sees
+            // only it, every other role never does.
+            if (role === 'supervisor') return p.id === 'mysite';
+            if (p.id === 'mysite') return false;
             if (role === 'staff') return p.id !== 'users' && p.id !== 'quotations';
             // Workers record attendance in the app; they must never see
             // the roll-up of everyone else's. RLS enforces it too — this
@@ -2509,6 +2584,20 @@ function _visibleNav() {
             }
             return p;
         });
+
+    // OJT staff (0129): exactly two sections, whatever else would add a tab.
+    if (_ojtStaff()) {
+        const byId = {};
+        nav.forEach(p => { byId[p.id] = p; });
+        const ojtNav = [];
+        _OJT_NAV.forEach(o => {
+            const p = byId[o.id];
+            if (!p) return;
+            const mods = o.views.map(v => p.modules.find(m => m.view === v)).filter(Boolean);
+            ojtNav.push({ ...p, modules: mods });
+        });
+        if (ojtNav.length) return ojtNav;
+    }
 
     // Module-focus: an account flagged with allowed_modules sees ONLY those
     // sections, on every screen size. Falls back to the full nav if the focus

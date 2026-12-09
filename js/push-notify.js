@@ -104,6 +104,16 @@ async function _pmEndpointStillUsed(endpoint) {
     } catch (_) { return true; }  // on error, keep the sub (safer than killing it)
 }
 
+// The same browser subscription may also carry the Site Daily Report reminder
+// or evening summary (0130). Ask through SiteReportData, the only caller of sr_*.
+async function _srEndpointStillUsed(endpoint) {
+    const D = window.SiteReportData;
+    if (!D || typeof D.pushHas !== 'function') return false;
+    try {
+        return !!(await D.pushHas(endpoint, 'summary')) || !!(await D.pushHas(endpoint, 'reminder'));
+    } catch (_) { return true; }  // on error, keep the sub
+}
+
 // Bell button click — toggles the nightly summary for the open project.
 window.pmPushToggle = async function() {
     const proj = _pmPushProj;
@@ -127,7 +137,7 @@ window.pmPushToggle = async function() {
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
             await _pmRemoveSub(sub.endpoint, proj.id);
-            if (!(await _pmEndpointStillUsed(sub.endpoint))) { try { await sub.unsubscribe(); } catch (_) {} }
+            if (!(await _pmEndpointStillUsed(sub.endpoint)) && !(await _srEndpointStillUsed(sub.endpoint))) { try { await sub.unsubscribe(); } catch (_) {} }
         }
         pmPushRefreshBell();
         return;

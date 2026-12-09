@@ -4,6 +4,10 @@
 // The live bodies of auth_role / is_owner / is_staff / data_owner_id (0002) and
 // pr_is_office (0094) are sliced out of their migrations, so this cannot drift.
 // Spec: docs/superpowers/specs/2026-11-22-weekly-employee-report-mvp-terms.md
+//
+// --with-0129: the same tests with 0129's att_week_report on top (OJT office attendance). The function body is
+// sliced out of 0129 itself, so this cannot drift; attendance_records gains the two office columns and a minimal
+// att_offices stands in for 0129's table. Every 0120 / 0121 test must still pass, and the Office tests run.
 // ═════════════════════════════════════════════════
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +19,15 @@ const M2 = mig('0002_rls.sql');
 const M94 = mig('0094_workmate_work_plan_office.sql');
 const M120 = mig('0120_weekly_reports.sql');
 const M121 = mig('0121_weekly_reports_projects.sql');
+const WITH_0129 = process.argv.includes('--with-0129');
+const M129 = WITH_0129 ? mig('0129_ojt_office_attendance.sql') : '';
+function slice129(name) {
+  const start = M129.toLowerCase().indexOf('create or replace function public.' + name + '(');
+  if (start < 0) throw new Error(name + ' not found in 0129');
+  const end = M129.indexOf('end $function$;', start);
+  if (end < 0) throw new Error(name + ' end not found');
+  return M129.slice(start, end + 'end $function$;'.length);
+}
 
 function slice(src, name) {
   const start = src.indexOf(`create or replace function ${name}(`);
@@ -117,6 +130,12 @@ async function fresh() {
   await db.exec(SEED);
   await db.exec(M120);
   await db.exec(M121);
+  if (WITH_0129) {
+    await db.exec(`alter table attendance_records add column timein_office_id uuid, add column timeout_office_id uuid;
+      create table att_offices (id uuid primary key default gen_random_uuid(), owner_id uuid not null, name text not null,
+        active boolean not null default true);`);
+    await db.exec(slice129('att_week_report'));
+  }
   return db;
 }
 const count = async (db) => (await q(db, 'select count(*)::int n from att_report_eligibility'))[0].n;
@@ -394,6 +413,42 @@ await test('no sites gives projects []', async () => {
   const db = await freshB();
   eq((await rep(db, ST)).projects, []);
 });
+
+if (WITH_0129) {
+  console.log('\nWeekly reports with 0129 (Office)');
+  const O1 = '50000000-0000-4000-8000-000000000001';
+  const O2 = '50000000-0000-4000-8000-000000000002';
+  const O3 = '50000000-0000-4000-8000-000000000003';
+  const OB = '50000000-0000-4000-8000-000000000004';
+  await test('0129: an office record carries timeout_office_id and the office is listed in projects', async () => {
+    const db = await freshB();
+    await db.exec(`insert into att_offices (id, owner_id, name, active) values
+        ('${O1}', '${A}', 'main Office', true), ('${O2}', '${A}', 'Annex', true),
+        ('${O3}', '${A}', 'Closed Office', false), ('${OB}', '${B}', 'B Office', true);
+      insert into attendance_records (owner_id, worker_id, worker_name, work_date, status, timein_at, timein_project_system,
+        timein_office_id, timein_project_name, timein_photo_path, timeout_project_system, timeout_office_id, timeout_project_name)
+        values ('${A}', '${W}', 'N', '2026-11-18', 'complete', '2026-11-18 08:00+08', 'office', '${O1}', 'main Office', 'p', 'office', '${O1}', 'main Office');`);
+    const r = await rep(db, ST);
+    const rec = r.records.find((x) => x.work_date === '2026-11-18');
+    eq([rec.timein_project_system, rec.timein_office_id, rec.timeout_project_system, rec.timeout_office_id], ['office', O1, 'office', O1]);
+    const other = r.records.find((x) => x.work_date === '2026-11-22');
+    assert('timein_office_id' in other && 'timeout_office_id' in other, 'office keys missing on a site record');
+    eq([other.timein_office_id, other.timeout_office_id], [null, null]);
+    // active offices only, this company only, in lower(name) order: Annex, main Office
+    const keySorted = (xs) => xs.map((x) => Object.fromEntries(Object.entries(x).sort()));
+    eq(keySorted(r.projects), keySorted([
+      { project_system: 'office', project_id: O2, project_name: 'Annex', hidden: false, completed: false },
+      { project_system: 'office', project_id: O1, project_name: 'main Office', hidden: false, completed: false }]));
+  });
+  await test('0129: offices are listed beside sites in one lower(name) order; company B sees only its own', async () => {
+    const db = await freshB();
+    await db.exec(`insert into att_offices (id, owner_id, name) values ('${O1}', '${A}', 'Beta Office'), ('${OB}', '${B}', 'B Office');
+      insert into folders (id, completed_at) values ('${P1}', null);
+      insert into t_sites values ('${A}', 'pc', '${P1}', 'alpha Villa', false), ('${A}', 'pc', '${P3}', 'Zeta Tower', true);`);
+    eq((await rep(db, ST)).projects.map((x) => x.project_name), ['alpha Villa', 'Beta Office', 'Zeta Tower']);
+    eq((await rep(db, SB)).projects.map((x) => x.project_id), [OB]);
+  });
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) { for (const f of failures) console.log('  - ' + f); process.exit(1); }

@@ -810,6 +810,17 @@ td .exp-icon-btn { opacity: 1; }
 @media (max-width: 560px) {
     .pc-allocation-fields { grid-template-columns: 1fr; }
 }
+/* 0134: Start date / Target completion side by side on the project form */
+.pc-date-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.65rem;
+}
+.pc-date-pair input[type="date"] { min-height: 2.75rem; }
+.pc-date-pair input[aria-invalid="true"] { border-color: #b91c1c; }
+@media (max-width: 420px) {
+    .pc-date-pair { grid-template-columns: 1fr; gap: 0; }
+}
 
 /* ══════════════════════════════════════════════════════════
    TOAST NOTIFICATION

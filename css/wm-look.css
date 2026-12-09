@@ -1,0 +1,301 @@
+/* ════════════════════════════════════════════════════════════════════
+   WorkMate look (approved redesign, 8 Dec 2026): the building loader, the
+   stroke logo and the tick bar (js/wm-loader.js draws the markup), the
+   sign-in screen and the loading overlay of admin.html.
+
+   Loaded after css/admin.css, so these rules take over #loadingOverlay; the
+   sign-in uses its own .wm-login classes, so the old .login-* rules in
+   admin.css no longer apply to it.
+   ════════════════════════════════════════════════════════════════════ */
+:root {
+    --wm-green: #1A5C3A; --wm-green-deep: #12482D; --wm-green-tint: #EAF2EC; --wm-green-border: #CBE0D2;
+    --wm-brown: #7C5E2A; --wm-brown-tint: #F5EFE3; --wm-brown-deep: #6B4F22; --wm-gold-c: #C9A86A;
+    --wm-danger: #C0392B; --wm-danger-tint: #FDF5F4;
+    --wm-canvas: #F6F7F4; --wm-field: #F4F5F1; --wm-border: #E6E7E1; --wm-hairline: #F0F0EB; --wm-inert: #EDEDE8;
+    --wm-text: #1B1B19; --wm-text-2: #3A3A37; --wm-muted: #6B6B66; --wm-night-bg: #1D1B20;
+}
+
+/* ── Theme colours for the art (set on any ancestor) ── */
+.wm-art, .wm-logo, .wm-bars {
+    --wm-track-c: #EDEDE8; --wm-ink-c: #1A5C3A; --wm-limb-c: #1B1B19; --wm-legs-c: #6B6B66;
+    --wm-letter-c: #1A5C3A; --wm-logo-track-c: transparent; --wm-bar-c: #1A5C3A; --wm-shadow-c: transparent;
+}
+.wm-night .wm-art, .wm-night .wm-logo, .wm-night .wm-bars, .wm-night.wm-bars {
+    --wm-track-c: #2E2C31; --wm-ink-c: #EAF2EC; --wm-limb-c: #F6F7F4; --wm-legs-c: #A9ABA4;
+    --wm-letter-c: #F6F7F4; --wm-logo-track-c: #2E2C31; --wm-bar-c: #EAF2EC;
+}
+.wm-green .wm-art, .wm-green .wm-logo, .wm-green .wm-bars {
+    --wm-track-c: rgba(255, 255, 255, .12); --wm-ink-c: #EAF2EC; --wm-limb-c: #F6F7F4; --wm-legs-c: #A9ABA4;
+    --wm-letter-c: #F6F7F4; --wm-shadow-c: rgba(0, 0, 0, .16); --wm-bar-c: #EAF2EC;
+}
+
+/* ── The house and the worker ── */
+.wm-art { position: relative; display: inline-block; flex: none; width: 168px; height: 168px; margin-right: 50px; }
+.wm-art--solo { margin-right: 0; }
+.wm-art svg { overflow: visible; display: block; }
+.wm-house { width: 100%; height: 100%; }
+.wm-worker { position: absolute; left: 81%; top: 17.3%; width: 50%; height: 71.4%; }
+.wm-shadow { fill: var(--wm-shadow-c); }
+.wm-track { stroke: var(--wm-track-c); }
+.wm-ink { stroke: var(--wm-ink-c); }
+.wm-gold { stroke: #C9A86A; }
+.wm-limb { stroke: var(--wm-limb-c); }
+.wm-legs { stroke: var(--wm-legs-c); }
+.wm-spark, .wm-hit { stroke: #C9A86A; opacity: 0; }
+.wm-hammer { transform-origin: 36px 41px; transform: rotate(15deg); }
+.wm-lean { transform-origin: 40px 64px; }
+
+/* work: the house builds, holds, fades and starts again; the worker hammers. */
+.wm-art.is-work .wm-build { animation: wmFade 4s linear infinite; }
+.wm-art.is-work .wm-hb1 { animation: wmHb1 4s linear infinite; }
+.wm-art.is-work .wm-hb2 { animation: wmHb2 4s linear infinite; }
+.wm-art.is-work .wm-hroof { animation: wmHroof 4s linear infinite; }
+.wm-art.is-work .wm-hdoor { animation: wmHdoor 4s linear infinite; }
+.wm-art.is-work .wm-hammer { animation: wmSwing .8s linear infinite; }
+.wm-art.is-work .wm-lean { animation: wmLean .8s linear infinite; }
+.wm-art.is-work .wm-hit { animation: wmHit .8s linear infinite; }
+
+/* once: build once, the worker hammers three times, cheers, then rests. */
+.wm-art.is-once .wm-hb1 { animation: wmHb1 4s linear both; }
+.wm-art.is-once .wm-hb2 { animation: wmHb2 4s linear both; }
+.wm-art.is-once .wm-hroof { animation: wmHroof 4s linear both; }
+.wm-art.is-once .wm-hdoor { animation: wmHdoor 4s linear both; }
+.wm-art.is-once .wm-hammer { animation: wmSwing .8s linear 0s 3, wmCheer 1.2s ease-in-out 2.6s 1 forwards; }
+.wm-art.is-once .wm-lean { animation: wmLean .8s linear 0s 3; }
+.wm-art.is-once .wm-hit { animation: wmHit .8s linear 0s 3; }
+.wm-art.is-once .wm-jump { animation: wmJump 1.2s ease-in-out 2.6s 1; }
+.wm-art.is-once .wm-spark { animation: wmSpark 1.2s linear 2.6s 1; }
+
+/* cheer: the house is built; the worker cheers twice, then rests. */
+.wm-art.is-cheer .wm-hammer { animation: wmCheer 1.2s ease-in-out .2s 2 forwards; }
+.wm-art.is-cheer .wm-jump { animation: wmJump 1.2s ease-in-out .2s 2; }
+.wm-art.is-cheer .wm-spark { animation: wmSpark 1.2s linear .2s 2; }
+
+@keyframes wmFade { 0%, 86% { opacity: 1; } 94%, 100% { opacity: 0; } }
+@keyframes wmHb1 { 0% { stroke-dashoffset: 58; } 14%, 100% { stroke-dashoffset: 0; } }
+@keyframes wmHb2 { 0%, 14% { stroke-dashoffset: 58; } 28%, 100% { stroke-dashoffset: 0; } }
+@keyframes wmHroof { 0%, 24% { stroke-dashoffset: 107; } 50%, 100% { stroke-dashoffset: 0; } }
+@keyframes wmHdoor { 0%, 50% { stroke-dashoffset: 72; } 64%, 100% { stroke-dashoffset: 0; } }
+@keyframes wmSwing { 0% { transform: rotate(-45deg); } 72% { transform: rotate(35deg); } 100% { transform: rotate(-45deg); } }
+@keyframes wmLean { 0%, 20% { transform: rotate(-4deg); } 20.1%, 100% { transform: rotate(0deg); } }
+@keyframes wmHit { 0%, 16% { opacity: 1; } 16.1%, 100% { opacity: 0; } }
+@keyframes wmCheer {
+    0% { transform: rotate(15deg); } 15% { transform: rotate(92deg); } 32% { transform: rotate(112deg); }
+    50% { transform: rotate(72deg); } 68% { transform: rotate(112deg); } 85% { transform: rotate(92deg); } 100% { transform: rotate(15deg); }
+}
+@keyframes wmJump { 0%, 50%, 100% { transform: none; } 25%, 75% { transform: translateY(-7px); } }
+@keyframes wmSpark { 0%, 100% { opacity: 0; } 20%, 80% { opacity: 1; } }
+
+/* ── The logo ── */
+.wm-logo { display: block; overflow: visible; flex: none; width: 96px; height: 55px; }
+.wm-logo-track { stroke: var(--wm-logo-track-c); }
+.wm-letter { stroke: var(--wm-letter-c); }
+.wm-logo.is-work .wm-build { animation: wmFade 4s linear infinite; }
+.wm-logo.is-work .wm-lfloor { animation: wmLfloor 4s linear infinite; }
+.wm-logo.is-work .wm-ld { animation: wmLd 4s linear infinite; }
+.wm-logo.is-work .wm-la { animation: wmLa 4s linear infinite; }
+.wm-logo.is-work .wm-lcs { animation: wmLcs 4s linear infinite; }
+.wm-logo.is-work .wm-lroof { animation: wmLroof 4s linear infinite; }
+.wm-logo.is-work .wm-ldrop { animation: wmLdrop 4s ease-out infinite; }
+.wm-logo.is-once .wm-lfloor { animation: wmLfloor 4s linear both; }
+.wm-logo.is-once .wm-ld { animation: wmLd 4s linear both; }
+.wm-logo.is-once .wm-la { animation: wmLa 4s linear both; }
+.wm-logo.is-once .wm-lcs { animation: wmLcs 4s linear both; }
+.wm-logo.is-once .wm-lroof { animation: wmLroof 4s linear both; }
+.wm-logo.is-once .wm-ldrop { animation: wmLdrop 4s ease-out both; }
+@keyframes wmLfloor { 0% { stroke-dashoffset: 172; } 12.8%, 100% { stroke-dashoffset: 0; } }
+@keyframes wmLd { 0%, 6.4% { stroke-dashoffset: 244; } 25.6%, 100% { stroke-dashoffset: 0; } }
+@keyframes wmLa { 0%, 19.2% { stroke-dashoffset: 157; } 35.2%, 100% { stroke-dashoffset: 0; } }
+@keyframes wmLcs { 0%, 25.6% { stroke-dashoffset: 366; } 51.2%, 100% { stroke-dashoffset: 0; } }
+@keyframes wmLroof { 0%, 44.8% { stroke-dashoffset: 190; } 60.8%, 100% { stroke-dashoffset: 0; } }
+@keyframes wmLdrop { 0%, 51.2% { transform: translateY(-10px); } 64%, 100% { transform: none; } }
+
+/* ── The tick bar: a wave runs along it while something loads ── */
+.wm-bars { display: flex; align-items: flex-end; gap: 4px; height: 18px; width: 100%; max-width: 320px; }
+.wm-bars > span { flex: 1; height: 11px; border-radius: 2px; background: var(--wm-bar-c); opacity: .18; animation: wmBar 1.6s ease-in-out infinite; }
+.wm-bars > span.is-tall { height: 18px; }
+@keyframes wmBar { 0%, 55%, 100% { opacity: .18; } 25% { opacity: 1; } }
+
+/* ── A loading panel (light by default) ── */
+.wm-load {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center;
+    padding: 48px 20px; min-height: 320px; box-sizing: border-box; font-family: 'Barlow', system-ui, sans-serif; color: var(--wm-text);
+}
+.wm-load .wm-art { width: 120px; height: 120px; margin-right: 36px; margin-bottom: 6px; }
+.wm-load .wm-art--solo { width: 104px; height: 104px; margin-right: 0; }
+.wm-load-text { font-weight: 800; font-size: 19px; }
+.wm-load-sub { font-size: 14.5px; color: var(--wm-muted); margin-top: -6px; }
+.wm-load .wm-bars { max-width: 260px; margin-top: 4px; }
+.wm-load.wm-night { background: var(--wm-night-bg); color: #F6F7F4; }
+
+@media (prefers-reduced-motion: reduce) {
+    .wm-art *, .wm-logo *, .wm-bars > span { animation: none !important; }
+    .wm-bars > span { opacity: .6; }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   Loading overlay (#loadingOverlay in admin.html): the night WorkMate
+   loader. js/admin.js shows it with style.display = 'flex' and sets the
+   words in #loadingText.
+   ════════════════════════════════════════════════════════════════════ */
+#loadingOverlay.wm-night {
+    background: var(--wm-night-bg); backdrop-filter: none; padding: 0; z-index: 99999;
+    flex-direction: column; align-items: center; justify-content: space-between;
+    font-family: 'Barlow', system-ui, sans-serif; color: #F6F7F4; overflow: hidden;
+}
+.wm-ov { flex: 1; width: 100%; max-width: 560px; box-sizing: border-box; display: flex; flex-direction: column; align-items: center; padding: 56px 28px 48px; }
+.wm-ov .wm-logo { width: 110px; height: 63px; }
+.wm-ov-mid { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px 0; }
+.wm-ov .wm-art { width: 184px; height: 184px; margin-right: 54px; }
+.wm-ov-name { margin: 30px 0 0; font-weight: 800; font-size: 40px; letter-spacing: -.5px; line-height: 1.15; }
+.wm-ov-tag { margin-top: 8px; font-weight: 800; font-size: 12px; letter-spacing: 3.5px; color: #C9A86A; text-align: center; }
+.wm-ov-foot { width: 100%; max-width: 440px; display: flex; flex-direction: column; gap: 14px; }
+.wm-ov-foot .loading-text { margin: 0; font-family: inherit; font-weight: 600; font-size: 17px; color: #F6F7F4; letter-spacing: 0; }
+.wm-ov-foot .wm-bars { max-width: none; }
+.wm-ov-wait { font-family: 'IBM Plex Mono', monospace; font-weight: 700; font-size: 11px; letter-spacing: 1.2px; color: #A9ABA4; }
+@media (max-width: 480px), (max-height: 640px) {
+    .wm-ov { padding: 36px 24px 32px; }
+    .wm-ov .wm-art { width: 140px; height: 140px; margin-right: 42px; }
+    .wm-ov-name { font-size: 32px; margin-top: 22px; }
+}
+
+/* ════════════════════════════════════════════════════════════════════
+   Sign-in screen (#loginScreen in admin.html). The ids stay as js/admin.js
+   expects them: loginForm, loginEmail, loginPassword, eyeIcon, loginBtn,
+   loginError (text set by script, shown with .show).
+   ════════════════════════════════════════════════════════════════════ */
+.wm-login {
+    position: fixed; inset: 0; z-index: 1000; overflow-y: auto; display: flex; flex-wrap: wrap;
+    font-family: 'Barlow', system-ui, sans-serif; color: var(--wm-text); background: var(--wm-canvas); text-align: left;
+}
+.wm-login *, .wm-login *::before { box-sizing: border-box; }
+
+/* The brand panel: blueprint grid, a soft gold glow, the logo and the house. */
+.wm-brand {
+    flex: 1 1 560px; position: relative; overflow: hidden; color: #F6F7F4; min-height: 100vh;
+    padding: 44px clamp(28px, 4vw, 64px) 52px; display: flex; flex-direction: column;
+    background-color: #1A5C3A;
+    background-image: linear-gradient(rgba(255, 255, 255, .045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, .045) 1px, transparent 1px),
+        linear-gradient(155deg, #237049 0%, #1A5C3A 45%, #11432A 100%);
+    background-size: 40px 40px, 40px 40px, 100% 100%;
+}
+.wm-brand::before {
+    content: ''; position: absolute; left: 50%; top: 46%; width: 620px; height: 620px; transform: translate(-50%, -50%);
+    border-radius: 50%; pointer-events: none;
+    background: radial-gradient(circle, rgba(201, 168, 106, .20) 0%, rgba(201, 168, 106, .06) 40%, transparent 68%);
+}
+.wm-brand > * { position: relative; }
+.wm-brand .wm-logo { width: 96px; height: 55px; }
+.wm-brand-art { flex: 1; display: flex; align-items: center; justify-content: center; padding: 28px 0; }
+.wm-brand .wm-art { width: 260px; height: 260px; margin-right: 110px; }
+.wm-brand-name { font-weight: 800; font-size: 52px; letter-spacing: -.8px; line-height: 1.05; }
+.wm-brand-tag { margin-top: 14px; display: flex; align-items: center; gap: 12px; font-weight: 800; font-size: 12px; letter-spacing: 3.5px; color: #C9A86A; }
+.wm-brand-tag::before { content: ''; width: 28px; height: 3px; border-radius: 2px; background: #C9A86A; flex: none; }
+
+/* The form side */
+.wm-login-main { flex: 1 1 480px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 48px 24px 32px; min-height: 100vh; }
+.wm-card {
+    width: 100%; max-width: 430px; background: #fff; border: 1px solid #ECEDE7; border-radius: 28px; padding: 40px 36px 36px;
+    display: flex; flex-direction: column; gap: 18px;
+    box-shadow: 0 1px 2px rgba(27, 27, 25, .04), 0 28px 56px -24px rgba(18, 72, 45, .22);
+}
+.wm-card-top { display: flex; flex-direction: column; gap: 14px; margin-bottom: 6px; }
+.wm-badge { width: 56px; height: 56px; border-radius: 18px; background: var(--wm-green-tint); display: flex; align-items: center; justify-content: center; }
+.wm-badge svg { width: 32px; height: 32px; }
+.wm-card h1 { margin: 0; font-family: inherit; font-size: 34px; font-weight: 800; letter-spacing: -.4px; line-height: 1.1; color: var(--wm-text); }
+.wm-card-sub { margin: 6px 0 0; font-size: 16px; color: var(--wm-muted); }
+.wm-field { display: flex; flex-direction: column; gap: 7px; font-size: 15px; font-weight: 700; color: var(--wm-text); }
+.wm-input { position: relative; display: block; }
+.wm-input > svg.wm-ico { position: absolute; left: 16px; top: 18px; width: 20px; height: 20px; pointer-events: none; }
+.wm-login input.wm-f {
+    width: 100%; height: 56px; margin: 0; border-radius: 14px; border: 1.5px solid var(--wm-border); background: var(--wm-field);
+    padding: 0 16px 0 48px; font-family: inherit; font-size: 16px; font-weight: 500; color: var(--wm-text);
+    transition: border-color .15s, box-shadow .15s, background .15s; box-shadow: none;
+}
+.wm-login input.wm-f::placeholder { color: #73736E; font-weight: 400; }
+.wm-login input.wm-f:hover { border-color: var(--wm-green-border); }
+.wm-login input.wm-f:focus { outline: none; background: #fff; border-color: var(--wm-green); box-shadow: 0 0 0 4px rgba(26, 92, 58, .14); }
+.wm-login input.wm-f.wm-pw { padding-right: 56px; }
+.wm-login .wm-error.show ~ .wm-field input.wm-f { border-color: var(--wm-danger); background: var(--wm-danger-tint); }
+.wm-eye {
+    position: absolute; right: 6px; top: 6px; width: 44px; height: 44px; border: 0; border-radius: 12px; background: transparent;
+    color: var(--wm-text-2); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0;
+}
+.wm-eye:hover { background: var(--wm-inert); }
+.wm-eye:focus-visible { outline: 2px solid var(--wm-green); outline-offset: 1px; }
+.wm-eye svg { width: 20px; height: 20px; }
+.wm-error {
+    display: none; align-items: flex-start; gap: 10px; padding: 12px 14px; border-radius: 14px;
+    background: var(--wm-danger-tint); border: 1px solid #F2DFDC; color: #A93226; font-size: 15px; font-weight: 600; line-height: 1.35;
+}
+.wm-error.show { display: flex; }
+.wm-error::before {
+    content: ''; flex: none; width: 20px; height: 20px; margin-top: 1px;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23C0392B' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9.5'/%3E%3Cpath d='M12 7.5v5M12 16.2v.3'/%3E%3C/svg%3E") center / 20px 20px no-repeat;
+}
+.wm-check { display: flex; justify-content: center; min-height: 65px; }
+.wm-check .cf-turnstile { margin: 0 !important; }
+.wm-go {
+    margin-top: 4px; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; height: 58px;
+    border: 0; border-radius: 16px; background: var(--wm-green); color: #fff; font-family: inherit; font-weight: 800; font-size: 17px;
+    letter-spacing: .3px; cursor: pointer; transition: background .15s, transform .15s, box-shadow .15s;
+}
+.wm-go:hover { background: var(--wm-green-deep); box-shadow: 0 10px 24px -10px rgba(18, 72, 45, .6); }
+.wm-go:active { transform: translateY(1px); }
+.wm-go:focus-visible { outline: 2px solid var(--wm-green); outline-offset: 3px; }
+.wm-go[disabled] { opacity: .6; cursor: progress; box-shadow: none; }
+.wm-go svg { width: 20px; height: 20px; transition: transform .15s; }
+.wm-go:hover svg { transform: translateX(4px); }
+.wm-foot { font-size: 13px; color: var(--wm-muted); }
+
+/* Phones (supervisors sign in here): the brand panel becomes a short band. */
+@media (max-width: 1040px) {
+    .wm-brand { flex-basis: 100%; min-height: 0; padding: 22px 22px 26px; }
+    .wm-brand::before { width: 360px; height: 360px; top: 50%; }
+    .wm-brand-art { padding: 14px 0 12px; }
+    .wm-brand .wm-art { width: 120px; height: 120px; margin-right: 50px; }
+    .wm-brand .wm-logo { width: 72px; height: 41px; }
+    .wm-brand-name { font-size: 32px; text-align: center; }
+    .wm-brand-tag { justify-content: center; font-size: 10.5px; letter-spacing: 2.6px; margin-top: 10px; }
+    .wm-brand-tag::before { display: none; }
+    .wm-login-main { flex-basis: 100%; min-height: 0; justify-content: flex-start; padding: 0 16px 28px; margin-top: -14px; }
+    .wm-card { padding: 28px 22px 24px; border-radius: 24px; gap: 16px; }
+    .wm-card h1 { font-size: 28px; }
+    .wm-badge { display: none; }
+}
+
+/* Phones held upright: a shorter band, so Sign in shows without scrolling
+   (the logo moves to the corner, the house gets smaller). */
+@media (max-width: 560px) {
+    .wm-brand { padding: 18px 18px 24px; }
+    .wm-brand .wm-logo { position: absolute; top: 16px; left: 16px; width: 56px; height: 32px; }
+    .wm-brand-art { padding: 8px 0 8px; }
+    .wm-brand .wm-art { width: 96px; height: 96px; margin-right: 40px; }
+    .wm-brand-name { font-size: 28px; }
+    .wm-brand-tag { font-size: 9.5px; letter-spacing: 2.2px; margin-top: 8px; }
+    .wm-card { padding: 24px 20px 22px; gap: 14px; }
+    .wm-card-top { margin-bottom: 2px; }
+}
+/* Short phones (and older small ones): a smaller house, a tighter card. */
+@media (max-width: 560px) and (max-height: 700px) {
+    .wm-brand-art { padding: 2px 0 6px; }
+    .wm-brand .wm-art { width: 72px; height: 72px; margin-right: 30px; }
+    .wm-brand-name { font-size: 24px; }
+    .wm-card { padding: 20px 18px 20px; gap: 12px; }
+    .wm-card h1 { font-size: 24px; }
+    .wm-card-sub { font-size: 15px; margin-top: 4px; }
+}
+/* Very narrow phones (320–360 px): a little more room inside the card,
+   so the field hints are not cut. */
+@media (max-width: 360px) {
+    .wm-login-main { padding-left: 10px; padding-right: 10px; }
+    .wm-card { padding-left: 16px; padding-right: 16px; }
+}
+/* A phone turned sideways: the band is one thin line (logo and name). */
+@media (max-width: 1040px) and (max-height: 520px) and (orientation: landscape) {
+    .wm-brand { flex-direction: row; align-items: center; justify-content: center; gap: 14px; padding: 14px 20px 28px; }
+    .wm-brand .wm-logo { position: static; width: 56px; height: 32px; }
+    .wm-brand-art, .wm-brand-tag { display: none; }
+    .wm-brand-name { font-size: 24px; }
+}

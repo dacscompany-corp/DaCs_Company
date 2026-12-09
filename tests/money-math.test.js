@@ -2708,6 +2708,118 @@ console.log('\nAA. Work Readiness moves no money');
   });
 }
 
+// == AB. MATERIALS QUOTATION (0127) MOVES NO MONEY ======================
+// Supplier prices, picks and buy-list amounts are estimates. No Spent /
+// Earned / Profit function, and no money module, may mention Materials
+// Quotation; 0127 writes no money table and never touches the client
+// Quotations (0045). Same slicing rule as §AA (loud SLICE NOT FOUND).
+console.log('\nAB. Materials Quotation moves no money');
+{
+  const body = (src, name) => {
+    const i = src.indexOf('function ' + name + '(');
+    if (i === -1) throw new Error('SLICE NOT FOUND: function ' + name + ' in js/portal-app.compiled.js');
+    let eol = src.indexOf('\n', i); if (eol === -1) eol = src.length;
+    let end;
+    if (/\}\s*$/.test(src.slice(i, eol))) end = eol;
+    else { const j = src.indexOf('\n}\n', i); if (j === -1) throw new Error('SLICE NOT FOUND: end of ' + name + ' in js/portal-app.compiled.js'); end = j + 2; }
+    const out = src.slice(i, end);
+    if (out.length <= 20) throw new Error('SLICE NOT FOUND: ' + name + ' slice is trivially short');
+    return out;
+  };
+  for (const fn of ['buildProject', '_projSpent', '_projEarned', '_projMargin', '_recognisedProfit', '_companyOverhead']) {
+    test(fn + ' mentions no Materials Quotation symbol', () => {
+      const s = body(portalSrc, fn);
+      ok(s.startsWith('function ' + fn + '('), fn + ' slice does not start at its own declaration');
+      ok(!/\bmq_|MaterialsQuotation/.test(s), fn + ' mentions Materials Quotation');
+    });
+  }
+  test('the money modules never name an mq_ function', () => {
+    for (const f of ['js/portal-app.compiled.js', 'js/expenses-module.js', 'js/overhead-module.js', 'js/billing-allocation.js']) {
+      const src = read(f);
+      ok(src.length > 1000, 'SLICE NOT FOUND: ' + f + ' is empty');
+      ok(!/\bmq_[a-z_]+/.test(src) && !/MaterialsQuotation/.test(src), f + ' names Materials Quotation');
+    }
+  });
+  test('0127 writes no money table and never touches the client quotations', () => {
+    const mig = read('supabase/migrations/0127_materials_quotation.sql').replace(/\r\n/g, '\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+    ok(mig.length > 1000, 'SLICE NOT FOUND: 0127 is empty');
+    const w = mig.match(/\b(insert\s+into|update|delete\s+from)\s+(public\.)?(expenses|payroll|purchases|purchase_lines|purchase_line_covers|payments|purchase_payments|projects|project_budgets|overhead_expenses)\b/i);
+    ok(!w, '0127 writes a money table: ' + (w && w[0]));
+    ok(!/\bquotations?\b|quotation_/i.test(mig), '0127 names the client quotations');
+  });
+}
+
+// == AC. SITE DAILY REPORT (0130) MOVES NO MONEY ========================
+// A supervisor's daily report is a record of work, needs and photos. No Spent /
+// Earned / Profit function, and no money module, may mention it; 0130 writes no
+// money table. Same slicing rule as §AB (loud SLICE NOT FOUND).
+console.log('\nAC. Site Daily Report moves no money');
+{
+  const body = (src, name) => {
+    const i = src.indexOf('function ' + name + '(');
+    if (i === -1) throw new Error('SLICE NOT FOUND: function ' + name + ' in js/portal-app.compiled.js');
+    let eol = src.indexOf('\n', i); if (eol === -1) eol = src.length;
+    let end;
+    if (/\}\s*$/.test(src.slice(i, eol))) end = eol;
+    else { const j = src.indexOf('\n}\n', i); if (j === -1) throw new Error('SLICE NOT FOUND: end of ' + name + ' in js/portal-app.compiled.js'); end = j + 2; }
+    const out = src.slice(i, end);
+    if (out.length <= 20) throw new Error('SLICE NOT FOUND: ' + name + ' slice is trivially short');
+    return out;
+  };
+  for (const fn of ['buildProject', '_projSpent', '_projEarned', '_projMargin', '_recognisedProfit', '_companyOverhead']) {
+    test(fn + ' mentions no Site Daily Report symbol', () => {
+      const s = body(portalSrc, fn);
+      ok(s.startsWith('function ' + fn + '('), fn + ' slice does not start at its own declaration');
+      ok(!/\bsr_|SiteReport/.test(s), fn + ' mentions the Site Daily Report');
+    });
+  }
+  test('the money modules never name an sr_ function', () => {
+    for (const f of ['js/portal-app.compiled.js', 'js/expenses-module.js', 'js/overhead-module.js', 'js/billing-allocation.js']) {
+      const src = read(f);
+      ok(src.length > 1000, 'SLICE NOT FOUND: ' + f + ' is empty');
+      ok(!/\bsr_[a-z_]+/.test(src) && !/SiteReport/.test(src), f + ' names the Site Daily Report');
+    }
+  });
+  test('0130 writes no money table', () => {
+    const mig = read('supabase/migrations/0130_site_daily_report.sql').replace(/\r\n/g, '\n')
+      .replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+    ok(mig.length > 1000, 'SLICE NOT FOUND: 0130 is empty');
+    const w = mig.match(/\b(insert\s+into|update|delete\s+from)\s+(public\.)?(expenses|payroll|purchases|purchase_lines|purchase_line_covers|payments|purchase_payments|projects|project_budgets|overhead_expenses|boq_documents)\b/i);
+    ok(!w, '0130 writes a money table: ' + (w && w[0]));
+  });
+  // 0131: the problem boxes and the emailed record (a PDF of each report version).
+  test('0131 and the sr-report-email function write no money table', () => {
+    const strip = (s) => s.replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '').replace(/\/\/[^\n]*/g, '');
+    const mig = strip(read('supabase/migrations/0131_site_report_problem_boxes_email.sql'));
+    ok(mig.length > 1000, 'SLICE NOT FOUND: 0131 is empty');
+    const w = mig.match(/\b(insert\s+into|update|delete\s+from)\s+(public\.)?(expenses|payroll|purchases|purchase_lines|purchase_line_covers|payments|purchase_payments|projects|project_budgets|overhead_expenses|boq_documents)\b/i);
+    ok(!w, '0131 writes a money table: ' + (w && w[0]));
+    const fn = strip(read('supabase/functions/sr-report-email/index.ts') + read('supabase/functions/sr-report-email/doc.mjs'));
+    ok(fn.length > 1000, 'SLICE NOT FOUND: sr-report-email is empty');
+    ok(!/\.from\(\s*["'](expenses|payroll|purchases|payments|projects|overhead_expenses|boq_documents)["']/.test(fn), 'sr-report-email reads a money table');
+    ok(!/sr_email_(claim|done|failed|item)/.test(read('js/portal-app.compiled.js')), 'the portal names an email function');
+  });
+  // 0132: who gets the report email (main owner's list) and the Gmail run marker.
+  test('0132 writes no money table', () => {
+    const strip = (s) => s.replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+    const mig = strip(read('supabase/migrations/0132_site_report_email_recipients.sql'));
+    ok(mig.length > 1000, 'SLICE NOT FOUND: 0132 is empty');
+    const w = mig.match(/\b(insert\s+into|update|delete\s+from)\s+(public\.)?(expenses|payroll|purchases|purchase_lines|purchase_line_covers|payments|purchase_payments|projects|project_budgets|overhead_expenses|boq_documents)\b/i);
+    ok(!w, '0132 writes a money table: ' + (w && w[0]));
+    ok(!/sr_(set_email_to|get_email_setup|email_seen)/.test(read('js/portal-app.compiled.js')), 'the portal names an email setup function');
+  });
+  // 0133: Project Management projects that are not finished can have a site supervisor.
+  test('0133 writes no money table and no Project Management project', () => {
+    const strip = (s) => s.replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '');
+    const mig = strip(read('supabase/migrations/0133_site_supervision_pm_projects.sql'));
+    ok(mig.length > 300, 'SLICE NOT FOUND: 0133 is empty');
+    const w = mig.match(/\b(insert\s+into|update|delete\s+from)\s+(public\.)?(expenses|payroll|purchases|purchase_lines|purchase_line_covers|payments|purchase_payments|projects|project_budgets|overhead_expenses|boq_documents)\b/i);
+    ok(!w, '0133 writes a money table: ' + (w && w[0]));
+    ok(!/(insert\s+into|update|delete\s+from)\s+(public\.)?construction_projects\b/i.test(mig), '0133 writes a Project Management project');
+  });
+}
+
 // ════════════════════════════════════════════════════════════════════
 // §N above is ASYNC — it drives the merge through a recording fake db — so the
 // tally is a function §N calls once its assertions have run. Every other section

@@ -249,7 +249,9 @@
     function earlyHtml(i) {
         const r = (st.early || []).find(x => x.index === i);
         if (!r || !root.WR) return '';
-        return '<div class="pur-rec-row" data-early="' + i + '"><label class="att-label pur-w2">' + esc(root.WR.reasonLabel(r.scope)) +
+        return '<div class="pur-rec-row" data-early="' + i + '">' +
+            (root.WR.earlyWarning ? '<p class="pur-rec-warn">' + esc(root.WR.earlyWarning(r.scope)) + '</p>' : '') +
+            '<label class="att-label pur-w2">' + esc(root.WR.reasonLabel(r.scope)) +
             '<input class="att-input" data-f="earlyReason" data-i="' + i + '" maxlength="300" value="' + esc(st.lines[i].earlyReason) + '"></label></div>';
     }
 
@@ -409,13 +411,13 @@
             }
             const done = ctx && ctx.onDone;
             const goTo = st.editId ? (res && res.purchase_id) || st.editId : null;
+            const was = ctx;
             ctx = null; st = null;
             if (done) done();
             if (res && res.replayed) {
                 PA.notice('This purchase was already saved by an earlier press — check it; changes made since were NOT applied.', 'Already saved');
             }
-            PA.ui.tab = goTo ? 'purchases' : 'list';
-            if (goTo) PA.openPurchase(goTo); else root.switchView('reqPurchasing');
+            afterRecord(was, goTo);
         } catch (e) {
             btn.disabled = false;
             if (st) refreshDocs(host);
@@ -663,15 +665,31 @@
             onDone: rerender,
         }));
         host.querySelector('[data-cancel]').addEventListener('click', () => {
-            const back = st.editId || st.againOf;
+            const was = ctx, goTo = st.editId || st.againOf;
             ctx = null; st = null;
-            PA.ui.tab = back ? 'purchases' : 'list';
-            if (back) PA.openPurchase(back); else root.switchView('reqPurchasing');
+            afterRecord(was, goTo);
         });
         host.querySelector('[data-save]').addEventListener('click', () => save(host, me));
         refresh(host);
         RA.icons();
     }
+
+    // Where Record purchase goes when it closes: back to the screen that opened it
+    // over itself (c.back, the Scopes page), else Purchasing as always — the
+    // purchase (goTo) or the Shopping list.
+    function afterRecord(c, goTo) {
+        if (c && c.back) { c.back(); return; }
+        PA.ui.tab = goTo ? 'purchases' : 'list';
+        if (goTo) PA.openPurchase(goTo); else root.switchView('reqPurchasing');
+    }
+    PA.afterRecord = afterRecord;
+
+    // Record purchase drawn in another screen's pop-up (the Scopes page): host is
+    // the page body; c = { requestLines, back }.
+    PA.recordIn = function (host, me, c) {
+        ctx = c; st = null;
+        return renderRecord(host, me);
+    };
 
     PA.openRecord = function (c) {
         ctx = c; st = null;

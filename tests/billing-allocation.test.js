@@ -311,6 +311,10 @@ eq((adminSource.match(/Target Margin Reserve %/g) || []).length, 3, 'all percent
 // These catch stale cross-folder selections and lost attribution on edit/export.
 const vm = require('vm');
 const overheadSource = read('js/overhead-module.js');
+// Overhead receipt URLs are read only when they are this project's own stored files
+// under uploads/overheadReceipts/ (security review, 3 Dec 2026), so fixtures use that shape.
+const SUPA = 'https://hqbgduyonlbbsvjuapre.supabase.co';
+const RU = name => SUPA + '/storage/v1/object/public/uploads/overheadReceipts/' + name;
 assert.match(adminSource, /for="ovhdExpBillingPeriod"/, 'admin selector needs an associated label');
 assert.match(adminSource, /id="ovhdExpProject" onchange="_ovhdPopulateBillingPeriodSelect/, 'folder changes must refresh period choices');
 assert.match(portalSource, /OverheadDrill, \{ key: projectId, project, childMonths,/, 'changing jobs must remount the drill and pass its periods');
@@ -324,7 +328,7 @@ function overheadHarness() {
   const writes = [];
   const scope = { value: 'project' };
   let printed = '', csv = '';
-  const context = vm.createContext({ console, expProjects: periods.map(p => ({ ...p })), expFolders: [{ id: 'f1', name: 'Job One' }],
+  const context = vm.createContext({ console, SUPABASE_URL: SUPA, expProjects: periods.map(p => ({ ...p })), expFolders: [{ id: 'f1', name: 'Job One' }],
     currentUser: { uid: 'owner' }, window: { currentDataUserId: 'owner', open: () => ({ document: { write: h => { printed = h; }, close() {} }, print() {} }) },
     document: { getElementById: el, querySelector: () => scope, createElement: () => ({ click() {} }), body: { appendChild() {}, removeChild() {} } },
     firebase: { firestore: { FieldValue: { serverTimestamp: () => 'now' } } },
@@ -436,7 +440,7 @@ function drillHarness(storage) {
     useRef: initial => { const i = cursor++; if (!(i in state)) state[i] = { current: initial }; return state[i]; },
     useEffect: (effect, deps) => { if (deps && !deps.length) unmount = effect() || (() => {}); } },
     _staff: () => false, _ocmStatus: () => null, peso: String, Ico: {}, ExpenseInboxMount() {}, _ovhdLocalToday: () => '2026-09-01',
-    window: { currentDataUserId: 'owner', storage }, firebase: { firestore: { FieldValue: { serverTimestamp: () => 'now' } } }, alert: message => { throw new Error(message); },
+    window: { currentDataUserId: 'owner', storage, OverheadReceipts: overheadHarness().context.window.OverheadReceipts }, firebase: { firestore: { FieldValue: { serverTimestamp: () => 'now' } } }, alert: message => { throw new Error(message); },
     db: { collection: name => { eq(name, 'overheadExpenses'); return { add: async data => writes.push(data), doc: id => ({ update: async data => writes.push({ id, ...data }) }) }; } } });
   vm.runInContext(sourceSlice(portalSource, 'function OverheadDrill(', 'function _awId()', 'overhead drill'), context);
   const props = { folderId:'f1', childMonths:periods.map(p => ({ ...p })), overheadTx:[], indirectTx:[] };
@@ -565,7 +569,7 @@ async function testOverheadUploadFreshness() {
 // writes receiptUrl only, exactly as before 0123.
 async function testOverheadReceiptPhotos() {
   const plain = v => JSON.parse(JSON.stringify(v));   // arrays made inside the vm
-  const store = () => { let n = 0; const paths = []; return { paths, ref: path => { paths.push(path); const url = 'https://example.test/r' + (++n) + '.jpg'; return { put: async () => {}, getDownloadURL: async () => url }; } }; };
+  const store = () => { let n = 0; const paths = []; return { paths, ref: path => { paths.push(path); const url = RU('r' + (++n) + '.jpg'); return { put: async () => {}, getDownloadURL: async () => url }; } }; };
   const fill = d => {
     d.find(n => n.type === 'button' && n.children.includes('+ Add Expense')).props.onClick();
     d.find(n => n.type === 'input' && n.props.list === 'ovhdDrillCatList').props.onChange({ target:{ value:'Fuel' } });
@@ -580,20 +584,20 @@ async function testOverheadReceiptPhotos() {
   assert.ok(d.find(n => n.props && n.props.multiple === true && n.props.type === 'file'), 'the picker takes several at once');
   assert.ok(!d.find(n => n.props && n.props.type === 'file' && n.props.capture), 'no capture, so a phone offers the gallery too');
   await save(d, 'Save Expense');
-  eq(plain(d.writes[0].receiptImages), ['https://example.test/r1.jpg', 'https://example.test/r2.jpg', 'https://example.test/r3.jpg'], 'every photo, in order');
-  eq(d.writes[0].receiptUrl, 'https://example.test/r1.jpg', 'receiptUrl keeps the first');
+  eq(plain(d.writes[0].receiptImages), [RU('r1.jpg'), RU('r2.jpg'), RU('r3.jpg')], 'every photo, in order');
+  eq(d.writes[0].receiptUrl, RU('r1.jpg'), 'receiptUrl keeps the first');
   eq(s.paths.map(p => p.replace(/_\d+_/, '_T_')), ['overheadReceipts/owner_T_0.jpg', 'overheadReceipts/owner_T_1.png', 'overheadReceipts/owner_T_2.jpeg'], 'one file each, its own extension');
 
   // One photo: exactly as before 0123 — no list, so the save never needs the new column.
   d = drillHarness(store()); fill(d); pick(d, 'only.jpg'); await save(d, 'Save Expense');
-  eq(d.writes[0].receiptUrl, 'https://example.test/r1.jpg');
+  eq(d.writes[0].receiptUrl, RU('r1.jpg'));
   assert.ok(!('receiptImages' in d.writes[0]), 'a single photo writes no list');
   d = drillHarness(store()); fill(d); await save(d, 'Save Expense');
   eq([d.writes[0].receiptUrl, 'receiptImages' in d.writes[0]], ['', false], 'no photo: as before');
 
   // Editing: remove the second saved photo, add a new one.
   const row = { id:'e1', folderId:'f1', billingPeriodId:'p1', category:'Fuel', amount:100, date:'2026-09-01', history:[],
-    receiptUrl:'https://example.test/x.jpg', receiptImages:['https://example.test/x.jpg', 'https://example.test/y.jpg', 'https://example.test/z.pdf'] };
+    receiptUrl:RU('x.jpg'), receiptImages:[RU('x.jpg'), RU('y.jpg'), RU('z.pdf')] };
   d = drillHarness(store()); d.props.overheadTx = [row];
   const rowBtn = d.find(n => n.type === 'button' && n.props.title === 'View 3 receipts');
   assert.ok(rowBtn && rowBtn.children.join('') === 'Receipts · 3', 'the row offers all three');
@@ -602,8 +606,8 @@ async function testOverheadReceiptPhotos() {
   d.find(n => n.type === 'button' && n.props.title === 'Remove saved photo 2').props.onClick();
   pick(d, 'new.jpg');
   await save(d, 'Save Changes');
-  eq(plain(d.writes[0].receiptImages), ['https://example.test/x.jpg', 'https://example.test/z.pdf', 'https://example.test/r1.jpg']);
-  eq(d.writes[0].receiptUrl, 'https://example.test/x.jpg');
+  eq(plain(d.writes[0].receiptImages), [RU('x.jpg'), RU('z.pdf'), RU('r1.jpg')]);
+  eq(d.writes[0].receiptUrl, RU('x.jpg'));
   assert.ok(d.writes[0].history.at(-1).fields.includes('receipts'), 'a photo change is audited');
 
   // An edit that leaves the photos alone never touches them.
@@ -621,29 +625,29 @@ async function testOverheadReceiptPhotos() {
 
   // A row with one photo still shows the plain Receipt link.
   d = drillHarness(store()); d.props.overheadTx = [{ ...row, receiptImages:null }];
-  assert.ok(d.find(n => n.type === 'a' && n.props.href === 'https://example.test/x.jpg' && n.children.includes('Receipt')), 'one photo: as before');
+  assert.ok(d.find(n => n.type === 'a' && n.props.href === RU('x.jpg') && n.children.includes('Receipt')), 'one photo: as before');
 
   // The Overhead page: same rules.
   const a = overheadHarness();
   a.context.window.storage = store();
   vm.runInContext("_ovhdReceiptPending = [{ name:'a.jpg' }, { name:'b.jpg' }];", a.context);
   await a.context.handleSaveOverheadExpense();
-  eq(plain(a.writes[0].receiptImages), ['https://example.test/r1.jpg', 'https://example.test/r2.jpg']);
-  eq(a.writes[0].receiptUrl, 'https://example.test/r1.jpg');
+  eq(plain(a.writes[0].receiptImages), [RU('r1.jpg'), RU('r2.jpg')]);
+  eq(a.writes[0].receiptUrl, RU('r1.jpg'));
   const b = overheadHarness();
   b.context.window.storage = store();
   vm.runInContext("_ovhdReceiptPending = [{ name:'a.jpg' }];", b.context);
   await b.context.handleSaveOverheadExpense();
-  assert.ok(!('receiptImages' in b.writes[0]) && b.writes[0].receiptUrl === 'https://example.test/r1.jpg', 'Overhead page: one photo writes no list');
+  assert.ok(!('receiptImages' in b.writes[0]) && b.writes[0].receiptUrl === RU('r1.jpg'), 'Overhead page: one photo writes no list');
   const c = overheadHarness();
   vm.runInContext(`_ovhdExpenses = [{ id:'e1', folderId:'f1', billingPeriodId:'p1', amount:100, date:'2026-09-01', history:[],
-    receiptUrl:'u1.jpg', receiptImages:['u1.jpg', 'u2.jpg', 'u3.jpg'] }]; _ovhdReceiptKept = ['u1.jpg', 'u2.jpg', 'u3.jpg']; _ovhdReceiptPending = [];`, c.context);
+    receiptUrl:'${RU('u1.jpg')}', receiptImages:['${RU('u1.jpg')}', '${RU('u2.jpg')}', '${RU('u3.jpg')}'] }]; _ovhdReceiptKept = ['${RU('u1.jpg')}', '${RU('u2.jpg')}', '${RU('u3.jpg')}']; _ovhdReceiptPending = [];`, c.context);
   c.context.ovhdRemoveReceipt('kept', 0);
   assert.match(c.el('ovhdReceiptList').innerHTML, /Saved photo 2/);
   eq(c.el('ovhdReceiptBtnLabel').textContent, 'Add another photo');
   c.el('ovhdEditingId').value = 'e1';
   await c.context.handleSaveOverheadExpense();
-  eq(plain([c.writes[0].receiptUrl, c.writes[0].receiptImages]), ['u2.jpg', ['u2.jpg', 'u3.jpg']], 'Overhead page edit keeps the rest, first one moves up');
+  eq(plain([c.writes[0].receiptUrl, c.writes[0].receiptImages]), [RU('u2.jpg'), [RU('u2.jpg'), RU('u3.jpg')]], 'Overhead page edit keeps the rest, first one moves up');
   assert.ok(c.writes[0].history.at(-1).fields.includes('receipts'), 'Overhead page audits a photo change');
   c.context._ovhdRenderTable(c.context._ovhdRows ? c.context._ovhdRows() : []);
 }
@@ -669,7 +673,7 @@ function dashboardHarness() {
       useRef: () => ({ current: null }), useEffect() {} },
     window: { currentUserRole: 'owner', openEditProjectModal: id => edits.push(id) },
     peso: n => Number(n).toFixed(2), Ico: {}, COVER_LIMIT: 50000,
-    _staff: () => context.window.currentUserRole === 'staff'
+    _staff: () => context.window.currentUserRole === 'staff', _ojt: () => false
   });
   vm.runInContext(sourceSlice(portalSource, 'const _pcMoneyAction =', '// ── Recently opened', 'financial action guard')
     + sourceSlice(portalSource, 'function _pcChev(', 'function shortRef(', 'dashboard icons')
