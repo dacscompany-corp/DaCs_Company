@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <!-- Attendance on the web: Time In / Time Out for workers whose phone cannot
+         run DAC'S WorkMate (iPhone). Same records, same server rules as WorkMate.
+         js/attendance-web-core.js (words, paths, Terms), js/attendance-web-data.js
+         (every server call), js/attendance-web.js (the screens). -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>DAC'S Attendance</title>
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#1A5C3A">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Attendance">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <link rel="icon" href="assets/images/DACS-TRANSPARENT.png" type="image/png">
+    <link rel="apple-touch-icon" href="icons/icon-192.png">
+    <link rel="manifest" href="manifest-attendance.json">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="css/wm-look.css?v=20261208b">
+    <link rel="stylesheet" href="css/attendance-web.css?v=20261214a">
+</head>
+<body>
+    <div id="att" class="aw"></div>
+    <noscript><p style="padding:24px;font-family:sans-serif">Turn on JavaScript in Safari to record attendance.</p></noscript>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/wm-loader.js?v=20261208a"></script>
+    <script src="js/attendance-web-core.js?v=20261214a"></script>
+    <script src="js/attendance-web-data.js?v=20261214a"></script>
+    <script src="js/attendance-web.js?v=20261214a"></script>
+    <!-- Cloudflare Turnstile (the same DACS Login widget as admin.html), rendered by
+         js/attendance-web.js. Loaded last, so its onload callback already exists. -->
+    <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=attTurnstileReady" async defer></script>
+</body>
+</html>
