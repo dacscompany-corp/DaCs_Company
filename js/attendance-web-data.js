@@ -9,6 +9,7 @@
 //   storage `attendance`               own folder only (<uid>/<date>/…)
 //   attendance_time_in / _time_out     the server decides every rule
 //   attendance_terms_acceptances + agreement_events   the Terms gate
+//   auth.updateUser({ password })      Profile's Change password (WorkMate's call)
 //
 // Its OWN Supabase client and storage key ('dacs-attendance-web'): signing in
 // here never touches an office session of admin.html in the same browser.
@@ -23,7 +24,9 @@
     const STORAGE_KEY = 'dacs-attendance-web';
     const BUCKET = 'attendance';
     const RECORD_COLUMNS = 'id,work_date,status,timein_at,timeout_at,timein_project_name,timeout_project_name,'
-        + 'timein_project_system,timein_folder_id,timein_pm_project_id,timein_office_id,total_minutes';
+        + 'timein_project_system,timein_folder_id,timein_pm_project_id,timein_office_id,total_minutes,'
+        + 'timein_photo_path,timeout_photo_path,timeout_extra_photo_paths';
+    const PHOTO_LINK_SECONDS = 3600;   // WorkMate's: a link lasts an hour, reused until near its end
 
     const C = () => root.AttWebCore;
     let client = null;
@@ -149,8 +152,42 @@
     async function recent(uid, fromWd, toWd) {
         const rows = must(await within(15000, sb().from('attendance_records').select(RECORD_COLUMNS)
             .eq('worker_id', uid).gte('work_date', fromWd).lte('work_date', toWd)
-            .order('work_date', { ascending: false })));
+            .order('work_date', { ascending: false }).order('session_seq', { ascending: true })));
         return Array.isArray(rows) ? rows : [];
+    }
+
+    // ── History photos: links asked for when a day is opened ────────────
+    const links = {};   // path → { url, until }
+    /** A link to one of this worker's own photos (private bucket), or null: no photo, or no signal. */
+    async function photoUrl(path) {
+        if (!path) return null;
+        const hit = links[path];
+        if (hit && Date.now() < hit.until) return hit.url;
+        try {
+            const data = must(await within(15000, sb().storage.from(BUCKET).createSignedUrl(path, PHOTO_LINK_SECONDS)));
+            const url = data && data.signedUrl;
+            if (!url) return null;
+            links[path] = { url: url, until: Date.now() + (PHOTO_LINK_SECONDS - 300) * 1000 };
+            return url;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // ── Profile ─────────────────────────────────────────────────────────
+    /** When the current Terms were accepted (ms), or null. */
+    async function termsAcceptedAt(uid) {
+        const rows = must(await within(15000, sb().from('attendance_terms_acceptances')
+            .select('accepted_at').eq('worker_id', uid).eq('terms_version', C().TERMS.version).limit(1)));
+        const at = Array.isArray(rows) && rows.length ? Date.parse(rows[0].accepted_at) : NaN;
+        return isNaN(at) ? null : at;
+    }
+    /** WorkMate's call: the signed-in account sets its own new password. */
+    async function changePassword(newPassword) {
+        const session = await currentSession();
+        // Without a session the server's refusal would read like a password problem.
+        if (!session || !session.user) throw Object.assign(new Error('AUTH_REQUIRED'), { attCode: 'AUTH_REQUIRED' });
+        must(await within(20000, sb().auth.updateUser({ password: String(newPassword) })));
     }
 
     // ── Sending a Time In / Time Out ────────────────────────────────────
@@ -206,5 +243,6 @@
         syncClock, serverNow, clockReady,
         profile, termsAccepted, acceptTerms,
         places, today, recent, send, report,
+        photoUrl, termsAcceptedAt, changePassword,
     };
 })(typeof window !== 'undefined' ? window : globalThis);

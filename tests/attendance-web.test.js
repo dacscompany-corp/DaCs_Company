@@ -9,6 +9,7 @@
 //   D. The RPC arguments, the clock and the location.
 //   E. Refusal words and who may use the page.
 //   F. Fences: one file talks to the server, its own session, no money.
+//   G. History and Profile: WorkMate's ranges, gaps, totals, password rules.
 // ════════════════════════════════════════════════════════════════════
 'use strict';
 const fs = require('fs');
@@ -232,7 +233,7 @@ test('F4 the screens never call the server directly', () => {
   ok(!/\.from\(|\.rpc\(|createClient|sbClient/.test(APP));
 });
 test('F5 own rows only: today and recent filter on worker_id', () => {
-  eq((DATA.match(/\.eq\('worker_id', uid\)/g) || []).length, 3, 'today, recent and the Terms read');
+  eq((DATA.match(/\.eq\('worker_id', uid\)/g) || []).length, 4, 'today, recent, the Terms gate and the Terms date');
 });
 test('F6 the page loads core, data, screens in order; the captcha last, rendered by script', () => {
   const i = (s) => HTML.indexOf('src="' + s);
@@ -257,6 +258,75 @@ test('F9 every server string on screen goes through esc()', () => {
     const raw = new RegExp("'\\s*\\+\\s*(?:[a-z.]+\\.)?" + k.replace('.', '\\.') + "\\b(?!\\))").exec(APP);
     ok(!raw, k + ' is concatenated without esc(): ' + (raw && raw[0]));
   });
+});
+
+// ── G. History and Profile ───────────────────────────────────────────
+console.log('\nG. History and Profile');
+test('G1 week = Monday to today (Sunday belongs to the week before); month = the 1st to today', () => {
+  eq(C.historyRange('week', '2026-12-17'), { from: '2026-12-14', to: '2026-12-17' });
+  eq(C.historyRange('week', '2026-12-13'), { from: '2026-12-07', to: '2026-12-13' });
+  eq(C.historyRange('week', '2026-12-14'), { from: '2026-12-14', to: '2026-12-14' });
+  eq(C.historyRange('month', '2026-12-14'), { from: '2026-12-01', to: '2026-12-14' });
+  eq(C.historyRange('week', '2027-01-02'), { from: '2026-12-28', to: '2027-01-02' });
+});
+test('G2 every day is listed, newest first, gaps included; the first session of a day wins', () => {
+  const d = C.historyDays('2026-12-10', '2026-12-12', [
+    { work_date: '2026-12-12', id: 'a' }, { work_date: '2026-12-12', id: 'b' }, { work_date: '2026-12-10', id: 'c' }]);
+  eq(d.map((x) => x.wd + ':' + (x.rec ? x.rec.id : '-')), ['2026-12-12:a', '2026-12-11:-', '2026-12-10:c']);
+  eq(C.historyDays('bad', '2026-12-12', []), []);
+});
+test('G3 the total: an open day counts as worked but adds no minutes', () => {
+  const sum = C.historySummary([{ rec: { total_minutes: 565 } }, { rec: { total_minutes: null } }, { rec: null }]);
+  eq(sum, { worked: 2, minutes: 565 });
+  eq([C.daysWorkedLabel(1), C.daysWorkedLabel(3)], ['1 day worked', '3 days worked']);
+});
+test('G4 day heading, place line and short date', () => {
+  eq(C.dayHeading('2026-12-14'), 'Monday, 14 Dec');
+  eq(C.dayPlace({ timein_project_name: 'Sulit' }), 'Sulit');
+  eq(C.dayPlace({ timein_project_name: 'Sulit', timeout_at: 'x', timeout_project_name: 'Sulit' }), 'Sulit');
+  eq(C.dayPlace({ timein_project_name: 'Sulit', timeout_at: 'x', timeout_project_name: 'Prado' }), 'In: Sulit · Out: Prado');
+  eq(C.dayPlace({ timein_project_name: 'Sulit', timeout_project_name: 'Prado' }), 'Sulit', 'no Time Out yet names no Out place');
+  eq(C.shortDate(Date.parse('2026-12-03T16:30:00Z')), '4 Dec 2026');
+});
+test('G5 the week strip: Monday to Saturday, ticks on days with a Time In', () => {
+  const cells = C.weekStrip('2026-12-16', [{ work_date: '2026-12-14', timein_at: 'x' }, { work_date: '2026-12-15' }]);
+  eq(cells.map((c) => c.label), ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa']);
+  eq(cells.map((c) => (c.worked ? 'w' : '') + (c.isToday ? 't' : '') + (c.future ? 'f' : '')), ['w', '', 't', 'f', 'f', 'f']);
+});
+test('G6 Worker ID is W-0000 (profiles.worker_no is a number); initials', () => {
+  eq([C.workerId(7), C.workerId('31'), C.workerId(null), C.workerId('W-0042')], ['W-0007', 'W-0031', '', 'W-0042']);
+  eq([C.initials('Juan dela Cruz'), C.initials('Cher'), C.initials('', 'mason@x.com')], ['JD', 'C', 'M']);
+});
+test('G7 password rules are WorkMate\'s: 8+ characters, not blank, both boxes equal', () => {
+  eq(C.MIN_PASSWORD, 8);
+  eq([C.passwordCheck('short1', 'short1'), C.passwordCheck('        ', '        '), C.passwordCheck('longenough', 'longenougH'), C.passwordCheck('longenough', 'longenough')],
+    ['PW_TOO_SHORT', 'PW_TOO_SHORT', 'PW_MISMATCH', null]);
+});
+test('G8 password refusals', () => {
+  eq(C.passwordCode({ message: 'New password should be different from the old password.', code: 'same_password' }), 'PW_REUSED');
+  eq(C.passwordCode({ message: 'Password update requires reauthentication', code: 'reauthentication_needed' }), 'PW_REAUTH');
+  eq(C.passwordCode({ message: 'Password should be at least 8 characters', code: 'weak_password' }), 'PW_TOO_SHORT');
+  eq(C.passwordCode({ message: 'TypeError: Failed to fetch' }), 'NO_CONNECTION');
+  eq(C.passwordCode({ attCode: 'AUTH_REQUIRED' }), 'AUTH_REQUIRED');
+  eq(C.passwordCode(new Error('boom')), 'UNEXPECTED');
+  ['PW_TOO_SHORT', 'PW_MISMATCH', 'PW_REUSED', 'PW_REAUTH'].forEach((k) => ok(C.ERRORS[k] && C.ERRORS[k][1], k));
+});
+test('G9 the password changes only through auth.updateUser, from the data file, and never sits in the HTML', () => {
+  ok(/sb\(\)\.auth\.updateUser\(\{ password: String\(newPassword\) \}\)/.test(DATA));
+  ok(!/updateUser/.test(APP), 'the screens never call the server');
+  ok(/<input id="awPwA" data-f="pw-a" type="password" autocomplete="new-password">/.test(APP), 'no value attribute');
+  ok(/if \(a\) a\.value = S\.pw\.a;/.test(APP), 'filled from memory after drawing');
+});
+test('G10 photo links: own bucket, signed for an hour, asked for only when a day opens', () => {
+  ok(/storage\.from\(BUCKET\)\.createSignedUrl\(path, PHOTO_LINK_SECONDS\)/.test(DATA));
+  ok(/const PHOTO_LINK_SECONDS = 3600;/.test(DATA));
+  ok(!/\.remove\(|\.move\(|\.getPublicUrl\(/.test(DATA), 'nothing is deleted, moved or made public');
+  eq((APP.match(/D\(\)\.photoUrl\(/g) || []).length, 1, 'one call site, inside openDay');
+  ok(APP.indexOf('D().photoUrl(') > APP.indexOf('function openDay('), 'inside openDay');
+});
+test('G11 three tabs, shown only on Today / History / Profile (never during a Time In or Time Out)', () => {
+  ok(/const TABBED = \['home', 'history', 'profile'\];/.test(APP));
+  ok(/\(tabbed \? tabsHTML\(\) : ''\)/.test(APP));
 });
 
 console.log('\n' + passed + ' passed, ' + failed + ' failed');

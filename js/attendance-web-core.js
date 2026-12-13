@@ -112,6 +112,107 @@
         const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
         return DOW[d.getUTCDay()] + ', ' + (+m[3]) + ' ' + MON[+m[2] - 1];
     }
+    /** '14 Dec 2026' (Manila), as WorkMate's "Accepted 14 Dec 2026". */
+    function shortDate(ms) {
+        const t = manila(ms);
+        return t.d + ' ' + MON[t.mo - 1] + ' ' + t.y;
+    }
+
+    // ── History (WorkMate's rules, attendance/domain/history.dart) ──────
+    const DOW_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const WEEK_LABELS = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+    function wdUtc(wd) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(wd || ''));
+        return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : NaN;
+    }
+    function utcWd(ms) {
+        const d = new Date(ms);
+        return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
+    }
+    const addDays = (wd, n) => utcWd(wdUtc(wd) + n * 86400000);
+    /** The Monday of `wd`'s week (Sunday belongs to the week before it). */
+    function mondayOf(wd) {
+        return addDays(wd, -((new Date(wdUtc(wd)).getUTCDay() + 6) % 7));
+    }
+    /** 'week' = Monday to today; 'month' = the 1st to today. Never a rolling window. */
+    function historyRange(span, todayWd) {
+        return { from: span === 'month' ? String(todayWd).slice(0, 8) + '01' : mondayOf(todayWd), to: todayWd };
+    }
+    /** Every day from `to` back to `from`, WITH the days that have no record: the gaps are the point. */
+    function historyDays(from, to, records) {
+        const byDate = {};
+        (records || []).forEach((r) => { if (r && r.work_date && !byDate[r.work_date]) byDate[r.work_date] = r; });
+        const days = [];
+        if (isNaN(wdUtc(from)) || isNaN(wdUtc(to))) return days;
+        for (let d = to; d >= from; d = addDays(d, -1)) days.push({ wd: d, rec: byDate[d] || null });
+        return days;
+    }
+    /** An open day counts as worked but adds zero minutes: total_minutes is the server's. */
+    function historySummary(days) {
+        const worked = (days || []).filter((d) => d.rec);
+        return { worked: worked.length, minutes: worked.reduce((s, d) => s + (Number(d.rec.total_minutes) || 0), 0) };
+    }
+    const daysWorkedLabel = (n) => (n === 1 ? '1 day worked' : n + ' days worked');
+    /** 'Monday, 14 Dec' */
+    function dayHeading(wd) {
+        const ms = wdUtc(wd);
+        if (isNaN(ms)) return '';
+        const d = new Date(ms);
+        return DOW_LONG[d.getUTCDay()] + ', ' + d.getUTCDate() + ' ' + MON[d.getUTCMonth()];
+    }
+    /** One line for the day's place: the project, or both when Time In and Time Out differ. */
+    function dayPlace(r) {
+        if (!r) return null;
+        const inP = r.timein_project_name || null;
+        const outP = r.timeout_at ? (r.timeout_project_name || null) : null;
+        if (!inP && !outP) return null;
+        if (!outP || outP === inP) return inP;
+        if (!inP) return 'Out: ' + outP;
+        return 'In: ' + inP + ' · Out: ' + outP;
+    }
+    /** Monday to Saturday of today's week: six cells (no Sunday work is scheduled). */
+    function weekStrip(todayWd, records) {
+        const monday = mondayOf(todayWd);
+        const worked = {};
+        (records || []).forEach((r) => { if (r && r.timein_at) worked[r.work_date] = true; });
+        return WEEK_LABELS.map((label, i) => {
+            const wd = addDays(monday, i);
+            return { wd: wd, label: label, worked: !!worked[wd], isToday: wd === todayWd, future: wd > todayWd };
+        });
+    }
+
+    // ── Profile ─────────────────────────────────────────────────────────
+    /** 'W-0007' from profiles.worker_no (a number); '' when there is none. */
+    function workerId(no) {
+        if (no == null || no === '') return '';
+        const s = String(no).trim();
+        return /^\d+$/.test(s) ? 'W-' + s.padStart(4, '0') : s;
+    }
+    /** 'JD' for Juan dela Cruz; the email's first letter when there is no name. */
+    function initials(name, email) {
+        const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+        if (!parts.length) return String(email || '?').trim().charAt(0).toUpperCase() || '?';
+        return (parts[0].charAt(0) + (parts[1] ? parts[1].charAt(0) : '')).toUpperCase();
+    }
+    // WorkMate's password rules (profile/password_change.dart): 8 is the project's floor.
+    const MIN_PASSWORD = 8;
+    function passwordCheck(password, confirmation) {
+        const p = String(password || '');
+        if (!p.trim() || p.length < MIN_PASSWORD) return 'PW_TOO_SHORT';
+        if (p !== String(confirmation || '')) return 'PW_MISMATCH';
+        return null;
+    }
+    function passwordCode(e) {
+        if (e && e.attCode && ERRORS[e.attCode]) return e.attCode;
+        const t = errText(e).toLowerCase();
+        if (/failed to fetch|networkerror|load failed|network connection|the internet connection/.test(t)) return 'NO_CONNECTION';
+        if (t.indexOf('should be different') >= 0 || t.indexOf('same_password') >= 0) return 'PW_REUSED';
+        if (t.indexOf('reauthentication') >= 0) return 'PW_REAUTH';
+        if (t.indexOf('at least') >= 0 || t.indexOf('weak_password') >= 0) return 'PW_TOO_SHORT';
+        if (/\b401\b|jwt|session/.test(t)) return 'AUTH_REQUIRED';
+        return 'UNEXPECTED';
+    }
+
     /** 'Good morning' / 'Good afternoon' / 'Good evening', Manila hour. */
     function greeting(ms) {
         const h = manila(ms).h;
@@ -301,6 +402,11 @@
         INVALID_CREDENTIALS: ['Wrong email or password.', 'Mali ang email o password.'],
         CAPTCHA: ['Tick the "Verify you are human" box first, then sign in.', 'I-tick muna ang "Verify you are human", tapos mag-sign in.'],
         TOO_MANY_ATTEMPTS: ['Too many tries. Wait a few minutes, then try again.', 'Masyadong maraming subok. Maghintay ng ilang minuto.'],
+        // Change password (WorkMate's words, profile/password_change.dart)
+        PW_TOO_SHORT: ['Use at least 8 characters.', 'Kailangan ng 8 letra o numero pataas.'],
+        PW_MISMATCH: ['The two passwords do not match.', 'Hindi pareho ang dalawang password.'],
+        PW_REUSED: ['That is your current password. Pick a different one.', 'Iyan din ang password mo ngayon. Pumili ng iba.'],
+        PW_REAUTH: ['For your safety, sign out and sign in again, then change your password.', 'Para sa seguridad, mag-sign out at mag-sign in ulit, tapos palitan ang password.'],
     };
     const SERVER_CODES = ['ALREADY_TIMED_IN', 'NOT_TIMED_IN', 'ALREADY_COMPLETE', 'TIMEOUT_BEFORE_TIMEIN', 'CAPTURED_IN_FUTURE',
         'SHIFT_TOO_LONG', 'PROJECT_GEOFENCE_UNAVAILABLE', 'PROJECT_UNAVAILABLE', 'NO_OWNER_ASSIGNED', 'ACCOUNT_INACTIVE',
@@ -344,7 +450,9 @@
 
     const pure = {
         TERMS, termsText,
-        workDate, workDateMinus, timeLabel, stamp, dayLabel, greeting, captionPlace,
+        workDate, workDateMinus, timeLabel, stamp, dayLabel, shortDate, greeting, captionPlace,
+        historyRange, historyDays, historySummary, daysWorkedLabel, dayHeading, dayPlace, weekStrip,
+        workerId, initials, MIN_PASSWORD, passwordCheck, passwordCode,
         photoPath, workPhotoPath,
         MIN_WORK_PHOTOS, MAX_WORK_PHOTOS, MIN_NOTE_CHARS, noteMissing,
         CHIPS, chipOn, toggleChip,
