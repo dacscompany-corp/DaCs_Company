@@ -694,3 +694,54 @@ testWidgets('crew home unchanged: Home, My Work, Requests, History, Profile', ..
   accounts (emails are the owner's choice) and turns OJT on for them.
 - [ ] **Step 5:** First real day: confirm both interns' Office Time In appears in Today on site under "DAC's
   Office", and that neither appears in Weekly bonus.
+
+---
+
+## Execution notes
+
+Written 10 Dec 2026, after the build and the final review. Where this section and the plan text above disagree, this section is what shipped.
+
+**What shipped, against the plan text**
+
+- **Policies.** Instead of `*_admin_all` kept beside new `*_ojt_select` policies, each of the five attendance tables (and `attendance_records_admin_update`) got one policy per command, all `to authenticated`: select keeps the live qual, and insert, update and delete add `not ojt_caller()`.
+- **`ojt_caller()`.** Policies call `ojt_caller()` (false without a sign-in, only ever answers about the caller's own switch), never `ojt_is()`, because Postgres checks EXECUTE on every function in a policy when the query starts.
+- **Office = name + fence.** An Office has no working days, start time, closures or hide switch; its fence is always on and strict (`OFFICE_LOCATION_UNSURE`).
+- **No grant / revoke on redefined functions.** Every pre-existing function 0129 redefines keeps its live ACL (`create or replace` only); a test compares the ACL before and after.
+- **Task 8 (website).** OJT staff get view-only Workers actions: no worker or duty editing, no Close this day, no Sites & schedule, no Weekly bonus, no App updates.
+- **Task 9 (phone).** "No device fence, so the server decides": the phone does not refuse an Office Time In on its own when it has no fence, and it keeps cached Office fences.
+- **Task 10 (phone).** The OJT check runs alongside Terms, and an open Time In flow survives a switch change.
+- **0135 (new, from the final review).** `profiles_admin_update` refuses OJT accounts; an Office is offered to interns only once its fence is enabled (otherwise the phone retried a refused Time In forever); `ojt_is(uuid)` is revoked from `authenticated`.
+- **`admin-create-user` guard (final review, Critical).** The Edge Function refuses any caller listed in `ojt_accounts` (403, fails closed on a lookup error), so an OJT staff account cannot mint a plain staff account. **Deploying it is the owner's step.**
+- Small website fixes: `ojt_me` retried once at sign-in; the Office group in Today on site says "interns", not "crew"; the OJT switch's error alert uses plain words; `att_office_save` is documented as "owner or staff, not OJT".
+
+**Go-live order (each step needs the owner's go-ahead)**
+
+1. Apply 0135 and verify it live (function and policy md5, like 0129).
+2. Deploy the `admin-create-user` Edge Function.
+3. Owner browser check of the website, and **add DAC's Office and set its fence** there (after 0135 an Office
+   with no fence is never offered to interns, so the fence must exist before any phone test). Only OJT accounts
+   ever see an Office, so adding it early changes nothing for the crew.
+4. Device checklist on a test phone with 1035, signed in as a **test** Worker account with OJT switched on (Task 11
+   Step 3, including the crew Time In regression on a crew test account). OJT-staff browser check with a test
+   Staff account with OJT on (view-only screens). Turn OJT off on the test accounts afterwards if they are not needed.
+5. Publish 1035 and confirm both interns' phones run 1035 **before** their Worker accounts get OJT on (on 1034,
+   `PLACE_NOT_ALLOWED` is unknown and loops).
+6. Turn OJT on for W-0029 / W-0031.
+7. Create the two Staff accounts and turn OJT on for them **before** handing over their sign-ins (a fresh Staff
+   account is plain staff until then).
+   (Order corrected 10 Dec after the fix-wave re-review: the fenced Office must exist before the device check.)
+
+**Device checklist results (to fill in)**
+
+| Check | Pass / fail | Date | Notes |
+|---|---|---|---|
+| Crew worker Time In at a site (regression) | | | |
+| Crew worker Time Out at a site (regression) | | | |
+| OJT worker sees only the Office in the picker | | | |
+| OJT Time In inside the Office fence | | | |
+| OJT Time In outside the fence is refused | | | |
+| Airplane mode outside the fence: refused at the shutter | | | |
+| OJT Time Out inside the fence | | | |
+| No My Work, Requests, shortcuts or reward strip | | | |
+| History shows the Office day | | | |
+| OJT on old build 1034: empty site list does not crash | | | |

@@ -13,8 +13,10 @@ import { PGlite } from '@electric-sql/pglite';
 import { ROOT } from './ll_base.mjs';
 
 const FIX = path.join(ROOT, 'supabase/tests/fixtures/live-0129');
+const WITH_0135 = process.argv.includes('--with-0135');   // also runs 0135 (OJT hardening) after 0129
 const lf = (s) => s.replace(/\r\n/g, '\n');
 const M129 = lf(fs.readFileSync(path.join(ROOT, 'supabase/migrations/0129_ojt_office_attendance.sql'), 'utf8'));
+const M135 = WITH_0135 ? lf(fs.readFileSync(path.join(ROOT, 'supabase/migrations/0135_ojt_hardening.sql'), 'utf8')) : '';
 const live = (n) => lf(fs.readFileSync(path.join(FIX, n + '.sql'), 'utf8'));
 const SCHEMA = JSON.parse(fs.readFileSync(path.join(FIX, '_schema.json'), 'utf8'));
 
@@ -156,6 +158,12 @@ begin
                'attendance_reward_mark_paid','attendance_evaluate_week','att_duty_save','att_week_report') then execute format('grant execute on function %s to authenticated', r.f); end if;
   end loop;
 end $acl$;
+
+${WITH_0135 ? `-- 0135 mode: the live profiles policies (read 3 Dec 2026, _schema.json), RLS on, so profiles_admin_update can be replaced.
+alter table profiles enable row level security;
+${SCHEMA.policies.filter((p) => p.tablename === 'profiles').map((p) =>
+  `create policy ${p.policyname} on profiles as ${p.permissive.toLowerCase()} for ${p.cmd.toLowerCase()} to ${p.roles.replace(/[{}]/g, '')}`
+  + (p.qual ? ` using (${p.qual})` : '') + (p.with_check ? ` with check (${p.with_check})` : '') + ';').join('\n')}` : ''}
 `;
 
 const SEED = `
@@ -205,6 +213,7 @@ async function fresh() {
   ACL_BEFORE = await aclNow(db);
   await db.exec(M129);
   await db.exec(M129);   // idempotent: a second run changes nothing and fails nothing
+  if (WITH_0135) { await db.exec(M135); await db.exec(M135); }   // 0135 runs twice cleanly too
   await db.exec(SEED);
   return db;
 }
@@ -219,7 +228,9 @@ await test('ojt_set: main owner turns OJT on and off, one event per change', asy
   eq((await one(db, `select count(*)::int n from ojt_events where user_id = $1`, [INTERN])).n, 1);
   await as(db, OWNER);
   await one(db, `select ojt_set($1, false)`, [INTERN]);
+  await as(db, null);   // 0135 revokes ojt_is from signed-in callers, so read it as the superuser
   eq((await one(db, `select ojt_is($1) v`, [INTERN])).v, false);
+  await as(db, OWNER);
   await one(db, `select ojt_set($1, false)`, [INTERN]);          // off again: still no extra event
   await as(db, null);
   const ev = (await db.query(`select turned_on from ojt_events where user_id = $1 order by id`, [INTERN])).rows;
@@ -288,7 +299,7 @@ await test('functions: executable by authenticated, not by anon', async () => {
       from pg_proc p where p.proname in ('ojt_is','ojt_is_main_owner','ojt_me','ojt_set',
         'ojt_company_list','att_office_save','att_office_list')`)).rows;
   eq(rows.length, 7);
-  for (const r of rows) { assert(r.a === true, r.proname + ' not granted to authenticated'); assert(r.n === false, r.proname + ' open to anon'); }
+  for (const r of rows) { assert(r.a === true || (WITH_0135 && r.proname === 'ojt_is'), r.proname + ' not granted to authenticated'); assert(r.n === false, r.proname + ' open to anon'); }
 });
 
 let officeId;
@@ -531,8 +542,9 @@ await test('projects_for_worker: OJT worker sees active offices only (inactive l
   await as(db, INTERN);
   const r = (await db.query(`select * from attendance_projects_for_worker()`)).rows;
   // every active office of the company (earlier tests made some), none inactive, no site
-  eq(r.map((x) => [x.project_system, x.project_name]),
-     [['office', 'Annex'], ['office', "DAC's Office"], ['office', 'Fence Office'], ['office', 'Staff Made'], ['office', 'Unfenced Office']]);
+  // 0135: an office with no fence is not offered, so only the fenced ones are listed (DAC's Office got a fence earlier)
+  eq(r.map((x) => [x.project_system, x.project_name]), WITH_0135 ? [['office', "DAC's Office"], ['office', 'Fence Office']]
+     : [['office', 'Annex'], ['office', "DAC's Office"], ['office', 'Fence Office'], ['office', 'Staff Made'], ['office', 'Unfenced Office']]);
   assert(!r.some((x) => x.project_id === OFFICE_OFF), 'inactive office listed');
   eq(Object.keys(r[0]), ['project_system', 'project_id', 'project_name']);
 });
@@ -795,5 +807,93 @@ await test("0129 leaves every redefined function's grants exactly as live", asyn
      [[false, true], [false, true], [false, true], [false, true], [false, true]]);
   eq((await one(db, `select count(*)::int n from pg_proc where proname in ('attendance_time_in','attendance_time_out','attendance_projects_for_worker')`)).n, 3);
 });
+
+// ── 0135: OJT hardening (only with --with-0135) ──────────────────────
+if (WITH_0135) {
+  const BUS = '30000000-0000-4000-8000-0000000000';
+  const TARGET = '10000000-0000-4000-8000-000000000005';   // CREW's profile, the "other" person
+  const upd = async (uid, id) => { await as(db, uid); return (await db.query(`update profiles set position = 'x' where id = $1`, [id])).affectedRows; };
+
+  await test('0135 profiles: OJT staff updating ANOTHER profile changes 0 rows; plain staff and owner change 1', async () => {
+    await as(db, OWNER); await one(db, `select ojt_set($1, true)`, [OJT_STAFF]);
+    eq(await upd(OJT_STAFF, TARGET), 0);
+    eq(await upd(STAFF, TARGET), 1);
+    eq(await upd(OWNER, TARGET), 1);
+    eq(await upd(OJT_STAFF, INTERN), 0);   // not even the intern's
+  });
+
+  await test('0135 profiles: an OJT intern and OJT staff can still update their OWN profile', async () => {
+    eq(await upd(INTERN, INTERN), 1);
+    eq(await upd(OJT_STAFF, OJT_STAFF), 1);
+    await as(db, INTERN);
+    eq((await db.query(`update profiles set display_name = 'Accepted' where id = $1`, [INTERN])).affectedRows, 1);
+    await as(db, null);
+    eq((await one(db, `select display_name from profiles where id = $1`, [INTERN])).display_name, 'Accepted');
+  });
+
+  await test('0135 profiles: anon update gives no permission error and 0 rows', async () => {
+    await as(db, null); await db.exec('set role anon');
+    const r = await db.query(`update profiles set position = 'anon' where id = $1`, [TARGET]);
+    eq(r.affectedRows, 0);
+    await as(db, null);
+    assert((await one(db, `select position from profiles where id = $1`, [TARGET])).position !== 'anon', 'anon changed a row');
+  });
+
+  await test('0135 profiles: the policy is for update to authenticated only', async () => {
+    await as(db, null);
+    const p = await one(db, `select cmd, roles::text r, permissive from pg_policies where tablename = 'profiles' and policyname = 'profiles_admin_update'`);
+    eq([p.cmd, p.r, p.permissive], ['UPDATE', '{authenticated}', 'PERMISSIVE']);
+    eq((await one(db, `select count(*)::int n from pg_policies where tablename = 'profiles'`)).n, 4);   // none added or lost
+  });
+
+  await test('0135 attendance_projects_for_worker: an Office is offered only with a current enabled fence', async () => {
+    await as(db, OWNER);
+    const nf = (await one(db, `select (att_office_save(null, 'H Nofence')).id`)).id;
+    const fe = (await one(db, `select (att_office_save(null, 'H Fenced')).id`)).id;
+    const di = (await one(db, `select (att_office_save(null, 'H Disabled')).id`)).id;
+    await one(db, `select attendance_project_geofence_set('office', $1, 14.6, 121.0, 120)`, [fe]);
+    await one(db, `select attendance_project_geofence_set('office', $1, 14.6, 121.0, 120, false)`, [di]);
+    await as(db, null);
+    await db.query(`update attendance_project_geofence set effective_from = now() - interval '1 day' where office_id = any($1)`, [[fe, di]]);
+    const names = async () => { await as(db, INTERN); return (await db.query(`select project_name from attendance_projects_for_worker()`)).rows.map((x) => x.project_name); };
+    let n = await names();
+    assert(n.includes('H Fenced'), 'fenced office not listed');
+    assert(!n.includes('H Nofence'), 'office without a fence listed');
+    assert(!n.includes('H Disabled'), 'office with a disabled fence listed');
+    // a later fence for the no-fence office makes it appear; disabling the newest fence hides it again
+    await as(db, OWNER); await one(db, `select attendance_project_geofence_set('office', $1, 14.6, 121.0, 120)`, [nf]);
+    await as(db, null); await db.query(`update attendance_project_geofence set effective_from = now() - interval '1 hour' where office_id = $1`, [nf]);
+    assert((await names()).includes('H Nofence'), 'office with a fence not listed');
+    await as(db, OWNER); await one(db, `select attendance_project_geofence_set('office', $1, 14.6, 121.0, 120, false)`, [fe]);
+    await as(db, null); await db.query(`update attendance_project_geofence set effective_from = now() - interval '1 minute' where office_id = $1 and not enabled`, [fe]);
+    assert(!(await names()).includes('H Fenced'), 'newest fence is disabled yet the office is listed');
+    // crew and office accounts: unchanged (sites, never an office)
+    await as(db, CREW);
+    const c = (await db.query(`select * from attendance_projects_for_worker()`)).rows;
+    assert(c.length >= 2 && c.every((x) => x.project_system !== 'office'), 'crew list changed');
+  });
+
+  await test('0135 ojt_is is not executable by authenticated; ojt_caller still is', async () => {
+    await as(db, null);
+    const r = await one(db, `select has_function_privilege('authenticated', 'ojt_is(uuid)', 'execute') a,
+      has_function_privilege('anon', 'ojt_is(uuid)', 'execute') n,
+      has_function_privilege('authenticated', 'ojt_caller()', 'execute') c,
+      has_function_privilege('anon', 'ojt_caller()', 'execute') cn`);
+    eq([r.a, r.n, r.c, r.cn], [false, false, true, false]);
+    await as(db, STAFF);
+    const m = await err(db.query(`select ojt_is($1)`, [INTERN]));
+    assert(m.includes('permission denied'), 'signed-in probe of ojt_is allowed: ' + m);
+    eq((await one(db, `select ojt_caller() v`)).v, false);
+    await as(db, OJT_STAFF);
+    eq((await one(db, `select ojt_caller() v`)).v, true);
+    eq((await one(db, `select ojt_me() v`)).v, true);   // the security-definer paths still work
+  });
+
+  await test('0135 leaves the redefined function ACL as live', async () => {
+    await as(db, null);
+    eq(await aclNow(db), ACL_BEFORE);
+  });
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 if (failed) { for (const f of failures) console.log('  - ' + f); process.exit(1); }

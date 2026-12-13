@@ -247,7 +247,7 @@
             const { l, p } = reductions[0];
             return {
                 text: formatQty(p.quantity) + ' ' + l.unit + ' was arranged; the request now needs ' + formatQty(p.pending_reduction) + ' ' + l.unit + ' less. Say what happened to the order.',
-                label: 'Resolve reduction…',
+                label: 'Resolve reduction',
                 act: { act: 'reduction', portion: p.id, line: l.id },
             };
         }

@@ -107,10 +107,16 @@
         draw(opts);
     }
 
-    function lineRow(l, doc) {
+    // One line of the purchase as a card (Record purchase redesign, design A,
+    // 10 Dec 2026): the item, its project, the amount and quantity, a tag for
+    // where it came from, then what the line covers or why it was bought.
+    function lineCard(l, doc) {
         const covers = (doc.covers || []).filter(c => c.line === l.line);
         const req = (doc.requests || []).find(r => r.line === l.line);
-        let what;
+        const tag = req ? '<span class="pur-vline-tag is-req">From a request</span>'
+            : l.destination === 'warehouse' ? '<span class="pur-vline-tag is-wh">Warehouse — company stock</span>'
+            : '<span class="pur-vline-tag is-open">Not from a request</span>';
+        let what = '';
         if (req) {
             what = 'For request: ' + esc(req.description) + ' · covered ' + esc(PA.qty(l.covered) + ' ' + req.unit);
             if (Number(l.extra) > 0) what += ' · <strong>extra ' + esc(PA.qty(l.extra)) + '</strong> (' + esc(l.extra_reason) + '; ' + (l.extra_location === 'warehouse' ? 'warehouse' : 'same project') + ')';
@@ -118,14 +124,19 @@
             if (l.unit_check === 'pending') what += ' · ' + PA.pill((l.substitute ? 'Substitute' : 'Different unit') + ' — office check needed', 'abandoned');
             if (l.unit_check === 'confirmed') what += ' · ' + PA.pill('Checked: covers ' + PA.qty(l.unit_covers) + ' ' + req.unit, 'done');
             if (covers.length) what += '<div class="req-muted">' + covers.map(c => esc(PA.qty(c.quantity) + ' for ' + (c.cutoff_at ? 'Cutoff ' + RA.cutoffLabel(c.cutoff_at) : 'a removed portion') + ' · bought by ' + c.buyer_name)).join('<br>') + '</div>';
-        } else {
-            what = l.destination === 'warehouse' ? 'Warehouse — company stock' : 'Unplanned';
-            if (l.unplanned_reason) what += ': ' + esc(l.unplanned_reason);
+        } else if (l.unplanned_reason) {
+            what = '<strong>Why it was bought:</strong> ' + esc(l.unplanned_reason);
         }
-        return [esc(l.line), '<strong>' + esc(l.item_name) + '</strong><div class="req-muted">' +
-                esc(l.destination === 'warehouse' ? 'Warehouse' : l.folder_name) + '</div>',
-            esc(PA.qty(l.quantity) + ' ' + (l.unit || '')), esc(PA.peso(l.amount)),
-            what + (l.needs_funding_review ? ' ' + PA.pill('Office review', 'working') : '')];
+        if (l.needs_funding_review) what += (what ? ' ' : '') + PA.pill('Office review', 'working');
+        return '<div class="pur-vline">' +
+            '<div class="pur-vline-top">' +
+              '<div class="pur-vline-name"><div class="pur-vline-row"><strong>' + esc(l.item_name) + '</strong>' + tag + '</div>' +
+                '<span class="pur-vline-for">' + esc(l.destination === 'warehouse' ? 'Warehouse' : 'For ' + (l.folder_name || '—')) + '</span></div>' +
+              '<div class="pur-vline-amt"><strong>' + esc(PA.peso(l.amount)) + '</strong>' +
+                '<span>Quantity ' + esc(PA.qty(l.quantity) + (l.unit ? ' ' + l.unit : '')) + '</span></div>' +
+            '</div>' +
+            (what ? '<div class="pur-vline-what">' + what + '</div>' : '') +
+        '</div>';
     }
 
     // "Office review" (v5 lines): every line an office check or a billing
@@ -139,7 +150,7 @@
                     t: (l.substitute ? 'Substitute' : 'Different unit') + ' — office check needed',
                     s: 'Line ' + l.line + ' · bought ' + PA.qty(l.quantity) + ' ' + (l.unit || '') + ' of ' + l.item_name +
                        ' · the request asked for ' + req.description + (req.spec ? ' ' + req.spec : '') + ' in ' + req.unit,
-                    acts: SV.lbtn(l.substitute ? 'Check substitute…' : 'Check unit…', 'data-check="' + esc(l.line) + '"', 'primary'),
+                    acts: SV.lbtn(l.substitute ? 'Check substitute' : 'Check unit', 'data-check="' + esc(l.line) + '"', 'primary'),
                 });
             }
             if (l.unit_check === 'confirmed' && req) {
@@ -186,19 +197,20 @@
         const word = PA.voidWord(PA.placesOf(doc));
         if (!showing()) return;
         const pay = PA.payLabel(doc.pay);
-        // The footer: the payment buttons (filled by js/purchasing-admin-pay.js)
-        // then Correct, Void, Record again.
+        // The footer bar (variant B's, owner's pick 10 Dec 2026): the payment
+        // buttons (filled by js/purchasing-admin-pay.js), then Correct, Void,
+        // Record again on the left; Next on the right.
         const acts = '<span class="sv-acts-slot" data-pay-acts></span>' +
-            (open && !pending ? SV.lbtn('Correct…', 'data-correct') + SV.lbtn('Void…', 'data-void', 'danger') : '') +
-            (PA.canRecordAgain(doc) ? SV.lbtn('Record again…', 'data-again') : '');
+            (open && !pending ? SV.lbtn('Correct', 'data-correct') + SV.lbtn('Void', 'data-void', 'danger') : '') +
+            (PA.canRecordAgain(doc) ? SV.lbtn('Record again', 'data-again') : '');
         const host = SV.page(panel, {
             kicker: 'Purchase · ' + RA.formatDay(doc.purchase_date),
             title: doc.supplier || 'No supplier',
             pills: [doc.status === 'void' ? { text: 'Void', tone: 'red' } : { text: 'Recorded', tone: 'done' }]
                 .concat(pay ? [{ text: pay.text, tone: TONE[pay.tone] || 'none' }] : [])
                 .concat(pending ? [{ text: 'Owner approval pending', tone: 'gold' }] : []),
-            sub: PA.peso(doc.receipt_total) +
-                ' · bought by ' + doc.bought_by_name + (doc.bought_by_name !== doc.recorded_by_name ? ', recorded by ' + doc.recorded_by_name : '') +
+            // The total is in the side panel's dark card and under the items.
+            sub: 'Bought by ' + doc.bought_by_name + (doc.bought_by_name !== doc.recorded_by_name ? ', recorded by ' + doc.recorded_by_name : '') +
                 ' · entered in ' + PA.sourceLabel(doc.source),
             actions: acts,
             wide: true,
@@ -218,8 +230,37 @@
                   ' (' + esc(r.kind) + '): ' + esc(r.reason) + ' — <strong>' + esc(PA.REQUEST_STATUS[r.status] || r.status) + '</strong>' +
                   (r.decision_note ? ': ' + esc(r.decision_note) : '') })))
             .sort((x, y) => String(y.at).localeCompare(String(x.at)));
+        // What was bought: a card per line, then each delivery fee and discount
+        // (a dash when there is none), then the receipt total.
+        const lines = doc.lines || [], charges = doc.charges || [];
+        const chargeRows = ['delivery', 'discount'].map(kind => {
+            const label = kind === 'discount' ? 'Discount' : 'Delivery fee';
+            const list = charges.filter(c => (c.kind === 'discount') === (kind === 'discount'));
+            if (!list.length) return '<div class="pur-vrow"><span>' + label + '</span><span>—</span></div>';
+            return list.map(c => '<div class="pur-vrow"><span>' + label +
+                ((c.shares || []).length ? '<small class="req-muted">' + esc((c.shares || []).map(s => 'line ' + s.line + ': ' + PA.peso(s.amount)).join(' · ')) + '</small>' : '') +
+                '</span><span>' + esc((c.kind === 'discount' ? '−' : '') + PA.peso(c.amount)) + '</span></div>').join('');
+        }).join('');
+        // Receipt photos: the four papers the Record form asks for, in its
+        // order (and any other photo after them). A saved one is a button that
+        // opens the photo itself (no thumbnail is downloaded until it is asked
+        // for); a missing one is a dashed box that says so.
+        const PAPERS = [['po_image_url', 'Purchase order'], ['delivery_receipt_url', 'Delivery receipt'],
+                        ['supplier_invoice_url', 'Supplier invoice'], ['payment_receipt_url', 'Payment receipt']];
+        const docMap = Object.fromEntries(docs);
+        const photoList = PAPERS.concat(docs.filter(([k]) => !PAPERS.some(p => p[0] === k)).map(([k]) => {
+            const name = k.replace(/_url$/, '').replace(/_/g, ' ');
+            return [k, name.charAt(0).toUpperCase() + name.slice(1)];
+        }));
+        const photos = photoList.map(([k, label]) => docMap[k]
+            ? '<button type="button" class="pur-vphoto" data-doc-url="' + esc(docMap[k]) + '" title="Click opens full size" aria-label="Open ' + esc(label) + '">' +
+                '<i data-lucide="image"></i><span class="pur-vphoto-name">' + esc(label) + '</span><span class="pur-vphoto-open">Open photo</span></button>'
+            : '<div class="pur-vphoto is-missing">No ' + esc(label.charAt(0).toLowerCase() + label.slice(1)) + '</div>').join('');
+        const card = (title, help, body, extra) => '<section class="pur-vcard' + (extra || '') + '"><div class="pur-vcard-h"><h3>' + esc(title) + '</h3>' +
+            (help ? '<p>' + esc(help) + '</p>' : '') + '</div>' + body + '</section>';
         host.innerHTML =
-            '<div class="att-stack pur-tab req-detail sv-page-secs">' +
+            '<div class="att-stack req-detail pur-view-wrap"><div class="pur-view">' +
+            '<div class="pur-view-main">' +
               (doc.status === 'void' ? SV.notice('red', 'ban', 'Voided — it counts for nothing in Spent or Bought.',
                   doc.replaced_by ? 'It was replaced by a newer version. <a class="att-link" href="#" data-open-purchase="' + esc(doc.replaced_by) + '">Open the newer version</a>'
                                   : 'Its receipt and history are kept.') : '') +
@@ -228,27 +269,20 @@
               (pending ? SV.notice('gold', 'hourglass', 'A change is waiting for the owner (' + pending.kind + ', by ' + pending.requested_by_name + ')',
                   esc(pending.reason)) : '') +
               (doc.no_receipt_reason ? SV.notice('grey', 'receipt', 'No receipt: ' + doc.no_receipt_reason, '') : '') +
-              SV.section('Lines', SV.table(['#', 'Item', 'Quantity', 'Amount', 'Request'],
-                (doc.lines || []).map(l => lineRow(l, doc))
-                  .concat((doc.charges || []).map(c => ['', esc(c.kind === 'discount' ? 'Discount' : 'Delivery fee'), '',
-                    esc((c.kind === 'discount' ? '−' : '') + PA.peso(c.amount)),
-                    '<span class="req-muted">' + esc((c.shares || []).map(s => 'line ' + s.line + ': ' + PA.peso(s.amount)).join(' · ')) + '</span>'])),
-                { num: [2, 3] })) +
-              SV.section('Office review', review.length ? SV.lines(review) : SV.lines([{ t: 'Nothing to check on this purchase.' }])) +
-              // Receipt photos as tiles (v5 design): a striped frame with the
-              // photo's name; a click opens the photo itself (no thumbnail is
-              // downloaded until it is asked for).
-              (docs.length ? SV.section('Receipt photos', '<div class="pur-photo-tiles">' +
-                  docs.map(([k, v]) => {
-                      const name = k.replace(/_url$/, '').replace(/_/g, ' ');
-                      const label = name.charAt(0).toUpperCase() + name.slice(1);
-                      return '<button type="button" class="pur-photo-tile" data-doc-url="' + esc(v) + '" title="Click opens full size" aria-label="Open ' + esc(label) + '">' +
-                          '<span class="pur-photo-cap">' + esc(label) + '</span></button>';
-                  }).join('') + '</div>') : '') +
-              // 0102: deposits, the rest, refunds and credit (js/purchasing-admin-pay.js).
-              '<div data-payments></div>' +
+              card('What was bought', lines.length + (lines.length === 1 ? ' item' : ' items') + ' on this receipt.',
+                '<div class="pur-vlines">' + lines.map(l => lineCard(l, doc)).join('') + '</div>' + chargeRows +
+                '<div class="pur-vrow pur-vrow--total"><span>Receipt total</span><span>' + esc(PA.peso(doc.receipt_total)) + '</span></div>') +
+              (review.length ? card('Office review', '', SV.lines(review))
+                : '<section class="pur-vcard pur-vok"><span class="pur-vok-tick"><i data-lucide="check"></i></span>' +
+                  '<div class="pur-vcard-h"><h3>Office review</h3><p>Nothing to check on this purchase.</p></div></section>') +
+              card('Receipt photos', 'Click a photo to open it full size.', '<div class="pur-vphotos">' + photos + '</div>') +
               (history.length ? SV.history(history, 6) : SV.section('History', '<div class="sv-empty-inline">No history yet.</div>')) +
-            '</div>';
+            '</div>' +
+            '<aside class="pur-view-side">' +
+              // 0102: the money, deposits, the rest, refunds and credit (js/purchasing-admin-pay.js).
+              '<div data-payments></div>' +
+            '</aside>' +
+            '</div></div>';
 
         const reload = hooks.onChanged;
         if (PA.renderPayments) PA.renderPayments(host.querySelector('[data-payments]'), doc);

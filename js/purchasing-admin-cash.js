@@ -111,7 +111,7 @@
                       sub: pl ? pl.text + (pl.detail ? ' · ' + pl.detail : '') : '',
                       right: PA.peso(o.pay && o.pay.unresolved), pill: { text: 'Overpaid', tone: 'red' },
                       chips: Number(o.pay && o.pay.over_resolved) > 0 ? [{ text: 'Refunded ' + PA.peso(o.pay.over_resolved) + ' more than is over — check', tone: 'red' }] : [],
-                      nextLabel: Number(o.pay && o.pay.unresolved) > 0 ? 'Resolve…' : '' };
+                      nextLabel: Number(o.pay && o.pay.unresolved) > 0 ? 'Resolve' : '' };
               }) },
             { title: 'Supplier credit', tone: 'ink',
               meta: help('A balance with one supplier, used in parts when paying that supplier, until it is gone. Not cash.'),
@@ -236,21 +236,66 @@
     function overpaidPanel(panel, row, reload, o) {
         if (!row) return missing(panel);
         const pay = row.pay || {};
+        const n = v => Number(v) || 0;
+        const open = n(pay.unresolved) > 0;
+        const voided = pay.state === 'void_paid';
+        const paidBy = (row.paid_by || []).filter(p => n(p.paid) > 0);
+        const who = p => PA.PAY_SOURCE[p.source] + (p.person_name ? ' — ' + p.person_name : '');
+        const overPct = n(pay.paid) > 0 ? Math.min(100, Math.max(4, n(pay.excess) / n(pay.paid) * 100)) : 100;
+        // Overpaid design A (owner's pick, 10 Dec 2026): why it is over, who paid it,
+        // and the two ways to settle it. Resolve opens the same form as before.
+        const sum =
+            '<div class="pur-op-sum">' +
+              '<div class="pur-op-k">Why it is over</div>' +
+              '<div class="pur-op-line"><span>Purchase now costs</span><strong>' + peso(pay.due) + (voided ? ' <small>(voided)</small>' : '') + '</strong></div>' +
+              '<div class="pur-op-line"><span>Paid</span><strong>' + peso(pay.paid) + '</strong></div>' +
+              '<div class="pur-op-bar"><i style="width:' + overPct.toFixed(1) + '%"></i></div>' +
+              (n(pay.resolved) > 0 ? '<div class="pur-op-line"><span>Already refunded or kept as credit</span><strong>' + peso(pay.resolved) + '</strong></div>' : '') +
+              '<div class="pur-op-line pur-op-total"><span>To recover</span><strong>' + peso(pay.unresolved) + '</strong></div>' +
+            '</div>';
+        const whoPaid =
+            '<div class="pur-op-card">' +
+              '<div class="pur-op-h">Who paid it</div>' +
+              '<div class="pur-op-s">A refund goes back to the same money.</div>' +
+              (paidBy.length ? paidBy.map(p =>
+                  '<div class="pur-op-payer"><div><div class="pur-op-payer-name">' + esc(PA.PAY_SOURCE[p.source] || p.source) + '</div>' +
+                  '<div class="pur-op-s">' + (p.person_name ? esc(p.person_name) + ' · ' : '') +
+                    (n(p.refunded) > 0 ? peso(p.refunded) + ' refunded so far' : 'nothing refunded yet') + '</div></div>' +
+                  '<strong>' + peso(p.paid) + '</strong></div>').join('')
+                : '<div class="pur-op-s">No payment is on record.</div>') +
+            '</div>';
+        const refundTo = paidBy.map(who).join(', ');
+        const settle = !open ? '' :
+            '<div class="pur-op-settle-head"><div class="pur-op-h">How to settle it</div>' +
+              '<div class="pur-op-s">Pick one, or split it between the two. Nothing here changes Spent.</div></div>' +
+            '<div class="pur-op-opts">' +
+              '<div class="pur-op-opt is-on"><div class="pur-op-opt-t"><span class="pur-op-ic"><i data-lucide="undo-2"></i></span>Refund it</div>' +
+                '<div>The money comes back to what paid it' + (refundTo ? ' — here, ' + esc(refundTo) : '') + '.</div>' +
+                '<div class="pur-op-s">You enter how much came back and the day.</div></div>' +
+              '<div class="pur-op-opt' + (row.supplier_id ? '' : ' is-off') + '"><div class="pur-op-opt-t"><span class="pur-op-ic"><i data-lucide="wallet-cards"></i></span>Keep it as supplier credit</div>' +
+                '<div>' + (row.supplier ? esc(row.supplier) : 'The supplier') + ' keeps it and you use it on a later purchase from them.</div>' +
+                (row.supplier_id ? '<div class="pur-op-s">It stays with this supplier until it is used up. It is not cash.</div>'
+                    : '<div class="pur-op-warn">Not possible yet: this purchase has no supplier. Add one on the purchase first.</div>') +
+              '</div>' +
+            '</div>';
         SV.fill(panel, SV.panelHtml({
-            kicker: 'Overpaid', title: PA.peso(pay.unresolved) + ' over', pills: [{ text: 'Overpaid', tone: 'red' }],
+            kicker: 'Overpaid', title: open ? PA.peso(pay.unresolved) + ' to recover' : 'Refunded more than is over',
+            pills: [{ text: (PA.payLabel(pay) || { text: 'Overpaid' }).text, tone: 'red' }],
             sub: (row.supplier || 'No supplier') + ' · ' + RA.formatDay(row.purchase_date),
-            step: Number(pay.unresolved) > 0 ? SV.nextStep('More was paid than the purchase now costs. Refund it to the money that paid it, or keep it as supplier credit.',
-                primary('Resolve…', 'data-resolve="' + esc(row.id) + '"')) : '',
             sections: [
-                (Number(pay.over_resolved) > 0 ? SV.notice('red', 'alert-triangle', 'Refunded ' + PA.peso(pay.over_resolved) + ' more than is over — check', '') : ''),
-                SV.section('Purchase', SV.facts([['Purchase', esc((row.supplier || 'No supplier') + ' · ' + RA.formatDay(row.purchase_date))],
-                    ['Payment status', PA.payPill ? PA.payPill(pay) : ''], ['Over', peso(pay.unresolved)]])),
+                '<div class="pur-op">' +
+                  (n(pay.over_resolved) > 0 ? SV.notice('red', 'alert-triangle', 'Refunded ' + PA.peso(pay.over_resolved) + ' more than is over — check', '') : '') +
+                  '<div class="pur-op-top">' + sum + whoPaid + '</div>' + settle +
+                '</div>',
             ],
-            actions: SV.lbtn('Open purchase', 'data-open="' + esc(row.id) + '"'),
+            actions: (open ? SV.lbtn('Resolve overpaid', 'data-resolve="' + esc(row.id) + '"', 'primary') : '') +
+                     SV.lbtn('Open purchase', 'data-open="' + esc(row.id) + '"'),
             nextLabel: 'Next',
         }));
+        const box = panel.closest('.sv-pop-box');
+        if (box) box.classList.add('sv-pop-box--wide');
         wire(panel, [['data-resolve', () => PA.openResolve(row, reload)]]);
-        start(panel, o);
+        if (o && o.start) { const go = panel.querySelector('[data-resolve]'); if (go) go.click(); }
     }
 
     function creditPanel(panel, c, reload) {
@@ -321,8 +366,11 @@
                  dim: !!x.voided_at, pills: x.voided_at ? [{ text: 'Voided', tone: 'red' }] : [] };
     }
 
-    // One buyer's details in the pop-up (90 days), with counts and
-    // repayments — voids live here; "May use own money" is its switch.
+    // One buyer's details in the pop-up (90 days), design C (owner's pick,
+    // 10 Dec 2026): four tiles (cash held, shortfall, company owes, last
+    // given / last count / own-money switch), then one tab per kind of entry
+    // — petty cash given, returns, paid labor and overhead, cash counts,
+    // repayments — each a table with its total. Voids live here.
     async function buyerPanel(panel, b, today, reload, o) {
         if (!b) return missing(panel);
         const mine = panel.dataset.svId;
@@ -333,8 +381,89 @@
         const f = PA.cashFigures(d);
         const lc = b.last_count;
         const diff = lc ? PA.round2(Number(lc.counted) - Number(lc.recorded)) : 0;
-        const voidBtn = (attr, id) => SV.lbtn('Void…', attr + '="' + esc(id) + '"');
+        const voidBtn = (attr, id) => SV.lbtn('Void', attr + '="' + esc(id) + '"');
         const RET = { reported: 'waiting for you', withdrawn: 'withdrawn by the buyer', confirmed: 'confirmed', rejected: 'rejected' };
+        const pill = (text, tone) => '<span class="pur-bt-pill pur-bt-pill--' + tone + '">' + esc(text) + '</span>';
+        const voided = pill('Voided', 'red');
+        const day = v => esc(v ? RA.formatDay(v) : '—');
+        const sum = list => PA.round2(list.reduce((a, x) => a + Number(x.amount || 0), 0));
+        // One table row: date, what (html), tag (html), amount, button or Voided.
+        const row = (when, what, tag, amount, act, dim) => '<div class="pur-bt-row' + (dim ? ' is-dim' : '') + '">' +
+            '<span class="pur-bt-date">' + day(when) + '</span><span class="pur-bt-what">' + (what || '—') + '</span>' +
+            '<span class="pur-bt-tag">' + (tag || '') + '</span><strong class="pur-bt-amt">' + amount + '</strong>' +
+            '<span class="pur-bt-act">' + (dim ? voided : (act || '')) + '</span></div>';
+        const countWord = k => {
+            const x = PA.round2(Number(k.counted) - Number(k.recorded));
+            return x === 0 ? pill('matched', 'green') : x < 0 ? pill('short ' + PA.peso(-x), 'red') : pill('over ' + PA.peso(x), 'gold');
+        };
+        const issues = d.issues || [], rets = d.returns || [], spends = PA.groupSpends(d.spends || []),
+              counts = d.counts || [], repays = d.repayments || [];
+        const live = list => list.filter(x => !x.voided_at);
+        const TABS = [
+            // Tab: Petty cash given
+            { id: 'given', label: 'Petty cash given', n: issues.length, lede: 'Money handed to this buyer in the last 90 days.',
+              total: ['Total given', sum(live(issues))], cols: ['Date', 'Note', 'How', 'Amount'],
+              rows: issues.map(i => row(i.issued_on, esc((i.note || '') + (i.voided_at ? (i.note ? ' — ' : '') + 'voided: ' + i.void_reason : '')),
+                  pill(PA.PAY_METHOD[i.method] || i.method, 'green') + (i.disputed_at && !i.dispute_cleared_at ? ' ' + pill('Not-received flag', 'gold') : ''),
+                  peso(i.amount), voidBtn('data-void-issue', i.id), !!i.voided_at)) },
+            // Tab: Returns
+            { id: 'returns', label: 'Returns', n: rets.length, lede: 'Cash the buyer handed back. Only confirmed returns count.',
+              total: ['Total confirmed', sum(live(rets).filter(r => r.status === 'confirmed'))], cols: ['Date', 'Note', 'Status', 'Amount'],
+              rows: rets.map(r => row(r.handed_on, esc(r.decision_note || '') + photoLink(r.photo_url),
+                  r.voided_at ? '' : pill(RET[r.status] || r.status, r.status === 'reported' ? 'gold' : r.status === 'confirmed' ? 'green' : 'grey'),
+                  peso(r.amount), r.status === 'confirmed' ? voidBtn('data-void-return', r.id) : '', !!r.voided_at)) },
+            // Tab: Paid labor and overhead (no void here: edited or deleted in Project Control)
+            { id: 'spends', label: 'Paid labor and overhead', n: spends.length, lede: 'Labor and overhead paid from this buyer\'s petty cash. Edited or deleted in Project Control, never here.',
+              total: ['Total paid', sum(live(spends))], cols: ['Date', 'What and where', 'Kind', 'Amount'],
+              rows: spends.map(x => row(x.spent_on, esc([x.label, x.place].filter(Boolean).join(' · ') + (x.voided_at ? ' — voided: ' + x.void_reason : '')),
+                  pill(PA.SPEND_LABEL[x.kind] || x.kind, 'grey'), peso(x.amount), '', !!x.voided_at)) },
+            // Tab: Cash counts
+            { id: 'counts', label: 'Cash counts', n: counts.length, lede: 'What was counted, against the balance recorded that day. A record only: it changes no balance.',
+              total: null, cols: ['Date', 'Recorded that day', 'Result', 'Counted'],
+              rows: counts.map(k => row(k.counted_on, esc('recorded ' + PA.peso(Math.max(0, Number(k.recorded))) + (k.note ? ' — ' + k.note : '') +
+                  (k.voided_at ? ' — voided' + (k.void_reason ? ': ' + k.void_reason : '') : '')),
+                  k.voided_at ? '' : countWord(k), peso(k.counted), voidBtn('data-void-count', k.id), !!k.voided_at)) },
+            // Tab: Repayments of own money
+            { id: 'repays', label: 'Repayments', n: repays.length, lede: 'Repayments of own money: the company paying the buyer back.',
+              total: ['Total repaid', sum(live(repays))], cols: ['Date', 'Note', 'How', 'Amount'],
+              rows: repays.map(x => row(x.paid_on, esc((x.note || '') + (x.voided_at ? (x.note ? ' — ' : '') + 'voided: ' + (x.void_reason || '') : '')),
+                  pill(PA.PAY_METHOD[x.method] || x.method, 'green'), peso(x.amount), voidBtn('data-void-repay', x.id), !!x.voided_at)) },
+        ];
+        if (!TABS.some(t => t.id === ui.buyerTab)) ui.buyerTab = 'given';
+        const tile = (cls, label, value, sub) => '<div class="pur-bt-tile' + cls + '"><div class="pur-bt-tile-k">' + label + '</div>' +
+            '<div class="pur-bt-tile-v">' + value + '</div>' + (sub ? '<div class="pur-bt-tile-s">' + sub + '</div>' : '') + '</div>';
+        const fact = (k, v) => '<div class="pur-bt-fact"><span>' + esc(k) + '</span><span>' + v + '</span></div>';
+        const body = '<div class="pur-bt">' +
+            '<div class="pur-bt-tiles">' +
+              tile(' is-dark', 'Cash held', peso(f.held), 'by the records') +
+              tile(f.shortfall > 0 ? ' is-short' : '', 'Unreconciled shortfall', peso(f.shortfall),
+                   f.shortfall > 0 ? 'Spent more than given · not settled' : 'Nothing short') +
+              tile('', 'Company owes', peso(f.owes), 'for their own money' + (f.toReview > 0 ? ' · ' + peso(f.toReview) + ' to review' : '')) +
+              '<div class="pur-bt-tile is-facts">' +
+                fact('Last given', b.last_given_on ? day(b.last_given_on) + ' <small>' + esc(daysAgo(b.last_given_on, today)) + '</small>' : '—') +
+                fact('Last count', lc ? day(lc.counted_on) + ' <small>' +
+                    (diff === 0 ? 'matched' : diff < 0 ? 'short ' + esc(PA.peso(-diff)) : 'over ' + esc(PA.peso(diff))) + '</small>' : '—') +
+                (f.pending > 0 ? fact('Returns waiting', peso(f.pending)) : '') +
+              '</div>' +
+            '</div>' +
+            // A slim row under the tiles (owner, 10 Dec 2026: keeps the tiles short).
+            '<div class="pur-bt-own" title="Allowed / Off. While off, own-money payments wait for you to accept or reject.">' +
+              '<div><strong>May use own money</strong><span class="pur-bt-own-help"> — while off, own-money payments wait for you to accept or reject.</span></div>' +
+              '<label class="att-switch"><input type="checkbox" data-own="' + esc(b.buyer_id) + '"' + (b.own_money ? ' checked' : '') +
+                ' aria-label="May use own money"> ' + (b.own_money ? 'Allowed' : 'Off') + '</label>' +
+            '</div>' +
+            '<div class="pur-bt-tabs" role="tablist">' + TABS.map(t => '<button type="button" role="tab" class="pur-bt-tabbtn' + (t.id === ui.buyerTab ? ' is-on' : '') + '"' +
+                ' aria-selected="' + (t.id === ui.buyerTab) + '" data-btab="' + t.id + '">' + esc(t.label) + ' <span class="pur-bt-n">' + t.n + '</span></button>').join('') + '</div>' +
+            TABS.map(t => '<div class="pur-bt-pane" role="tabpanel" data-bpane="' + t.id + '"' + (t.id === ui.buyerTab ? '' : ' hidden') + '>' +
+                '<div class="pur-bt-lede"><span>' + esc(t.lede) + '</span>' +
+                  (t.total ? '<span class="pur-bt-total">' + esc(t.total[0]) + ' <strong>' + peso(t.total[1]) + '</strong></span>' : '') + '</div>' +
+                (t.rows.length
+                    ? '<div class="pur-bt-table"><div class="pur-bt-row pur-bt-head">' + t.cols.map((c, i) => '<span' + (i === 3 ? ' class="pur-bt-amt"' : '') + '>' + esc(c) + '</span>').join('') +
+                        '<span></span></div>' + t.rows.join('') + '</div>' +
+                      (t.rows.some(r => /is-dim/.test(r)) ? '<p class="pur-bt-foot">' + (t.total ? 'Voided entries stay on the list, faded, and do not count in the total.' : 'Voided entries stay on the list, faded.') + '</p>' : '')
+                    : '<div class="pur-bt-empty">None in the last 90 days.</div>') +
+            '</div>').join('') +
+        '</div>';
         SV.fill(panel, SV.panelHtml({
             kicker: 'Buyer details',
             title: d.name,
@@ -342,48 +471,15 @@
                 Number(b.open_disputes) > 0 ? [{ text: 'Not-received flag', tone: 'red' }] : [],
                 f.toReview > 0 ? [{ text: PA.peso(f.toReview) + ' to review', tone: 'gold' }] : [],
                 b.can_buy ? [] : [{ text: 'Buyer switch off', tone: 'none' }]),
-            sub: b.can_buy ? 'Staff buyer' : 'Buyer switch off',
-            sections: [
-                SV.section('Now', SV.facts([
-                    ['Cash held', peso(f.held)],
-                    ['Unreconciled shortfall', f.shortfall > 0 ? peso(f.shortfall) : ''],
-                    ['Returns waiting', f.pending > 0 ? peso(f.pending) : ''],
-                    ['Company owes', peso(f.owes)],
-                    ['To review', f.toReview > 0 ? peso(f.toReview) : ''],
-                    ['Last given', b.last_given_on ? esc(b.last_given_on) + ' <span class="req-muted">' + esc(daysAgo(b.last_given_on, today)) + '</span>' : '—'],
-                    ['Last count', lc ? esc(lc.counted_on) + ': ' + peso(lc.counted) + ' <span class="req-muted">' +
-                        (diff === 0 ? 'matched' : diff < 0 ? 'short ' + esc(PA.peso(-diff)) : 'over ' + esc(PA.peso(diff))) + '</span>' : '—'],
-                ])),
-                '<div class="sv-switch-row"><div><div class="sv-switch-label">May use own money</div>' +
-                  '<div class="sv-switch-help">Allowed / Off. While off, own-money payments wait for you to accept or reject.</div></div>' +
-                  '<label class="att-switch"><input type="checkbox" data-own="' + esc(b.buyer_id) + '"' + (b.own_money ? ' checked' : '') + '> ' +
-                    (b.own_money ? 'Allowed' : 'Off') + '</label></div>',
-                SV.section('Petty cash given (90 days)', SV.lines((d.issues || []).map(i => ({
-                    t: PA.peso(i.amount) + ' · ' + (PA.PAY_METHOD[i.method] || i.method), s: 'Given on ' + i.issued_on + (i.note ? ' — ' + i.note : '') +
-                        (i.voided_at ? ' — voided: ' + i.void_reason : ''),
-                    dim: !!i.voided_at,
-                    pills: [].concat(i.disputed_at && !i.dispute_cleared_at ? [{ text: 'Not-received flag', tone: 'gold' }] : [], i.voided_at ? [{ text: 'Voided', tone: 'red' }] : []),
-                    acts: i.voided_at ? '' : voidBtn('data-void-issue', i.id) })), 'None.')),
-                SV.section('Returns (90 days)', SV.lines((d.returns || []).map(r => ({
-                    t: PA.peso(r.amount), s: 'Handed over ' + r.handed_on + (r.decision_note ? ' · ' + r.decision_note : ''),
-                    dim: !!r.voided_at,
-                    pills: [{ text: r.voided_at ? 'voided' : (RET[r.status] || r.status), tone: r.voided_at ? 'red' : r.status === 'reported' ? 'gold' : r.status === 'confirmed' ? 'done' : 'none' }],
-                    note: '', facts: r.photo_url ? [['Photo', photoLink(r.photo_url).trim()]] : [],
-                    acts: !r.voided_at && r.status === 'confirmed' ? voidBtn('data-void-return', r.id) : '' })), 'None.')),
-                SV.section('Paid labor and overhead (90 days)', SV.lines(PA.groupSpends(d.spends || []).map(spendLine), 'None.')),
-                SV.section('Cash counts', SV.lines((d.counts || []).map(k => ({
-                    t: 'Counted ' + PA.peso(k.counted), s: k.counted_on + ' — counted ' + PA.peso(k.counted) + ', recorded ' + PA.peso(Math.max(0, Number(k.recorded))) +
-                        (k.note ? ' — ' + k.note : '') + ' · A record only',
-                    dim: !!k.voided_at, pills: k.voided_at ? [{ text: 'Voided', tone: 'red' }] : [],
-                    acts: k.voided_at ? '' : voidBtn('data-void-count', k.id) })), 'None.')),
-                SV.section('Repayments of own money', SV.lines((d.repayments || []).map(x => ({
-                    t: PA.peso(x.amount) + ' · ' + (PA.PAY_METHOD[x.method] || x.method), s: 'Paid on ' + x.paid_on,
-                    dim: !!x.voided_at, pills: x.voided_at ? [{ text: 'Voided', tone: 'red' }] : [],
-                    acts: x.voided_at ? '' : voidBtn('data-void-repay', x.id) })), 'None.')),
-            ],
-            actions: SV.lbtn('Count cash…', 'data-count') + (f.owes > 0 ? SV.lbtn('Repay own money…', 'data-repay') : ''),
-            nextLabel: 'Next',
+            sub: (b.can_buy ? 'Staff buyer' : 'Buyer switch off') + ' · last 90 days',
+            sections: [body],
+            actions: SV.lbtn('Count cash', 'data-count', 'primary') + (f.owes > 0 ? SV.lbtn('Repay own money', 'data-repay') : ''),
+            nextLabel: 'Next buyer',
         }));
+        // Design C needs the wide pop-up (the tiles and tables). SplitView takes
+        // "wide" off again whenever the next item opens.
+        const box = panel.closest('.sv-pop-box');
+        if (box) box.classList.add('sv-pop-box--wide');
         const again = () => { reload(); };
         const own = panel.querySelector('[data-own]');
         if (own) own.addEventListener('change', async () => {
@@ -391,6 +487,11 @@
             reload();
         });
         wire(panel, [
+            ['data-btab', x => {
+                ui.buyerTab = x.dataset.btab;
+                panel.querySelectorAll('[data-btab]').forEach(t => { const on = t === x; t.classList.toggle('is-on', on); t.setAttribute('aria-selected', String(on)); });
+                panel.querySelectorAll('[data-bpane]').forEach(p => { p.hidden = p.dataset.bpane !== ui.buyerTab; });
+            }],
             ['data-count', () => countModal(b, again)],
             ['data-repay', () => repayModal(b, f.owes, again)],
             ['data-void-issue', x => PA.voidModal('Void this petty cash entry?', 'It leaves the buyer\'s balance and stays in the history, marked void.', 'pur_cash_void_issue', { p_issue: x.dataset.voidIssue }, again)],

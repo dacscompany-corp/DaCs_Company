@@ -26,12 +26,20 @@
     if (!RA || !PA) return;
     const esc = RA.esc;
 
-    // A numbered part of the form with one line saying what it is for.
-    function secHtml(num, title, help) {
+    // A numbered step of the form, asked as a plain question, with one line
+    // saying what it is for. Optional steps say so beside the title.
+    function secHtml(num, title, help, optional) {
         return '<div class="pur-sec"><span class="pur-sec-num" aria-hidden="true">' + num + '</span>' +
-            '<span class="pur-sec-title">' + esc(title) + '</span></div>' +
-            (help ? '<p class="pur-sec-help">' + esc(help) + '</p>' : '');
+            '<div class="pur-sec-text"><h3 class="pur-sec-title">' + esc(title) +
+              (optional ? ' <span class="pur-sec-opt">Optional</span>' : '') + '</h3>' +
+            (help ? '<p class="pur-sec-help">' + esc(help) + '</p>' : '') + '</div></div>';
     }
+    // A step's box: its numbered question, then its fields.
+    function stepHtml(head, body) {
+        return '<section class="pur-step">' + head + body + '</section>';
+    }
+    // A plain inline check mark (drawn on every keystroke, so not a lucide icon).
+    const TICK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5L19 7"/></svg>';
 
     // ── Work Readiness: "Why buy it before {scope} starts?" ─────────────
     // A held item (its scope not started, or no scope yet) bought on this
@@ -258,25 +266,30 @@
     function lineHtml(l, i, folders) {
         const linked = !!l.requestLineId;
         const where = linked
-            ? '<div class="req-muted">' + esc(l.folderLabel) + '</div>'
-            : '<label class="att-label pur-w2">Charged to<select class="att-input" data-f="where" data-i="' + i + '" aria-label="Project or warehouse">' +
-                '<option value="">Choose…</option>' +
-                '<option value="warehouse"' + (l.destination === 'warehouse' ? ' selected' : '') + '>Warehouse (company stock)</option>' +
+            ? '<div class="att-label">Project<div class="pur-fixed">' + esc(l.folderLabel) + '</div></div>'
+            : '<label class="att-label">Which project is it for?<select class="att-input" data-f="where" data-i="' + i + '" aria-label="Project or warehouse">' +
+                '<option value="">Choose the project…</option>' +
                 folders.map(f => '<option value="' + esc(f.id) + '"' + (l.destination !== 'warehouse' && f.id === l.folderId ? ' selected' : '') + '>' + esc(f.label) + '</option>').join('') +
-              '</select><span class="pur-hint">Pick the project it was for, or Warehouse if it goes to company stock.</span></label>';
+                '<option value="warehouse"' + (l.destination === 'warehouse' ? ' selected' : '') + '>Warehouse (company stock)</option>' +
+              '</select></label>';
         return '<div class="att-card pur-rec-line"><div class="att-card-body">' +
-            '<div class="pur-rec-head"><span class="pur-rec-no">' + (i + 1) + '</span>' +
-              '<span class="pur-rec-kind' + (linked ? '' : ' is-open') + '">' + (linked ? 'From a request' : 'No request') + '</span>' +
-              '<button type="button" class="att-btn att-btn--sm pur-rec-remove" data-remove="' + i + '" aria-label="Remove this item"><i data-lucide="trash-2"></i> Remove</button></div>' +
-            '<div class="pur-rec-row">' +
-              '<label class="att-label pur-w2">Item<input class="att-input" data-f="itemName" data-i="' + i + '" maxlength="200" value="' + esc(l.itemName) + '"></label>' +
-              '<label class="att-label">Quantity<input class="att-input" data-f="quantity" data-i="' + i + '" inputmode="decimal" value="' + esc(l.quantity) + '"></label>' +
-              '<label class="att-label">Unit<input class="att-input" data-f="unit" data-i="' + i + '" maxlength="30" value="' + esc(l.unit) + '"></label>' +
-              '<label class="att-label">Amount (₱)<input class="att-input" data-f="amount" data-i="' + i + '" inputmode="decimal" value="' + esc(l.amount) + '"></label>' +
-              '<label class="att-label">Category<input class="att-input" data-f="category" data-i="' + i + '" maxlength="100" value="' + esc(l.category) + '"></label>' +
+            '<div class="pur-rec-head"><span class="pur-rec-no">Item ' + (i + 1) + '</span>' +
+              '<span class="pur-rec-kind' + (linked ? '' : ' is-open') + '">' + (linked ? 'From a request' : 'Not from a request') + '</span>' +
+              // The only item has nothing to remove it for (a purchase needs a line).
+              (st.lines.length > 1 ? '<button type="button" class="att-btn att-btn--sm pur-rec-remove" data-remove="' + i + '" aria-label="Remove this item"><i data-lucide="trash-2"></i> Remove</button>' : '') + '</div>' +
+            '<label class="att-label">What is it?<input class="att-input" data-f="itemName" data-i="' + i + '" maxlength="200" placeholder="e.g. Portland cement 40 kg" value="' + esc(l.itemName) + '"></label>' +
+            '<div class="pur-rec-grid3">' +
+              '<label class="att-label">How many?<input class="att-input" data-f="quantity" data-i="' + i + '" inputmode="decimal" value="' + esc(l.quantity) + '"></label>' +
+              '<label class="att-label">Unit<input class="att-input" data-f="unit" data-i="' + i + '" maxlength="30" placeholder="bags, pcs, m" value="' + esc(l.unit) + '"></label>' +
+              '<label class="att-label">Total price for this line<span class="pur-money"><span aria-hidden="true">₱</span>' +
+                '<input class="att-input" data-f="amount" data-i="' + i + '" inputmode="decimal" placeholder="0.00" value="' + esc(l.amount) + '"></span></label>' +
             '</div>' +
-            '<div class="pur-rec-row">' + where +
-              '<span class="pur-preview" data-preview="' + i + '">' + esc(previewText(l)) + '</span></div>' +
+            '<div class="pur-rec-grid2">' +
+              '<label class="att-label">Category<input class="att-input" data-f="category" data-i="' + i + '" maxlength="100" value="' + esc(l.category) + '"></label>' +
+              where +
+            '</div>' +
+            // What a request line will cover; a line with no request says it in its tag.
+            (linked ? '<div class="pur-rec-row"><span class="pur-preview" data-preview="' + i + '">' + esc(previewText(l)) + '</span></div>' : '') +
             matchHtml(l, i) +
             picksHtml(l, i) +
             '<div class="pur-rec-row" data-extra="' + i + '"' + (extraNeeded(l) ? '' : ' hidden') + '>' +
@@ -289,8 +302,8 @@
             '</div>' +
             earlyHtml(i) +
             (linked ? '' :
-              '<div class="pur-rec-row"><label class="att-label pur-w2">Why was it bought without a request?' +
-                (PA.unplannedReasonNeeded(st.source) ? '' : ' (optional)') + '<input class="att-input" data-f="unplannedReason" data-i="' + i + '" maxlength="300" placeholder="What it was for and why it was not requested" value="' + esc(l.unplannedReason) + '"></label></div>') +
+              '<label class="att-label">Why was it bought without a request?' +
+                (PA.unplannedReasonNeeded(st.source) ? '' : ' (optional)') + '<input class="att-input" data-f="unplannedReason" data-i="' + i + '" maxlength="300" placeholder="What it was for, and why nobody requested it" value="' + esc(l.unplannedReason) + '"></label>') +
             '</div></div>';
     }
 
@@ -318,8 +331,13 @@
             ? 'Chosen: ' + esc(chosen.name || 'photo') + (st.uploaded[key] && st.uploaded[key].file === chosen ? ' (uploaded)' : ' (uploads when you save)') +
               ' <button type="button" class="att-btn att-btn--sm" data-doc-clear="' + key + '">Remove</button>'
             : (st.onFile || []).includes(field) ? 'On file — choose a photo to replace it' : '';
-        return '<label class="att-label">' + label + '<input class="att-input" type="file" accept="image/*" data-doc="' + key + '">' +
-            (status ? '<span class="req-muted" data-doc-status="' + key + '">' + status + '</span>' : '') + '</label>';
+        // A tile the whole of which opens the photo picker; the file box itself is hidden.
+        return '<label class="pur-doc' + (status ? ' has-file' : '') + '">' +
+            '<input class="pur-doc-input" type="file" accept="image/*" data-doc="' + key + '">' +
+            '<i data-lucide="' + (status ? 'image' : 'camera') + '" aria-hidden="true"></i>' +
+            '<span class="pur-doc-name">' + label + '</span>' +
+            (status ? '<span class="req-muted" data-doc-status="' + key + '">' + status + '</span>'
+                    : '<span class="pur-doc-add">Tap to add a photo</span>') + '</label>';
     }
 
     function refresh(host) {
@@ -341,6 +359,30 @@
                                       st.charges.map(c => ({ kind: c.kind, amount: PA.parseMoney(c.amount) || 0 })));
         const t = host.querySelector('[data-total]');
         if (t) t.textContent = PA.peso(total);
+        refreshSummary(host);
+    }
+
+    // The side panel: what makes up the total, and a "Before you save" list.
+    // Guidance only — Save still checks everything (formProblems) and the
+    // server decides; nothing here blocks a save or changes an amount.
+    function refreshSummary(host) {
+        const sum = (kind) => st.charges.filter(c => c.kind === kind).reduce((s, c) => s + (PA.parseMoney(c.amount) || 0), 0);
+        const items = st.lines.reduce((s, l) => s + (PA.parseMoney(l.amount) || 0), 0);
+        const fees = sum('delivery_fee'), disc = sum('discount');
+        const set = (sel, text) => { const el = host.querySelector(sel); if (el) el.textContent = text; };
+        set('[data-sum-count]', st.lines.length + (st.lines.length === 1 ? ' item' : ' items'));
+        set('[data-sum-items]', PA.peso(items));
+        set('[data-sum-fees]', fees ? '+ ' + PA.peso(fees) : '—');
+        set('[data-sum-disc]', disc ? '− ' + PA.peso(disc) : '—');
+        const list = host.querySelector('[data-checks]');
+        if (!list) return;
+        const checks = [
+            [!!(st.supplierId || String(st.supplier || '').trim()), 'Supplier chosen'],
+            [st.lines.length > 0 && st.lines.every(l => String(l.itemName || '').trim() && (PA.parseMoney(l.amount) || 0) > 0), 'Every item has a name and price'],
+            [st.lines.length > 0 && st.lines.every(l => l.destination === 'warehouse' || l.folderId), 'Every item has a project or Warehouse'],
+        ];
+        list.innerHTML = checks.map(c => '<li class="pur-check-item' + (c[0] ? ' is-done' : '') + '"><span class="pur-check-dot">' + TICK + '</span>' +
+            '<span>' + esc(c[1]) + '<span class="pur-sr">' + (c[0] ? ' — done' : ' — not yet') + '</span></span></li>').join('');
     }
 
     // The form, as the server will read it.
@@ -472,10 +514,17 @@
         if (!PA.PAY_METHOD[st.paidMethod]) st.paidMethod = PA.methodOf(st.paymentMethod);
         const sel = (map, v) => Object.keys(map).map(k => '<option value="' + esc(k) + '"' + (k === v ? ' selected' : '') + '>' + esc(map[k]) + '</option>').join('');
         const now = st.paidNow || 'none';
-        return secHtml('5', 'Paid now?', 'Optional. A payment never changes Spent — it only says how the receipt was paid.') +
-            '<div class="att-card"><div class="att-card-body"><div class="pur-rec-row">' +
-              '<label class="att-label">Paid at the counter<select class="att-input" data-paid="paidNow">' +
-                sel({ none: 'Not paid yet / record later', full: 'Paid in full', part: 'Paid part (deposit)' }, now) + '</select></label>' +
+        // Three big choices instead of a drop-down: each is a radio, so the
+        // 'input' listener below reads its value like the old select's.
+        const cards = [['none', 'Not yet', 'Not paid yet / record later'], ['full', 'Paid in full', 'Paid everything at the counter'],
+                       ['part', 'Paid part', 'Paid part (deposit)']];
+        return stepHtml(secHtml('5', 'Did you pay already?', 'A payment never changes Spent — it only says how the receipt was paid.', true),
+            '<div class="pur-paycards" role="radiogroup" aria-label="Paid at the counter">' +
+              cards.map(c => '<label class="pur-paycard"><input type="radio" name="pur-rec-paid-now" data-paid="paidNow" value="' + c[0] + '"' +
+                (c[0] === now ? ' checked' : '') + '><span class="pur-paycard-dot" aria-hidden="true"></span>' +
+                '<span class="pur-paycard-text"><strong>' + esc(c[1]) + '</strong><small>' + esc(c[2]) + '</small></span></label>').join('') +
+            '</div>' +
+            (now === 'none' ? '' : '<div class="pur-rec-row">' +
               (now === 'part' ? '<label class="att-label">Amount paid (₱)<input class="att-input" data-paid="paidAmount" inputmode="decimal" value="' + esc(st.paidAmount || '') + '"></label>' : '') +
               (now !== 'none' ? '<label class="att-label">Paid from<select class="att-input" data-paid="paidFrom">' + sel(from, st.paidFrom) + '</select></label>' +
                 (st.paidFrom === 'credit'
@@ -483,9 +532,8 @@
                       openCredits.map(c => '<option value="' + esc(c.id) + '"' + (c.id === st.paidCredit ? ' selected' : '') + '>' +
                         esc(PA.peso(c.left) + ' left') + '</option>').join('') + '</select></label>'
                   : '<label class="att-label">How<select class="att-input" data-paid="paidMethod">' + sel(PA.PAY_METHOD, st.paidMethod) + '</select></label>') : '') +
-            '</div>' +
-            (now !== 'none' && !holder && me.isOwner ? '<p class="req-muted">Petty cash and own money belong to a staff buyer: pick them in "Bought by" to use theirs.</p>' : '') +
-            '</div></div>';
+            '</div>') +
+            (now !== 'none' && !holder && me.isOwner ? '<p class="req-muted">Petty cash and own money belong to a staff buyer: pick them in "Bought by" to use theirs.</p>' : ''));
     }
 
     async function renderRecord(host, me) {
@@ -531,53 +579,67 @@
         }
         st.early = PA.earlyRows(st.lines, st.wrStates, st.editId ? st.origLinked : []);
 
+        // "How did you pay?" as big choices. A stored word that is not one of
+        // them (an old purchase) is shown as its own choice, never dropped.
+        const methods = ['Cash', 'GCash', 'Bank transfer', 'Check', 'On account', ''];
+        if (st.paymentMethod && methods.indexOf(st.paymentMethod) < 0) methods.splice(5, 0, st.paymentMethod);
         host.innerHTML =
+          '<div class="pur-rec-wrap"><div class="pur-rec"><div class="pur-rec-main">' +
             (!st.editId && !st.againOf && !(ctx.requestLines || []).length
                 ? '<div class="att-info"><i data-lucide="info"></i><div><strong>Bought something nobody asked for?</strong> ' +
                   'Add each item below, choose the project it was for (or Warehouse), and say why it was bought.</div></div>'
                 : '') +
             (st.againOf ? '<div class="att-info"><i data-lucide="copy"></i><div><strong>Record again</strong> — a new purchase copied from a voided one. ' +
                   'Check every line: it is saved as a new purchase. The voided one stays voided, as history.</div></div>' : '') +
-            secHtml('1', st.editId ? 'Correct this purchase' : st.againOf ? 'Record again — purchase details' : 'Purchase details',
-                    'Who sold it, when it was bought and how it was paid.') +
-            '<div class="att-card"><div class="att-card-body">' +
-              '<div class="pur-rec-row">' +
+            stepHtml(secHtml('1', st.editId ? 'Correct this purchase' : st.againOf ? 'Record again — purchase details' : 'Where and when did you buy?',
+                    'The supplier, the date and how you paid.'),
+              '<div class="pur-rec-grid2">' +
                 '<label class="att-label">Date bought<input class="att-input" type="date" data-h="purchaseDate" value="' + esc(st.purchaseDate) + '"></label>' +
-                '<label class="att-label pur-w2">Supplier<select class="att-input" data-h="supplierId">' +
-                  '<option value="">' + (st.supplier ? esc(st.supplier) + ' (typed)' : 'Choose…') + '</option>' +
-                  suppliers.filter(s => s.active || s.id === st.supplierId).map(s => '<option value="' + esc(s.id) + '"' + (s.id === st.supplierId ? ' selected' : '') + '>' +
-                    esc(s.name + (s.branch ? ' · ' + s.branch : '')) + '</option>').join('') +
-                '</select></label>' +
-                '<button type="button" class="att-btn att-btn--sm" data-new-supplier>+ New supplier</button>' +
-                '<label class="att-label">Paid by<select class="att-input" data-h="paymentMethod">' +
-                  ['Cash', 'GCash', 'Bank transfer', 'Check', 'On account', ''].map(m => '<option value="' + esc(m) + '"' + (m === st.paymentMethod ? ' selected' : '') + '>' + esc(m || 'Not yet paid / not known') + '</option>').join('') +
-                '</select></label>' +
                 (me.isOwner && buyers.length ? '<label class="att-label">Bought by<select class="att-input" data-h="boughtBy">' +
                   buyers.map(b => '<option value="' + esc(b.user_id) + '"' + (b.user_id === st.boughtBy ? ' selected' : '') + '>' + esc(b.is_me ? 'You (' + b.name + ')' : b.name) + '</option>').join('') +
                 '</select></label>' : '') +
               '</div>' +
-              '<label class="att-label">Notes<input class="att-input" data-h="notes" maxlength="2000" value="' + esc(st.notes) + '"></label>' +
-            '</div></div>' +
-            secHtml('2', 'What was bought', 'One card for each item on the receipt.') +
-            '<div data-lines>' + st.lines.map((l, i) => lineHtml(l, i, folders)).join('') + '</div>' +
-            '<button type="button" class="att-btn" data-add-line>+ Add a line with no request</button>' +
-            secHtml('3', 'Delivery fees and discounts', 'Optional. Skip this if the receipt has neither.') +
-            '<div class="att-card"><div class="att-card-body">' +
+              '<div class="pur-field"><label class="pur-field-label" for="pur-rec-supplier">Supplier</label>' +
+                '<div class="pur-supplier"><select class="att-input" id="pur-rec-supplier" data-h="supplierId">' +
+                  '<option value="">' + (st.supplier ? esc(st.supplier) + ' (typed)' : 'Choose…') + '</option>' +
+                  suppliers.filter(s => s.active || s.id === st.supplierId).map(s => '<option value="' + esc(s.id) + '"' + (s.id === st.supplierId ? ' selected' : '') + '>' +
+                    esc(s.name + (s.branch ? ' · ' + s.branch : '')) + '</option>').join('') +
+                '</select>' +
+                '<button type="button" class="pur-dashed-btn" data-new-supplier>+ New supplier</button></div></div>' +
+              '<div class="pur-field"><span class="pur-field-label" id="pur-rec-paidby">How did you pay?</span>' +
+                '<div class="pur-choices" role="radiogroup" aria-labelledby="pur-rec-paidby">' +
+                  methods.map(m => '<label class="pur-choice"><input type="radio" name="pur-rec-paidby" data-h="paymentMethod" value="' + esc(m) + '"' +
+                    (m === st.paymentMethod ? ' checked' : '') + '><span>' + esc(m || 'Not yet paid / not known') + '</span></label>').join('') +
+                '</div></div>' +
+              '<label class="att-label"><span>Notes <span class="pur-opt">(optional)</span></span><input class="att-input" data-h="notes" maxlength="2000" placeholder="Anything the office should know" value="' + esc(st.notes) + '"></label>') +
+            stepHtml(secHtml('2', 'What did you buy?', 'One card for each item on the receipt.'),
+              '<div class="pur-lines" data-lines>' + st.lines.map((l, i) => lineHtml(l, i, folders)).join('') + '</div>' +
+              '<button type="button" class="pur-dashed-btn pur-add-line" data-add-line>+ Add a line with no request</button>') +
+            stepHtml(secHtml('3', 'Delivery fee or discount?', 'Skip this if the receipt has neither.', true),
               '<p class="req-muted">Shared across the lines by line amount unless you adjust it. Never charged to one project automatically.</p>' +
               st.charges.map((c, i) => chargeHtml(c, i)).join('') +
-              '<button type="button" class="att-btn att-btn--sm" data-add-charge="delivery_fee">+ Delivery fee</button> ' +
-              '<button type="button" class="att-btn att-btn--sm" data-add-charge="discount">+ Discount</button>' +
-            '</div></div>' +
-            secHtml('4', 'Receipt photos', 'Optional.') +
-            '<div class="att-card"><div class="att-card-body">' +
+              '<div class="pur-rec-grid2">' +
+                '<button type="button" class="pur-dashed-btn" data-add-charge="delivery_fee">+ Add delivery fee</button>' +
+                '<button type="button" class="pur-dashed-btn" data-add-charge="discount">+ Add discount</button>' +
+              '</div>') +
+            stepHtml(secHtml('4', 'Receipt photos', 'Tap a box to add a photo of that paper.', true),
               '<p class="req-muted">Kept once for the whole receipt, office buyers only — never shown to clients, partners or workers.</p>' +
-              '<div class="pur-rec-row">' + DOCS.map(docHtml).join('') + '</div></div></div>' +
+              '<div class="pur-rec-docs">' + DOCS.map(docHtml).join('') + '</div>') +
             (st.editId ? '' : paidNowHtml(me)) +
             (st.editId ? '<label class="att-label">Reason for the change (kept in the history)<input class="att-input" data-h="reason" maxlength="500" value="' + esc(st.reason) + '"></label>' : '') +
+          '</div>' +
+          '<aside class="pur-rec-side" aria-label="Receipt total and save">' +
+            '<div class="pur-sum"><span class="pur-sum-label">Receipt total</span><strong class="pur-sum-total" data-total></strong>' +
+              '<dl class="pur-sum-rows">' +
+                '<div><dt data-sum-count></dt><dd data-sum-items></dd></div>' +
+                '<div><dt>Delivery fee</dt><dd data-sum-fees></dd></div>' +
+                '<div><dt>Discount</dt><dd data-sum-disc></dd></div>' +
+              '</dl></div>' +
+            '<div class="pur-check"><span class="pur-check-title">Before you save</span><ul class="pur-check-list" data-checks></ul></div>' +
             '<div class="att-info att-info--warn" data-problems hidden></div>' +
-            '<div class="pur-rec-foot"><span>Receipt total <strong data-total></strong></span>' +
-              '<button type="button" class="att-btn" data-cancel>Cancel</button>' +
-              '<button type="button" class="att-btn att-btn--primary" data-save>' + (st.editId ? 'Save correction' : 'Save purchase') + '</button></div>';
+            '<button type="button" class="att-btn att-btn--primary pur-save" data-save>' + (st.editId ? 'Save correction' : 'Save purchase') + '</button>' +
+            '<button type="button" class="att-btn pur-cancel" data-cancel>Cancel</button>' +
+          '</aside></div></div>';
 
         const rerender = () => renderRecord(host, me);
         host.querySelectorAll('[data-h]').forEach(el => el.addEventListener('input', () => {

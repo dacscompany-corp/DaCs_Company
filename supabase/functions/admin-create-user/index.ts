@@ -54,6 +54,14 @@ Deno.serve(async (req) => {
     return json({ error: "Forbidden — owner/staff only" }, 403, c);
   }
 
+  // An OJT account (0129) may only look at the office screens: it must never mint a
+  // new account. ojt_accounts is closed to authenticated, so read it with the service
+  // role. Fail closed: a lookup error creates nothing.
+  const { data: ojtRow, error: ojtErr } = await admin
+    .from("ojt_accounts").select("user_id").eq("user_id", caller.user.id).maybeSingle();
+  if (ojtErr) return json({ error: "Could not check the account. Please try again." }, 500, c);
+  if (ojtRow) return json({ error: "OJT accounts cannot create accounts." }, 403, c);
+
   // 2) Parse + validate.
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json({ error: "Bad JSON" }, 400, c); }

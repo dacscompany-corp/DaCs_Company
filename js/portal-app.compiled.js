@@ -1831,15 +1831,35 @@ function _pcBillingRequestHTML(project, periods, request) {
   const issued = now.toLocaleDateString("en-PH", { year: "numeric", month: "long", day: "numeric" });
   const clientName = project.clientName || project.clientEmail || "";
   const clientEmail = project.clientName && project.clientEmail ? project.clientEmail : "";
-  const letterhead = typeof window.dacsPrintHeader === "function" ? window.dacsPrintHeader("Billing Request", "Client billing periods · All time")
+  // Under the client's name: the company typed in the percentage window, else the email.
+  const clientSub = String(request.company == null ? "" : request.company).trim() || clientEmail;
+  // The owner's layout (14 Dec 2026, the Project Management sample PDF): nothing under the
+  // document name. Still a DAC'S page: DAC'S letterhead and footer.
+  const letterhead = typeof window.dacsPrintHeader === "function" ? window.dacsPrintHeader("Billing Request")
     : '<header><strong>DAC\'S BUILDING DESIGN SERVICES</strong></header>';
+  // Payment details and the e-signature: shared with Project Management's Billing Request
+  // (js/billing-receipts.js), so both pages show the same account. Left out without that module.
+  const receipts = window.BillingReceipts || {};
+  const shared = typeof receipts.requestPayBoxHTML === "function";
+  // From 4 billings on, one line each (Payment details takes room), so up to 7 fit one A4 sheet
+  // under the DAC'S logo letterhead (checked 14 Dec 2026); more continue on a second sheet, no row split.
+  const manyRows = rows.length > 3;
+  // Tighter on paper than on screen, so the whole request fits one A4 sheet.
+  // Used by Print / Save PDF and, under body.pdf, by Download PDF.
+  const paper = '.parties{margin-top:12px}.lead{margin-top:10px}.req{margin-top:10px;padding:10px 14px}.sec{margin-top:12px}table{margin-top:4px}'
+    + '.bk tbody td,.bk tbody th{padding:4px 12px}.bk small{margin-top:0}.bk tfoot th,.bk tfoot td{padding:7px 12px}'
+    + (manyRows ? '.bk small{display:inline;margin-left:8px}' : '')
+    + '.spacer{min-height:14px}.line{height:40px}.foot{margin-top:12px}'
+    + '.sigs,.foot,.bk tr{break-inside:avoid}'
+    + (shared ? receipts.requestExtrasPaperCSS(manyRows) : '');
   const css = 'body{margin:0;background:#e9ebe8;font:13px/1.5 Arial,Helvetica,sans-serif;color:#17251d;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
-    + '.toolbar{max-width:794px;margin:24px auto 0;display:flex;justify-content:flex-end}'
+    + '.toolbar{max-width:794px;margin:24px auto 0;display:flex;justify-content:flex-end;gap:8px}'
     + '.toolbar button{font:700 13px Arial;background:#1a5c3a;color:#fff;border:0;border-radius:6px;padding:9px 16px;cursor:pointer}'
+    + '.toolbar .ghost{background:#fff;color:#1a5c3a;box-shadow:inset 0 0 0 1px #1a5c3a}.toolbar button:disabled{opacity:.6;cursor:wait}'
     + '.page{max-width:794px;min-height:1123px;margin:16px auto 40px;background:#fff;box-shadow:0 2px 12px rgba(23,37,29,.12);box-sizing:border-box;padding:48px 56px 44px;display:flex;flex-direction:column}'
     + '.eb{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6b7280}.g{color:#1a5c3a}'
     + '.titlebar{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-top:6px}'
-    + 'h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.01em}.sub{font-size:13px;color:#6b7280;margin-top:4px}'
+    + 'h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.01em}'
     + '.meta{display:grid;grid-template-columns:auto auto;column-gap:16px;row-gap:3px;font-size:12px;text-align:right}.meta span:nth-child(odd){color:#6b7280}.meta span:nth-child(even){font-weight:700}'
     + '.parties{display:flex;margin-top:24px;border:1px solid #dfe5e1;border-radius:6px}.parties>div{flex:1 1 0;min-width:0;padding:14px 18px}.parties>div:not(:last-child){border-right:1px solid #dfe5e1}'
     + '.n{font-size:15px;font-weight:700;margin-top:6px}.d{color:#4b5563}'
@@ -1851,37 +1871,47 @@ function _pcBillingRequestHTML(project, periods, request) {
     + 'thead th{background:#f2f6f3;text-align:left;padding:9px 12px;font-size:11px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #cfd9d2}'
     + '.bk tbody td,.bk tbody th{padding:11px 12px;border-bottom:1px solid #e8ece9;text-align:left;vertical-align:top}.bk tbody th{font-weight:600}'
     + '.bk small{display:block;font-weight:400;color:#6b7280;font-size:12px;margin-top:2px}'
-    + '.bk td:last-child,.bk thead th:last-child{text-align:right}.bk .no{width:36px}.bk td.no{color:#9ca3af}'
+    // Billing No. (owner, 14 Dec 2026): the column is as wide as its heading, never wrapped.
+    + '.bk td:last-child,.bk thead th:last-child{text-align:right}.bk .no{width:1%;white-space:nowrap}.bk td.no{color:#9ca3af}'
     + '.bk tfoot th,.bk tfoot td{padding:13px 12px;border-top:2px solid #1a5c3a}.bk tfoot th{text-align:right;font-size:12px;text-transform:uppercase;letter-spacing:.05em}.bk tfoot td{text-align:right;font-size:16px;font-weight:700;color:#1a5c3a}'
     + '.spacer{flex:1;min-height:40px}'
-    + '.sigs{display:grid;grid-template-columns:minmax(0,320px);justify-content:center;text-align:center}.line{border-bottom:1px solid #17251d;height:48px;box-sizing:border-box;padding-bottom:3px;display:flex;align-items:flex-end;justify-content:center;font-weight:700}.cap{display:flex;justify-content:space-between;font-size:11px;color:#6b7280;margin-top:6px}'
+    // .line is positioned so the printed name sits on top of the e-signature's lower edge.
+    + '.sigs{display:grid;grid-template-columns:minmax(0,320px);justify-content:center;text-align:center}.line{position:relative;border-bottom:1px solid #17251d;height:48px;box-sizing:border-box;padding-bottom:3px;display:flex;align-items:flex-end;justify-content:center;font-weight:700}.cap{display:flex;justify-content:space-between;font-size:11px;color:#6b7280;margin-top:6px}'
     + '.foot{margin-top:28px;padding-top:10px;border-top:1px solid #e8ece9;display:flex;justify-content:space-between;font-size:10px;color:#9ca3af}'
-    // Tighter on paper than on screen, so the whole request fits one A4 sheet.
-    + '@media print{body{background:#fff}.toolbar{display:none}.page{margin:0 auto;box-shadow:none;min-height:auto;padding:0}'
-    + '.parties{margin-top:12px}.lead{margin-top:10px}.req{margin-top:10px;padding:10px 14px}.sec{margin-top:12px}table{margin-top:4px}'
-    + '.bk tbody td,.bk tbody th{padding:4px 12px}.bk small{margin-top:0}.bk tfoot th,.bk tfoot td{padding:7px 12px}'
-    + (rows.length > 5 ? '.bk small{display:inline;margin-left:8px}' : '')
-    + '.spacer{min-height:14px}.line{height:30px}.foot{margin-top:12px}'
-    + '.sigs,.foot,.bk tr{break-inside:avoid}@page{size:A4 portrait;margin:10mm}}';
+    + (shared ? receipts.requestExtrasCSS : '')
+    // On paper the page fills the sheet (A4 less the 10mm margins, 2mm spare so it
+    // never spills onto a blank second page), so the spacer pushes Prepared by and
+    // the footer to the bottom of the paper.
+    + '@media print{body{background:#fff}.toolbar{display:none}.page{margin:0 auto;box-shadow:none;min-height:275mm;padding:0}'
+    + paper + '@page{size:A4 portrait;margin:10mm}}'
+    // Download PDF captures one A4 sheet (794px wide, a hair under one page tall)
+    // with the same 10mm margins and the same tight rules, so the file matches the printed page.
+    + 'body.pdf .page{width:794px;max-width:none;min-height:1118px;margin:0;padding:38px;box-shadow:none}'
+    + paper.replace(/(^|\})([^{}]+)\{/g, (m, end, sel) => end + sel.split(",").map(s => "body.pdf " + s.trim()).join(",") + "{");
+  // Download PDF (11 Dec 2026): the Acknowledgement Receipt's download, from js/billing-receipts.js.
+  const download = window.BillingReceipts && typeof window.BillingReceipts.downloadPdfScript === "function"
+    ? window.BillingReceipts.downloadPdfScript(["Billing Request", project.name || project.code].filter(Boolean).join(" - ")) : "";
   return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Billing Request</title><style>' + css + '</style></head><body>'
-    + '<div class="toolbar"><button type="button" onclick="window.print()">Print / Save PDF</button></div>'
+    + '<div class="toolbar">' + (download ? '<button type="button" id="dlPdf">Download PDF</button>' : '')
+    + '<button type="button"' + (download ? ' class="ghost"' : '') + ' onclick="window.print()">Print / Save PDF</button></div>'
     + '<div class="page">' + letterhead
-    + '<div class="titlebar"><div><h1>Billing Request</h1><div class="sub">Billing breakdown</div></div>'
+    + '<div class="titlebar"><div><h1>Billing Request</h1></div>'
     + '<div class="meta">' + (project.code ? '<span>Reference</span><span>' + esc(project.code) + '</span>' : '') + '<span>Date issued</span><span>' + esc(issued) + '</span></div></div>'
-    + '<div class="parties">' + (clientName ? '<div><div class="eb">Requested from</div><div class="n">' + esc(clientName) + '</div>' + (clientEmail ? '<div class="d">' + esc(clientEmail) + '</div>' : '') + '</div>' : '')
+    + '<div class="parties">' + (clientName ? '<div><div class="eb">Requested to</div><div class="n">' + esc(clientName) + '</div>' + (clientSub ? '<div class="d">' + esc(clientSub) + '</div>' : '') + '</div>' : '')
     + '<div><div class="eb">Project</div><div class="n">' + esc(project.name) + '</div>' + (project.location ? '<div class="d">' + esc(project.location) + '</div>' : '') + '</div></div>'
     + '<p class="lead">Please release the next billing funds to support continued project work. The breakdown below lists each client billing period.</p>'
     + '<div class="req"><div><div class="eb g">Requested this billing</div><div class="basis">' + esc(request.percent) + '% of Project Budget</div></div><div class="amt">' + money(request.amount) + '</div></div>'
     + '<div class="sec eb g">Billing breakdown</div>'
-    + '<table class="bk"><thead><tr><th scope="col" class="no">No.</th><th scope="col">Billing</th><th scope="col">Amount</th></tr></thead><tbody>'
+    + '<table class="bk"><thead><tr><th scope="col" class="no">Billing No.</th><th scope="col">Billing</th><th scope="col">Amount</th></tr></thead><tbody>'
     + rows.map((p, i) => '<tr><td class="no">' + String(i + 1).padStart(2, "0") + '</td><th scope="row">' + esc(p.name) + '<small>' + esc(p.when) + '</small></th><td>' + money(p.budget) + '</td></tr>').join('')
     + '</tbody><tfoot><tr><th scope="row" colspan="2">Total Allocated</th><td>' + money(allocated) + '</td></tr></tfoot></table>'
+    + (shared ? receipts.requestPayBoxHTML() : '')
     + '<div class="spacer"></div>'
-    + '<div class="sigs"><div><div class="eb">Prepared by</div><div class="line">' + esc(request.preparedBy || '') + '</div><div class="cap"><span>Signature over printed name</span><span>Date</span></div></div></div>'
+    + '<div class="sigs"><div><div class="eb">Prepared by</div>' + (shared ? receipts.requestSignHTML() : '') + '<div class="line">' + esc(request.preparedBy || '') + '</div><div class="cap"><span>Signature over printed name</span><span>Date</span></div></div></div>'
     + '<div class="foot"><span>DAC\'S Building Design Services · Billing Request</span><span>Generated ' + esc(now.toLocaleString("en-PH")) + '</span></div>'
-    + '</div></body></html>';
+    + '</div>' + download + '</body></html>';
 }
-async function _pcPrintBillingRequest(project, percent, preparedBy) {
+async function _pcPrintBillingRequest(project, percent, preparedBy, company) {
   if (window.currentUserRole !== "owner") return;
   if (!(percent > 0)) return;
   const popup = window.open("", "_blank");
@@ -1912,7 +1942,7 @@ async function _pcPrintBillingRequest(project, percent, preparedBy) {
     if (window.currentUserRole !== "owner") throw new Error("Owner access is required.");
     if (popup.closed) return;
     popup.document.open();
-    popup.document.write(_pcBillingRequestHTML(fresh, periods, { percent, amount: window.BillingReceipts.requestAmount(contract, percent), preparedBy }));
+    popup.document.write(_pcBillingRequestHTML(fresh, periods, { percent, amount: window.BillingReceipts.requestAmount(contract, percent), preparedBy, company }));
     popup.document.close();
   } catch (error) {
     popup.close();
@@ -1938,7 +1968,9 @@ async function _pcStartBillingRequest(project, totalAllocated) {
     return;
   }
   window.BillingReceipts.askRequestPercent({ projectName: project.name, contract, allocated: totalAllocated,
-    onContinue: (percent, preparedBy) => _pcPrintBillingRequest(project, percent, preparedBy) });
+    // The client's company (owner, 14 Dec 2026), remembered in this browser for this project, never saved.
+    companyKey: "dacs.billingRequest.company.pc." + project.id,
+    onContinue: (percent, preparedBy, company) => _pcPrintBillingRequest(project, percent, preparedBy, company) });
 }
 function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, overheadRaw, allocationMap, allocationAdjustments, onBack, period, finance }) {
   const h = React.createElement;
@@ -2299,6 +2331,12 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
   };
   // Set while editing an existing row — the same modal serves add and edit.
   const [editingId, setEditingId] = React.useState(null);
+  // Search box and date range over Expense Records — display filters only, the same
+  // pair the Materials list has. The cards above (Total Overhead, entries, average),
+  // the allowance panel and Spent never move; the records and By Category follow them.
+  const [searchQuery, setSearchQuery] = React.useState("");
+  const [dateFrom, setDateFrom] = React.useState("");
+  const [dateTo, setDateTo] = React.useState("");
   // Paid from (0122): only the main owner may say a staff buyer's petty cash paid
   // it. Sent only when the choice is shown and changed (an add sends it only for
   // petty cash), so an edit by anyone else never clears it; the server checks it
@@ -2336,7 +2374,42 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
   const total = indirectTotal + expenseTotal;
   const count = allTx.length;
   const avg = count ? total / count : 0;
-  const byCat = (() => { const m = {}; allTx.forEach((x) => { const c = x.category || "Uncategorized"; m[c] = (m[c] || 0) + (Number(x.amount) || 0); }); return Object.keys(m).map((c) => ({ cat: c, amt: m[c] })).sort((p, q) => q.amt - p.amt); })();
+  // What Expense Records shows after the search box and the date range.
+  const filterOn = !!(searchQuery.trim() || dateFrom || dateTo);
+  const shownTx = (() => {
+    let result = allTx;
+    const q = searchQuery.trim().toLowerCase();
+    if (q) {
+      // Amounts too: "2718", "2,718", "₱ 2,718.00" all find ₱2,718 — for owner
+      // accounts only. Staff see a share of overhead, never the pesos, so searching
+      // a number must not find a row for them either.
+      const num = q.replace(/[₱,\s]/g, "").replace(/^php/, "");
+      const amountQuery = !_staff() && /^\d+(\.\d*)?$/.test(num) ? num.replace(/\.$/, "") : "";
+      const amountMatches = (x) => {
+        if (!amountQuery) return false;
+        const a = Number(x.amount) || 0;
+        return String(a).includes(amountQuery) || a.toFixed(2).includes(amountQuery);
+      };
+      // The words on the row: category, description, billing period and the Payroll tag.
+      result = result.filter((x) => [x.category, x.description, periodName(x), x.fromPayroll ? "payroll" : ""]
+        .some((s) => String(s || "").toLowerCase().includes(q)) || amountMatches(x));
+    }
+    if (dateFrom || dateTo) {
+      // Picked backwards (To before From)? Read it as the same range. Both row kinds
+      // carry the day as YYYY-MM-DD already, so the key is the Date column itself.
+      const [lo, hi] = dateFrom && dateTo && dateFrom > dateTo ? [dateTo, dateFrom] : [dateFrom, dateTo];
+      result = result.filter((x) => {
+        const k = String(x.date || "").slice(0, 10);
+        return !!k && (!lo || k >= lo) && (!hi || k <= hi);
+      });
+    }
+    return result;
+  })();
+  const shownTotal = shownTx.reduce((s2, x) => s2 + (Number(x.amount) || 0), 0);
+  // By Category follows the list; with a filter on, its percentages are of what is shown.
+  const catBase = filterOn ? shownTotal : total;
+  const catShare = (amount) => catBase > 0 ? (amount / catBase * 100).toFixed(1) + "%" : "—";
+  const byCat = (() => { const m = {}; shownTx.forEach((x) => { const c = x.category || "Uncategorized"; m[c] = (m[c] || 0) + (Number(x.amount) || 0); }); return Object.keys(m).map((c) => ({ cat: c, amt: m[c] })).sort((p, q) => q.amt - p.amt); })();
   const esc = (v) => String(v == null ? "" : v);
   const saveEntry = async () => {
     const amt = parseFloat(String(form.amount).replace(/,/g, ""));
@@ -2509,27 +2582,32 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
 
   const byCatRows = byCat.length
     ? byCat.map((r, i) => {
-        const pct = total > 0 ? (r.amt / total) * 100 : 0;
+        const pct = catBase > 0 ? (r.amt / catBase) * 100 : 0;
         const col = catColor(r.cat);
         return h("div", { key: i, style: { marginBottom: 13 } },
           h("div", { style: { display: "flex", justifyContent: "space-between", marginBottom: 6 } },
             h("span", { style: { font: "500 12.5px 'IBM Plex Sans'", display: "inline-flex", alignItems: "center", gap: 8 } },
               h("span", { style: { width: 10, height: 10, borderRadius: 3, background: col } }), esc(r.cat)),
-            h("span", { style: { font: "600 12.5px 'IBM Plex Sans'" } }, _staff() ? share(r.amt) : "\u20B1 " + peso(r.amt))),
+            h("span", { style: { font: "600 12.5px 'IBM Plex Sans'" } }, _staff() ? catShare(r.amt) : "\u20B1 " + peso(r.amt))),
           h("div", { style: { height: 7, background: "#f0efec", borderRadius: 99, overflow: "hidden" } },
             h("div", { style: { width: pct + "%", height: "100%", background: col, borderRadius: 99 } })),
-          h("div", { style: { font: "400 10.5px 'IBM Plex Sans'", color: "var(--text-light)", marginTop: 4 } }, pct.toFixed(1) + "% of total"));
+          h("div", { style: { font: "400 10.5px 'IBM Plex Sans'", color: "var(--text-light)", marginTop: 4 } }, pct.toFixed(1) + (filterOn ? "% of shown" : "% of total")));
       })
-    : [h("div", { key: "none", style: { color: "var(--text-light)", font: "400 13px 'IBM Plex Sans'", padding: "10px 0" } }, "No expenses yet.")];
+    : [h("div", { key: "none", style: { color: "var(--text-light)", font: "400 13px 'IBM Plex Sans'", padding: "10px 0" } }, filterOn && count ? "Nothing matches the search or dates." : "No expenses yet.")];
 
+  // With a filter on, a line under the title says what the panel now covers \u2014 the
+  // pesos for owner accounts, the entry count only for staff.
   const byCatPanel = h("div", { style: { width: 320, flex: "none", border: "1px solid #e7e6e2", borderRadius: 14, background: "#fff", padding: "18px 20px" } },
-    h("div", { style: { font: "600 14px 'IBM Plex Sans'", marginBottom: 14 } }, "By Category"), byCatRows);
+    h("div", { style: { font: "600 14px 'IBM Plex Sans'", marginBottom: filterOn ? 4 : 14 } }, "By Category"),
+    filterOn ? h("div", { style: { font: "400 11.5px 'IBM Plex Sans'", color: "var(--text-light)", marginBottom: 14 } },
+      "Shown: " + shownTx.length + " of " + count + (count === 1 ? " entry" : " entries") + (_staff() ? "" : " \xB7 \u20B1 " + peso(shownTotal))) : null,
+    byCatRows);
 
   const headerRow = h("tr", { style: { background: "#faf9f7", color: "var(--text-light)", textAlign: "left" } },
     ["Date", "Billing Period", "Category", "Description", _staff() ? "Share of overhead" : "Amount", ""].map((t, i) => h("th", { key: i, style: { padding: "10px 16px", font: "600 10.5px 'IBM Plex Sans'", letterSpacing: ".06em", textTransform: "uppercase" } }, t)));
 
-  const bodyRows = allTx.length
-    ? allTx.map((x) => h("tr", { key: x.id, style: { borderTop: "1px solid #f0efec" } },
+  const bodyRows = shownTx.length
+    ? shownTx.map((x) => h("tr", { key: x.id, style: { borderTop: "1px solid #f0efec" } },
         h("td", { style: { padding: "12px 16px", color: "#6b7280" } }, x.date || "\u2014"),
         h("td", { style: { padding: "12px 16px", color: "#6b7280" } }, periodName(x)),
         h("td", { style: { padding: "12px 16px" } }, h("span", { style: { display: "inline-flex", alignItems: "center", gap: 7 } },
@@ -2555,10 +2633,32 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
             ? h("button", { onClick: () => editPayrollRow(x.id), title: "Edit in Payroll", style: _rowBtn }, Ico.pencil)
             : h("button", { onClick: () => openEdit(x), title: "Edit", style: _rowBtn }, Ico.pencil)),
           (_staff() || x.fromPayroll) ? null : h("button", { onClick: () => delEntry(x.id), title: "Delete", style: { border: 0, background: "#fdecea", color: "#c0564a", borderRadius: 8, padding: "6px 9px", cursor: "pointer" } }, Ico.trash))))
-    : [h("tr", { key: "empty" }, h("td", { colSpan: 6, style: { padding: "28px 16px", textAlign: "center", color: "var(--text-light)" } }, "No overhead recorded for this project yet."))];
+    : [h("tr", { key: "empty" }, h("td", { colSpan: 6, style: { padding: "28px 16px", textAlign: "center", color: "var(--text-light)" } }, count ? "No entries match the current search or dates." : "No overhead recorded for this project yet."))];
+
+  // Search box + date range, styled like the Materials list's toolbar.
+  const datesOn = !!(dateFrom || dateTo);
+  const dateInput = (value, onChange, label, bound) => h("input", { type: "date", value, ...bound, onChange: (e) => onChange(e.target.value), "aria-label": label,
+    style: { border: "none", outline: "none", background: "transparent", fontSize: 12.5, fontFamily: "inherit", color: "var(--ink-2)", padding: "4px 0", width: 122 } });
+  const recordsToolbar = h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "0 20px 14px" } },
+    h("div", { style: { position: "relative", flex: "1 1 220px", minWidth: 200, maxWidth: 380 } },
+      h("input", { type: "text", value: searchQuery, onChange: (e) => setSearchQuery(e.target.value), "aria-label": "Search overhead expenses",
+        placeholder: _staff() ? "Search category, description or billing period…" : "Search category, description or amount…",
+        style: { width: "100%", padding: "8px 12px 8px 32px", border: "1.5px solid #e5e7eb", borderRadius: 8, fontSize: 13, outline: "none", boxSizing: "border-box", fontFamily: "inherit" } }),
+      h("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "#9ca3af", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", style: { position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" } },
+        h("circle", { cx: "11", cy: "11", r: "8" }), h("path", { d: "m21 21-4.3-4.3" }))),
+    h("div", { title: "Show only entries dated in this range", style: { display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 6px 3px 10px", border: "1.5px solid " + (datesOn ? "#1A5C3A" : "#e5e7eb"), borderRadius: 8, background: "#fff" } },
+      h("svg", { width: "13", height: "13", viewBox: "0 0 24 24", fill: "none", stroke: datesOn ? "#1A5C3A" : "#9ca3af", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", style: { flex: "none" } },
+        h("rect", { x: "3", y: "4", width: "18", height: "18", rx: "2", ry: "2" }), h("line", { x1: "16", y1: "2", x2: "16", y2: "6" }), h("line", { x1: "8", y1: "2", x2: "8", y2: "6" }), h("line", { x1: "3", y1: "10", x2: "21", y2: "10" })),
+      dateInput(dateFrom, setDateFrom, "From date", { max: dateTo || undefined }),
+      h("span", { style: { fontSize: 12, color: "#9ca3af" } }, "to"),
+      dateInput(dateTo, setDateTo, "To date", { min: dateFrom || undefined }),
+      datesOn ? h("button", { type: "button", title: "Clear the date filter", "aria-label": "Clear the date filter", onClick: () => { setDateFrom(""); setDateTo(""); },
+        style: { border: "none", background: "#f3f4f6", color: "#6b7280", borderRadius: 99, width: 20, height: 20, lineHeight: "20px", padding: 0, fontSize: 13, cursor: "pointer", flex: "none" } }, "\xD7") : null),
+    h("span", { style: { marginLeft: "auto", fontSize: 11.5, color: "var(--ink-3)" } }, shownTx.length, " of ", count));
 
   const recordsPanel = h("div", { style: { flex: 1, minWidth: 340, border: "1px solid #e7e6e2", borderRadius: 14, background: "#fff", overflow: "hidden" } },
-    h("div", { style: { font: "600 14px 'IBM Plex Sans'", padding: "16px 20px" } }, "Expense Records"),
+    h("div", { style: { font: "600 14px 'IBM Plex Sans'", padding: "16px 20px 12px" } }, "Expense Records"),
+    recordsToolbar,
     h("table", { style: { width: "100%", borderCollapse: "collapse", font: "400 13px 'IBM Plex Sans'" } },
       h("thead", null, headerRow), h("tbody", null, bodyRows)));
 

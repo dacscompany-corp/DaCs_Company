@@ -160,15 +160,135 @@ test('printing hides the print button', () => {
   assert(/@media print\{[^]*\.toolbar\{display:none\}/.test(page()));
   assert(page().includes('window.print()'));
 });
+test('on paper Prepared by sits at the bottom of the A4 sheet', () => {
+  assert(/@media print\{[^]*\.page\{[^}]*min-height:275mm/.test(page()), 'the page fills the sheet');
+  assert(/\.spacer\{flex:1/.test(page()), 'the spacer takes the free space above Prepared by');
+  assert(page().indexOf('class="spacer"') < page().indexOf('class="sigs"'), 'the spacer comes before the signature');
+});
+test('the Billing Request is from CV Builders: no DAC\'S name, logo or letterhead (owner, 11 Dec 2026)', () => {
+  // Even where the DAC'S letterhead is loaded (admin.html loads print-utils.js) it is not used.
+  const { win } = harness();
+  win.dacsPrintHeader = () => '<div>DAC\'S BUILDING DESIGN SERVICES<img src="/assets/images/DACS-TRANSPARENT.png"></div>';
+  const html = win.PMBillingDocs.requestPageHTML(STATE, { percent: 10, amount: 100000, preparedBy: '', now: NOW });
+  assert(html.includes('<div class="lh-name">CV Builders</div>'), 'CV Builders heads the page');
+  assert(html.includes('<span>CV Builders · Billing Request</span>'), 'and signs the footer');
+  // The account holder's surname has "DAC" in it, so look for the company's name itself.
+  assert(!/DAC'S|DAC&#39;S|Building Design|DACS-TRANSPARENT|dacs-signature/i.test(html), 'no DAC\'S name, tagline, logo or signature anywhere');
+  assert.deepStrictEqual(html.match(/<img [^>]*>/g).map(img => img.match(/class="([^"]+)"/)[1]), ['pay-qr', 'esign'], 'its only pictures: the InstaPay card and the e-signature');
+  assert(html.includes('<div class="lh-doc"><div class="lh-title">Billing Request</div></div>'), 'the document name stays on the right, with no line under it');
+});
+
+console.log('\nThe owner\'s layout (14 Dec 2026)');
+test('the first column is Billing No., as wide as its heading', () => {
+  const html = page();
+  assert(html.includes('<th scope="col" class="no">Billing No.</th><th scope="col">Payment</th><th scope="col">Amount</th>'));
+  assert(!html.includes('>No.</th>'), 'no bare No. heading');
+  assert(html.includes('.bk .no{width:1%;white-space:nowrap}'), 'never wrapped');
+  assert(html.includes('<td class="no">01</td>') && html.includes('<td class="no">03</td>'), 'rows still count 01, 02, 03');
+});
+test('no second title lines: the letterhead and the title stand alone', () => {
+  const html = page();
+  assert(!html.includes('Payments received · All time'), 'nothing under BILLING REQUEST');
+  assert(html.includes('<div class="titlebar"><div><h1>Billing Request</h1></div>'), 'nothing under the title');
+  assert(html.includes('<div class="sec eb g">Payments received</div>'), 'the table keeps its heading');
+});
+test('Payment details: CV Builders\' BDO account, the notes and the InstaPay card, after Total Received', () => {
+  const html = page();
+  for (const text of ['<div class="pay-h">Payment details</div>', '<dt>Bank</dt><dd>BDO</dd>', '<dt>Account name</dt><dd>CRISTHER DACOME</dd>',
+    '<dt>Account no.</dt><dd>013570037929</dd>', 'BDO to BDO transfers are free. Fees may apply for non-BDO transfers.<br>Please send proof of payment after every transfer.',
+    '<img class="pay-qr" alt="BDO InstaPay QR code" src="https://example.test/assets/images/bdo-instapay-qr.png?v=20261206a" onerror="this.style.display=\'none\'">']) {
+    assert(html.includes(text), 'missing: ' + text);
+  }
+  assert(html.indexOf('Total Received') < html.indexOf('class="pay"') && html.indexOf('class="pay"') < html.indexOf('class="sigs"'), 'between the table and Prepared by');
+  assert(html.includes('body.pdf .pay{break-inside:avoid}'), 'never split across pages');
+  assert(fs.existsSync(path.join(ROOT, 'assets/images/bdo-instapay-qr.png')), 'the card is in the site');
+});
+test('the box, its rules and the e-signature are the shared ones, so both Billing Requests match', () => {
+  const BR = harness().win.BillingReceipts;
+  const html = page();
+  assert(html.includes(BR.requestPayBoxHTML()) && html.includes(BR.requestExtrasCSS) && html.includes(BR.requestSignHTML()));
+  assert(!/PAY_TO|013570037929|E-Sign\.jpg/.test(source), 'no copy of the account or the signature in this file');
+  const pc = read('js/portal-app.compiled.js');
+  for (const fn of ['requestPayBoxHTML()', 'requestSignHTML()', 'requestExtrasCSS', 'requestExtrasPaperCSS(manyRows)']) {
+    assert(pc.includes('receipts.' + fn), 'Project Control uses ' + fn);
+  }
+  assert(!/013570037929|E-Sign\.jpg/.test(pc), 'and keeps no copy of its own');
+});
+test('the account is the one every quotation prints (js/quotation-print.js PAYMENT)', () => {
+  const qt = read('js/quotation-print.js');
+  const block = qt.slice(qt.indexOf('const PAYMENT = {'), qt.indexOf('};', qt.indexOf('const PAYMENT = {')));
+  const field = (src, key) => (src.match(new RegExp('\\b' + key + ':\\s*\'([^\']*)\'')) || [])[1];
+  const shared = brSource.slice(brSource.indexOf('const REQUEST_PAY_TO = {'), brSource.indexOf('};', brSource.indexOf('const REQUEST_PAY_TO = {')));
+  for (const key of ['bank', 'name', 'number', 'qr', 'note', 'remind']) {
+    assert(field(block, key), 'quotation PAYMENT.' + key);
+    assert.strictEqual(field(shared, key), field(block, key), key);
+  }
+});
+test('the e-signature sits above the Prepared by name', () => {
+  const html = page();
+  const sig = '<img class="esign" alt="" src="https://example.test/assets/images/E-Sign.jpg?v=20261214a" onerror="this.style.display=\'none\'">';
+  assert(html.includes('<div class="eb">Prepared by</div>' + sig + '<div class="line">Ana Cruz</div>'));
+  assert(/\.line\{position:relative;/.test(html), 'the name is drawn over the signature\'s lower edge');
+  assert(fs.existsSync(path.join(ROOT, 'assets/images/E-Sign.jpg')), 'the e-signature is in the site');
+});
+test('no page address (a test window): the pictures are left out, the words stay', () => {
+  const { win } = harness();
+  delete win.location;
+  const html = win.PMBillingDocs.requestPageHTML(STATE, { percent: 10, amount: 100000, preparedBy: 'Ana Cruz', now: NOW });
+  assert(!html.includes('<img'), 'no picture without a full address');
+  assert(html.includes('<dt>Account no.</dt><dd>013570037929</dd>') && html.includes('<div class="line">Ana Cruz</div>'));
+});
+test('from 4 payments on, one line each and a smaller card, so the sheet still fits one page', () => {
+  const rows = n => Array.from({ length: n }, (_, i) => ({ ...PAYMENTS[0], id: 'p' + i }));
+  const three = page({ ...STATE, payments: rows(3) }), four = page({ ...STATE, payments: rows(4) });
+  assert(!three.includes('.bk small{display:inline;margin-left:8px}') && three.includes('.pay-qr{width:120px}'), '3 payments: two lines each, full-size card');
+  assert(four.includes('.bk small{display:inline;margin-left:8px}') && four.includes('.pay-qr{width:90px}'), '4 payments: one line each, smaller card');
+});
+test('Requested to: the client\'s company under the name when typed, else the email', () => {
+  const typed = page(STATE, { company: '  Matt19 Food and Beverage House ' });
+  assert(typed.includes('<div class="eb">Requested to</div><div class="n">Sample Client</div><div class="d">Matt19 Food and Beverage House</div>'));
+  assert(!typed.includes('client@x.test'), 'the company takes the email\'s place');
+  assert(page(STATE, { company: '' }).includes('<div class="n">Sample Client</div><div class="d">client@x.test</div>'));
+  const noEmail = page({ ...STATE, project: { ...STATE.project, client_email: '' } }, { company: '' });
+  assert(noEmail.includes('<div class="n">Sample Client</div></div>'), 'neither: just the name');
+  assert(page(STATE, { company: '<b>' }).includes('<div class="d">&lt;b&gt;</div>'), 'escaped');
+});
+test('the percentage window asks for the company, kept per project; Continue prints it', async () => {
+  const h = harness();
+  let o;
+  h.win.BillingReceipts.askRequestPercent = opts => { o = opts; };
+  await h.api.openBillingRequest('pa');
+  assert.strictEqual(o.companyKey, 'dacs.billingRequest.company.pm.pa', 'one key per project');
+  await o.onContinue(40, 'CV Builders', 'Matt19 Food and Beverage House');
+  assert(h.opened[0].html.includes('<div class="d">Matt19 Food and Beverage House</div>'));
+  assert(h.opened[0].html.includes('<div class="line">CV Builders</div>'));
+  assert(/o\.companyKey \? '<label for="brCompany"/.test(brSource), 'the box shows only when a key is given');
+  assert(read('js/portal-app.compiled.js').includes('companyKey: "dacs.billingRequest.company.pc." + project.id'),
+    'Project Control asks too (14 Dec 2026), under its own key, so a PM and a PC project never share one');
+});
+test('Download PDF sits beside Print / Save PDF and saves the same page as a file', () => {
+  const html = page();
+  assert(html.includes('<button type="button" id="dlPdf">Download PDF</button><button type="button" class="ghost" onclick="window.print()">Print / Save PDF</button>'), 'both buttons');
+  assert(html.includes(harness().win.BillingReceipts.downloadPdfScript('Billing Request - Sample Residence')), 'the receipt\'s download, named after the project');
+  assert(html.includes('html2pdf(page,'), 'saves through html2pdf');
+  assert(/body\.pdf \.page\{width:794px;max-width:none;min-height:1118px;margin:0;padding:38px/.test(html), 'the file is one A4 sheet with the paper margins');
+  assert(html.includes('body.pdf .sigs,body.pdf .foot,body.pdf .bk tr{break-inside:avoid}'), 'the file gets the same tight rules as the printed page');
+  const named = page({ ...STATE, project: { ...STATE.project, name: 'A/B: "C" <D>' } });
+  assert(named.includes('filename:"Billing Request - A B C D"+\'.pdf\''), 'characters a file name cannot hold are dropped, so the script stays safe');
+});
 test('the Billing Request page escapes every typed text', () => {
   const html = page({ ...STATE, project: { ...STATE.project, client_name: 'A<b>&"\'', name: "DAC'S <i>" },
     payments: [{ ...PAYMENTS[2], reference: '<script>' }] }, { preparedBy: '<img src=x>' });
-  for (const raw of ['A<b>', '<i>', '<script>', '<img src=x>']) assert(!html.includes(raw), 'raw: ' + raw);
+  // The page's one script is its own Download PDF, after the sheet; nothing typed may add another.
+  assert.strictEqual((html.match(/<script>/g) || []).length, 1, 'only the Download PDF script');
+  assert(html.indexOf('<script>') > html.lastIndexOf('</div>'), 'and it sits after the page');
+  const typed = html.slice(0, html.indexOf('<script>'));
+  for (const raw of ['A<b>', '<i>', '<script>', '<img src=x>']) assert(!typed.includes(raw), 'raw: ' + raw);
   for (const safe of ['A&lt;b&gt;&amp;&quot;&#39;', 'DAC&#39;S &lt;i&gt;', '&lt;script&gt;', '&lt;img src=x&gt;']) assert(html.includes(safe), 'escaped: ' + safe);
 });
 test('a client with no name falls back to the email; with neither, the box is left out', () => {
   assert(page({ ...STATE, project: { ...STATE.project, client_name: '' } }).includes('client@x.test'));
-  assert(!page({ ...STATE, project: { ...STATE.project, client_name: '', client_email: '' } }).includes('Requested from'));
+  assert(!page({ ...STATE, project: { ...STATE.project, client_name: '', client_email: '' } }).includes('Requested to'));
 });
 
 console.log('\nThe percentage');

@@ -314,6 +314,19 @@ Profit   = Earned − Spent
   and active staff with Attendance access; workers never. Only `js/weekly-report-*.js` call the `att_week_report` /
   `att_duty_*` functions. Spec: `docs/superpowers/specs/2026-11-22-weekly-employee-report-mvp-terms.md`.
 
+- **OJT and the Office (0129) move no money.** The OJT switch (`ojt_set`, `ojt_accounts`, `ojt_events`) is turned on or
+  off only by the main owner (role owner, `owner_id` null, active; **never** `allowed_modules`), for a worker, team
+  leader or staff account of their own company. An OJT account clocks in **only at an Office** (`att_offices`, the
+  `'office'` place), and nobody else ever does (`PLACE_NOT_ALLOWED`). The **Office fence is strict**: only a fix the
+  server places inside the fence counts, online or offline (`OFFICE_LOCATION_UNSURE`); sites keep their old rule. An
+  Office stores a name and a fence only (no working days, start time, closures or hide), and its fence is always on.
+  **OJT office accounts cannot write attendance** (server: `OJT_VIEW_ONLY`, per-command policies with
+  `not ojt_caller()`); on the website they see no Close this day, no worker or duty editing, no Sites & schedule,
+  Weekly bonus or App updates. **Interns are out of the Weekly bonus** (`attendance_evaluate_week` and the screens
+  leave out every `ojt_company_list()` id). **OJT accounts cannot edit other people's profiles (0135), and an Office is
+  offered to interns only once its fence is set.** Nothing here feeds Spent / Earned / Profit. Spec:
+  `docs/superpowers/specs/2026-12-03-ojt-office-attendance-design.md`.
+
 - **Site Daily Reports (0130) are outside the money model.** A supervisor's report, "No work today", needs,
   replies and photos never read or write a peso, an expense, the BOQ % or Spent / Earned / Profit; marking work
   Done is the supervisor's word, not a BOQ update. Reports are expected Monday–Saturday while a site has a supervisor;

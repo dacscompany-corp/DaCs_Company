@@ -873,13 +873,44 @@ ${window.dacsStatementPrintScript()}
     // records are grouped by project, each with a subtotal.
     //
     // PRINT-ONLY, like rbPrintInvoice above: it writes nothing and is built
-    // entirely from the records already loaded. Receipt images are left off on
-    // purpose — a list of every record would run to pages of photos; each
-    // record's own Print still carries its receipt.
-    window.rbPrintAll = function () {
+    // entirely from the records already loaded. The receipt photos follow the
+    // summary on pages of their own (owner, 13 Dec 2026), so the summary page
+    // itself still fits one sheet — see _rbReceiptPagesHtml below.
+    window.rbPrintAll = async function () {
         const rows = _rbFiltered();
         if (!rows.length) { _rbToast('No records to print — change or clear the filters.', 'error'); return; }
 
+        // Open the window now, while the click still counts: one opened after
+        // the photo signing below would be stopped by the pop-up blocker.
+        const w = window.open('', '_blank', 'width=920,height=1180');
+        if (!w) { _rbToast('Please allow pop-ups to print the document.', 'error'); return; }
+        w.document.write('<p style="font:14px Arial,sans-serif;padding:24px;color:#555">Preparing receipts…</p>');
+
+        let html;
+        try {
+            html = await _rbPrintAllHtml(rows);
+        } catch (err) {
+            try { w.close(); } catch (_) {}
+            _rbToast('Couldn’t prepare the print: ' + ((err && err.message) || err), 'error');
+            return;
+        }
+        if (w.closed) return;
+        w.document.open();
+        w.document.write(html);
+        w.document.close();
+    };
+
+    // Same filters, same year → same reference on every reprint (and the same
+    // one in the Download PDF's file name).
+    function _rbSummaryRef() {
+        const seed = [_rbFolderId, _rbClient, _rbCategory, _rbStatus, _rbFrom, _rbTo, _rbSearch].join('|');
+        return window.dacsStatementRef('RBS', seed === '||||||' ? 'ALL' : seed);
+    }
+
+    // The Print All document. opts.pdf: the same pages for Download PDF — no
+    // print dialog, and each sheet exactly one A4 page (body.pdf rules below).
+    async function _rbPrintAllHtml(rows, opts) {
+        const pdf = !!(opts && opts.pdf);
         const esc = _rbEsc;
         const projectOf = r => r.projectName || (_rbFolder(r.folderId) || {}).name || 'No project';
         const plural = (n, w) => n + ' ' + w + (n === 1 ? '' : 's');
@@ -907,9 +938,7 @@ ${window.dacsStatementPrintScript()}
         const bizAddr = (typeof _defaults !== 'undefined' && _defaults && _defaults.businessAddress) || '';
         const bizTin  = (typeof _defaults !== 'undefined' && _defaults && _defaults.businessTin)     || '';
 
-        // Same filters, same year → same reference on every reprint.
-        const seed  = [_rbFolderId, _rbClient, _rbCategory, _rbStatus, _rbFrom, _rbTo, _rbSearch].join('|');
-        const refNo = window.dacsStatementRef('RBS', seed === '||||||' ? 'ALL' : seed);
+        const refNo = _rbSummaryRef();
         const today = new Date().toLocaleDateString('en-PH', { month: 'long', day: 'numeric', year: 'numeric' });
 
         // Period: the date filter when one is set, otherwise the span of the records.
@@ -963,10 +992,13 @@ ${window.dacsStatementPrintScript()}
                     : '');
         }).join('');
 
-        const w = window.open('', '_blank', 'width=920,height=1180');
-        if (!w) { _rbToast('Please allow pop-ups to print the document.', 'error'); return; }
+        // Same records, same order as the table above.
+        const receiptPages = await _rbReceiptPagesHtml(groups.reduce((a, g) => a.concat(g.rows), []), {
+            multi, projectOf, refNo, pdf,
+            foot: [bizName, bizAddr].filter(Boolean).join(' · ')
+        });
 
-        w.document.write(`<!DOCTYPE html>
+        return `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -984,10 +1016,38 @@ table.ws-tbl tr.rb-x td{color:#9b9797;}
 table.ws-tbl tr.rb-x td.ws-amt{text-decoration:line-through;}
 .rb-filt{font-size:10.5px;color:#605d5d;margin-top:10px;}
 .rb-filt .ws-lbl{display:inline;margin-right:8px;}
-@media print{tr.rb-grp{break-after:avoid;page-break-after:avoid;}}
+.rb-rc-hd{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;
+          border-bottom:2px solid #201e1d;padding-bottom:10px;margin-bottom:6mm;}
+.rb-rc-h{font-size:18px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;line-height:1.1;}
+.rb-rc-k{font-size:10px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:#ec3013;margin-top:6px;}
+.rb-rc-hd .ws-meta{text-align:right;margin-top:0;}
+.rb-rc-row{display:grid;grid-template-columns:1fr 1fr;gap:6mm;margin-bottom:6mm;}
+.rb-rc-card{border:1px solid #d7d3d3;padding:10px 12px 12px;min-width:0;}
+.rb-rc-top{display:flex;justify-content:space-between;align-items:baseline;gap:10px;}
+.rb-rc-ref{font-size:11px;font-weight:700;white-space:nowrap;}
+.rb-rc-amt{font-size:11.5px;font-weight:700;white-space:nowrap;}
+.rb-rc-sub{font-size:10px;color:#605d5d;margin-top:3px;line-height:1.4;
+           white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.rb-rc-img{height:84mm;margin-top:8px;background:#f7f6f6;display:flex;align-items:center;
+           justify-content:center;overflow:hidden;}
+.rb-rc-img img{max-width:100%;max-height:100%;object-fit:contain;display:block;}
+.rb-rc-miss{width:100%;height:100%;display:flex;align-items:center;justify-content:center;text-align:center;
+            padding:14px;font-size:10.5px;line-height:1.5;color:#605d5d;}
+.rb-rc-none{font-size:10.5px;color:#605d5d;line-height:1.6;}
+.rb-rc-none .ws-lbl{display:inline;margin-right:8px;}
+@media print{
+  tr.rb-grp{break-after:avoid;page-break-after:avoid;}
+  .rb-rc-page{break-before:page;page-break-before:always;}
+  .rb-rc-row{break-inside:avoid;page-break-inside:avoid;}
+}
+/* Download PDF: each sheet one A4 page wide (794px) and a hair under one page
+   tall (1118px), so the PDF maker never puts a blank page in front of the next. */
+body.pdf{background:#fff;}
+body.pdf .page{width:794px;min-height:1118px;margin:0;padding:72px 64px 56px;box-shadow:none;}
+body.pdf .rb-rc-page{height:1118px;min-height:0;overflow:hidden;}
 </style>
 </head>
-<body>
+<body${pdf ? ' class="pdf"' : ''}>
 <div class="page">
 ${window.dacsStatementHead({
     title: 'Reimbursement<br>Summary',
@@ -1070,10 +1130,183 @@ ${window.dacsStatementSigns([
 ])}
 ${window.dacsStatementFoot([bizName, bizAddr].filter(Boolean).join(' · '), refNo + ' · ' + plural(rows.length, 'record'))}
 </div>
-${window.dacsStatementPrintScript(0.85)}
+${receiptPages}
+${pdf ? '' : window.dacsStatementPrintScript(0.85)}
 </body>
-</html>`);
-        w.document.close();
+</html>`;
+    }
+
+    // ── Receipt pages for Print All ────────────────────────────────
+    // Each printed record's receipt photo, two to a row and four to a sheet, in
+    // the table's order, after the summary page. The print window has no signing
+    // layer (§11b), so the stored links are signed here first. A photo that
+    // can't be signed or loaded prints as an "on file" line and a PDF receipt as
+    // its file name — never a broken image. Records with no receipt are named at
+    // the end. Each sheet is a .page of its own: dacsStatementPrintScript fits
+    // only the FIRST .page, so these are never shrunk, and Download PDF draws
+    // one PDF page per sheet. Returns '' when no record has a receipt.
+    // o.pdf: photos are asked for with CORS, so the PDF maker may draw them.
+    async function _rbReceiptPagesHtml(list, o) {
+        const esc = _rbEsc;
+        const items = await Promise.all(list.map(async (r) => {
+            const url = _rbSafeUrl(r.receiptUrl);
+            if (!url) return { r, url: '' };
+            const isPdf = _rbIsPdf(url, r.receiptName);
+            let shown = '';
+            if (!isPdf) {
+                try { shown = window.dacsSignedUrl ? await window.dacsSignedUrl(url) : url; }
+                catch (e) { console.warn('receipt sign failed:', (e && e.message) || e); }
+            }
+            return { r, url, isPdf, shown };
+        }));
+        const withReceipt = items.filter(i => i.url);
+        if (!withReceipt.length) return '';
+        const without = items.filter(i => !i.url).map(i => i.r.refNo || '—');
+
+        const card = (i) => {
+            const r = i.r;
+            const name = r.receiptName || 'Receipt';
+            const sub = [_rbDay(r.expenseDate), r.description || '—',
+                         o.multi ? o.projectOf(r) : '',
+                         r.status === 'cancelled' ? 'Cancelled — not claimed' : '']
+                .filter(Boolean).map(esc).join(' · ');
+            const onFile = (why, hidden) => '<div class="rb-rc-miss"' + (hidden ? ' style="display:none;"' : '') + '>'
+                + esc(name) + ' — on file with this record' + (why ? '<br>' + why : '') + '</div>';
+            const body = i.isPdf ? onFile('PDF receipt, not shown on this page.')
+                       : !i.shown ? onFile('The photo couldn’t be loaded for printing.')
+                       : '<img src="' + esc(i.shown) + '" alt=""' + (o.pdf ? ' crossorigin="anonymous"' : '')
+                         + ' onerror="this.style.display=\'none\';this.nextElementSibling.style.display=\'flex\';">'
+                         + onFile('The photo couldn’t be loaded for printing.', true);
+            return '<div class="rb-rc-card">'
+                + '<div class="rb-rc-top"><span class="rb-rc-ref">' + esc(r.refNo || '—') + '</span>'
+                +   '<span class="rb-rc-amt">' + _rbAmt(r.amount) + '</span></div>'
+                + '<div class="rb-rc-sub">' + sub + '</div>'
+                + '<div class="rb-rc-img">' + body + '</div>'
+                + '</div>';
+        };
+        const PER_SHEET = 4;
+        const n = withReceipt.length, total = items.length;
+        const sheetCount = Math.ceil(n / PER_SHEET);
+        let out = '';
+        for (let s = 0; s < sheetCount; s++) {
+            const mine = withReceipt.slice(s * PER_SHEET, (s + 1) * PER_SHEET);
+            let grid = '';
+            for (let k = 0; k < mine.length; k += 2) {
+                grid += '<div class="rb-rc-row">' + card(mine[k]) + (mine[k + 1] ? card(mine[k + 1]) : '') + '</div>';
+            }
+            const last = s === sheetCount - 1;
+            out += `<div class="page rb-rc-page">
+  <div class="rb-rc-hd">
+    <div>
+      <div class="rb-rc-h">Mga Resibo / Receipts</div>
+      <div class="rb-rc-k">Katibayan ng mga ginastos</div>
+    </div>
+    <div class="ws-meta">Reference No. <strong>${esc(o.refNo)}</strong><br>${n} of ${total} record${total === 1 ? '' : 's'} with a receipt</div>
+  </div>
+${grid}
+${last && without.length ? `  <div class="rb-rc-none"><span class="ws-lbl">Walang resibo / No receipt on file</span>${without.map(esc).join(', ')}</div>` : ''}
+  <div style="flex:1;min-height:12px;"></div>
+${window.dacsStatementFoot(o.foot, o.refNo + ' · Receipts ' + (s + 1) + ' / ' + sheetCount)}
+</div>
+`;
+        }
+        return out;
+    }
+
+    // ── Download PDF — the Print All document as a file ────────────
+    // The same pages as Print All (the summary, then the receipt photos), saved
+    // straight to a PDF instead of through the print dialog. Drawn in a hidden
+    // same-origin iframe so the office's own CSS never touches them, one canvas
+    // and one PDF page per sheet (a single tall picture can pass the browser's
+    // canvas limit and come out blank). html2pdf.js is the library and URL the
+    // Acknowledgement Receipt and petty-cash PDFs already use. Writes nothing.
+    const RB_HTML2PDF_URL = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+    let _rbPdfBusy = false;
+
+    // A wait that has not answered in ms fails with code, so a hanging network
+    // never leaves the button on "Preparing PDF…".
+    function _rbWithin(p, ms, code) {
+        let timer;
+        return Promise.race([
+            Promise.resolve(p).finally(() => clearTimeout(timer)),
+            new Promise((ok, no) => { timer = setTimeout(() => no(new Error(code)), ms); })
+        ]);
+    }
+    function _rbLoadHtml2pdf(win, doc) {
+        if (win.html2pdf) return Promise.resolve();
+        return _rbWithin(new Promise((ok, no) => {
+            const s = doc.createElement('script');
+            s.src = RB_HTML2PDF_URL;
+            s.onload = () => (win.html2pdf ? ok() : no(new Error('PDF_LIBRARY')));
+            s.onerror = () => no(new Error('PDF_LIBRARY'));
+            doc.head.appendChild(s);
+        }), 30000, 'PDF_LIBRARY');
+    }
+    // "Reimbursement Summary - <project> - RBS-2026-5583.pdf"
+    function _rbPdfName(rows) {
+        const folders = Array.from(new Set(rows.map(r => r.folderId || ('~' + (r.projectName || '')))));
+        const project = folders.length === 1
+            ? (rows[0].projectName || (_rbFolder(rows[0].folderId) || {}).name || '')
+            : 'All projects';
+        return ['Reimbursement Summary', project, _rbSummaryRef()].filter(Boolean).join(' - ')
+            .replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim() + '.pdf';
+    }
+
+    window.rbDownloadPdf = async function (btn) {
+        if (_rbPdfBusy) return;
+        const rows = _rbFiltered();
+        if (!rows.length) { _rbToast('No records to download — change or clear the filters.', 'error'); return; }
+        _rbPdfBusy = true;
+        const label = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.textContent = 'Preparing PDF…'; }
+        let frame = null;
+        try {
+            const html = await _rbPrintAllHtml(rows, { pdf: true });
+            frame = document.createElement('iframe');
+            frame.setAttribute('aria-hidden', 'true');
+            frame.setAttribute('tabindex', '-1');
+            frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px;height:1123px;border:0';
+            // The load event waits for the stylesheet and every photo.
+            const loaded = new Promise(ok => frame.addEventListener('load', ok, { once: true }));
+            frame.srcdoc = html;
+            document.body.appendChild(frame);
+            await _rbWithin(loaded, 60000, 'PDF_PAGE');
+            const win = frame.contentWindow, doc = frame.contentDocument;
+            try { await _rbWithin(doc.fonts.ready, 8000, 'FONTS'); } catch (_) { /* system font then */ }
+            await _rbLoadHtml2pdf(win, doc);
+
+            const sheets = [].slice.call(doc.querySelectorAll('.page'));
+            if (!sheets.length) throw new Error('PDF_PAGE');
+            const name = _rbPdfName(rows);
+            // A summary longer than one sheet runs on to the next page without
+            // cutting a row; the receipt sheets are one page each already.
+            let worker = win.html2pdf().set({
+                margin: 0,
+                filename: name,
+                image: { type: 'jpeg', quality: 0.95 },
+                html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff', scrollX: 0, scrollY: 0 },
+                jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+                pagebreak: { mode: ['css'], avoid: ['tr', '.ws-tot-wrap', '.ws-note', '.ws-signs', '.rb-rc-row'] }
+            }).from(sheets[0]).toPdf();
+            sheets.slice(1).forEach(el => {
+                worker = worker.get('pdf').then(p => { p.addPage(); }).from(el).toContainer().toCanvas().toPdf();
+            });
+            const blob = await worker.outputPdf('blob');
+
+            // Saved from this page (not the iframe), like the petty-cash PDF.
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+            a.download = name;
+            document.body.appendChild(a); a.click(); a.remove();
+            setTimeout(() => { try { URL.revokeObjectURL(a.href); } catch (_) {} }, 1000);
+        } catch (err) {
+            console.warn('reimbursement PDF failed:', (err && err.message) || err);
+            _rbToast('The PDF could not be made. Check the internet connection, or use Print All and save as PDF.', 'error');
+        } finally {
+            if (frame) frame.remove();
+            _rbPdfBusy = false;
+            if (btn) { btn.disabled = false; btn.innerHTML = label; }
+        }
     };
 
     // ── Update status (with confirmation) ──────────────────────────

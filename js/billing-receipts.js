@@ -154,18 +154,27 @@
         + 'body.pdf .page{width:794px;max-width:none;min-height:1118px;padding:48px 60px 40px}';
     // Download PDF (owner, 22 Nov 2026): saves the page itself as a file, so no browser
     // date, title or address is printed on it. html2pdf.js comes off the CDN on first press.
-    const DOWNLOAD_SCRIPT = "<script>(function(){var b=document.getElementById('dlPdf');if(!b)return;"
-        + "function run(){var page=document.querySelector('.page');document.body.classList.add('pdf');"
-        + "return window.html2pdf(page,{margin:0,filename:(document.title||'Acknowledgement Receipt')+'.pdf',"
-        + "image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff'},"
-        + "jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}})"
-        + ".then(function(){document.body.classList.remove('pdf')},function(e){document.body.classList.remove('pdf');throw e})}"
-        + "b.addEventListener('click',function(){b.disabled=true;var t=b.textContent;b.textContent='Preparing…';"
-        + "var ready=window.html2pdf?Promise.resolve():new Promise(function(ok,no){var s=document.createElement('script');"
-        + "s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';s.onload=ok;"
-        + "s.onerror=function(){no(new Error('load'))};document.head.appendChild(s)});"
-        + "ready.then(run).catch(function(){alert('The PDF could not be made. Check the internet connection, or use Print / Save PDF.')})"
-        + ".then(function(){b.disabled=false;b.textContent=t})});})();</" + "script>";
+    // The page's button is #dlPdf and the sheet is .page; body.pdf is set while it is captured.
+    // Both Billing Requests (Project Control and Project Management, 11 Dec 2026) use it
+    // too, with their own file name; without one the file is named after the window title.
+    // scrollX/Y 0: otherwise the picture is shifted down by however far the page is scrolled.
+    function downloadScript(fileName) {
+        const clean = String(fileName == null ? '' : fileName).replace(/[\\/:*?"<>|\u0000-\u001f]+/g, ' ').replace(/\s+/g, ' ').trim();
+        const name = clean ? JSON.stringify(clean) : "(document.title||'Acknowledgement Receipt')";
+        return "<script>(function(){var b=document.getElementById('dlPdf');if(!b)return;"
+            + "function run(){var page=document.querySelector('.page');document.body.classList.add('pdf');"
+            + "return window.html2pdf(page,{margin:0,filename:" + name + "+'.pdf',"
+            + "image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true,backgroundColor:'#ffffff',scrollX:0,scrollY:0},"
+            + "jsPDF:{unit:'mm',format:'a4',orientation:'portrait'}})"
+            + ".then(function(){document.body.classList.remove('pdf')},function(e){document.body.classList.remove('pdf');throw e})}"
+            + "b.addEventListener('click',function(){b.disabled=true;var t=b.textContent;b.textContent='Preparing…';"
+            + "var ready=window.html2pdf?Promise.resolve():new Promise(function(ok,no){var s=document.createElement('script');"
+            + "s.src='https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';s.onload=ok;"
+            + "s.onerror=function(){no(new Error('load'))};document.head.appendChild(s)});"
+            + "ready.then(run).catch(function(){alert('The PDF could not be made. Check the internet connection, or use Print / Save PDF.')})"
+            + ".then(function(){b.disabled=false;b.textContent=t})});})();</" + "script>";
+    }
+    const DOWNLOAD_SCRIPT = downloadScript();
     // Remembered in this browser only; a browser that blocks storage just starts with both shown.
     const TOGGLE_SCRIPT = "<script>(function(){var k='dacs.receipt.hide',v={};"
         + "try{v=JSON.parse(localStorage.getItem(k)||'{}')||{}}catch(e){v={}}"
@@ -277,6 +286,60 @@
         return { kind: 'new', period, voided, amount };
     }
 
+    // ── Billing Request: where the client pays, and the e-signature ──
+    // The owner's layout (14 Dec 2026, from the sample PDF PM-EAA831). Both Billing
+    // Requests print these from here: Project Control's (_pcBillingRequestHTML in
+    // portal-app.compiled.js) and Project Management's (js/pm-billing-docs.js), so
+    // the two pages can never show different accounts.
+    // The account is the one every quotation prints (PAYMENT in js/quotation-print.js;
+    // tests/pm-billing-docs.test.js keeps the two the same). The card's ?v= tag is the
+    // quotation's: bump both when the card is replaced.
+    const REQUEST_PAY_TO = {
+        bank: 'BDO',
+        name: 'CRISTHER DACOME',
+        number: '013570037929',
+        qr: 'assets/images/bdo-instapay-qr.png?v=20261206a',
+        note: 'BDO to BDO transfers are free. Fees may apply for non-BDO transfers.',
+        remind: 'Please send proof of payment after every transfer.',
+    };
+    // The e-signature printed above the Prepared by name. Bump ?v= when the picture changes.
+    const REQUEST_E_SIGN = 'assets/images/E-Sign.jpg?v=20261214a';
+    // Screen rules. The page's own .line rule must be position:relative, so the printed
+    // name is drawn over the signature's lower edge.
+    const REQUEST_EXTRAS_CSS = '.esign{display:block;height:80px;width:auto;max-width:100%;margin:2px auto -24px;mix-blend-mode:multiply}'
+        + '.pay{margin-top:20px;border:1px solid #d6dbd8;padding:16px 18px;display:flex;justify-content:space-between;align-items:flex-start;gap:18px}'
+        + '.pay-h{font-size:13px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}'
+        + '.pay dl{display:grid;grid-template-columns:auto 1fr;column-gap:20px;row-gap:4px;margin:10px 0 0;font-size:12px}'
+        + '.pay dt{color:#6b7280;text-transform:uppercase;letter-spacing:.03em}.pay dd{margin:0;font-weight:700}'
+        + '.pay-note{margin:12px 0 0;font-size:11px;font-style:italic;color:#4b5563;line-height:1.45}'
+        + '.pay-qr{display:block;width:140px;height:auto;flex-shrink:0}';
+    // Paper (Print / Save PDF and Download PDF). With many rows (4 or more) the card is
+    // smaller, so 7 rows (Project Control, logo letterhead) or 8 (Project Management) still
+    // fit one A4 sheet; more continue on a second sheet, never splitting a row or this box.
+    function requestExtrasPaperCSS(manyRows) {
+        return '.pay{margin-top:12px;padding:10px 14px}.pay-qr{width:' + (manyRows ? 90 : 120) + 'px}'
+            + '.esign{height:70px;margin-bottom:-22px}.pay{break-inside:avoid}';
+    }
+    // Pictures need full addresses (the page is written into a separate, blank window);
+    // with no page address (a test window) they are left out and the words stay.
+    function requestAsset(rel) {
+        return root.location && root.location.origin ? root.location.origin + '/' + rel : '';
+    }
+    function requestPayBoxHTML() {
+        const p = REQUEST_PAY_TO;
+        const qr = requestAsset(p.qr);
+        return '<div class="pay"><div><div class="pay-h">Payment details</div>'
+            + '<dl><dt>Bank</dt><dd>' + esc(p.bank) + '</dd><dt>Account name</dt><dd>' + esc(p.name) + '</dd>'
+            + '<dt>Account no.</dt><dd>' + esc(p.number) + '</dd></dl>'
+            + '<p class="pay-note">' + esc(p.note) + '<br>' + esc(p.remind) + '</p></div>'
+            + (qr ? '<img class="pay-qr" alt="BDO InstaPay QR code" src="' + esc(qr) + '" onerror="this.style.display=\'none\'">' : '')
+            + '</div>';
+    }
+    function requestSignHTML() {
+        const src = requestAsset(REQUEST_E_SIGN);
+        return src ? '<img class="esign" alt="" src="' + esc(src) + '" onerror="this.style.display=\'none\'">' : '';
+    }
+
     // ── Billing Request: the percentage of the contract being requested ──
     function requestAmount(contract, percent) {
         return Math.round(num(contract) * num(percent)) / 100;
@@ -294,20 +357,24 @@
         return 'This request is over what is left of the contract (' + money(left / 100) + '). You can still continue.';
     }
 
-    // The Prepared by name is kept in this browser only, so it is typed once.
+    // The Prepared by name is kept in this browser only, so it is typed once. A Project
+    // Management request's client company (owner, 14 Dec 2026) is kept the same way, one
+    // per project, under the key its caller gives (o.companyKey). Neither is saved on the server.
     const PREPARED_BY_KEY = 'dacs.billingRequest.preparedBy';
-    function loadPreparedBy() {
-        try { return (root.localStorage && root.localStorage.getItem(PREPARED_BY_KEY)) || ''; }
+    function loadKept(key) {
+        try { return (root.localStorage && root.localStorage.getItem(key)) || ''; }
         catch (error) { return ''; }
     }
-    function savePreparedBy(name) {
-        const value = String(name == null ? '' : name).trim();
+    function saveKept(key, text) {
+        const value = String(text == null ? '' : text).trim();
         try {
             if (!root.localStorage) return;
-            if (value) root.localStorage.setItem(PREPARED_BY_KEY, value);
-            else root.localStorage.removeItem(PREPARED_BY_KEY);
+            if (value) root.localStorage.setItem(key, value);
+            else root.localStorage.removeItem(key);
         } catch (error) { /* a browser that blocks storage just asks again next time */ }
     }
+    function loadPreparedBy() { return loadKept(PREPARED_BY_KEY); }
+    function savePreparedBy(name) { saveKept(PREPARED_BY_KEY, name); }
 
     const MESSAGES = {
         NOT_SIGNED_IN: 'Please sign in again.',
@@ -737,6 +804,9 @@
             + '<input id="brPct" type="text" inputmode="decimal" placeholder="For example 10" style="' + INPUT_STYLE + '">'
             + '<div data-br-preview style="' + TEXT_STYLE + 'margin-top:12px;font-weight:600;"></div>'
             + '<div data-br-warn style="' + TEXT_STYLE + 'margin-top:8px;color:#8A5A00;font-weight:600;"></div>'
+            // Project Management only: printed under the client's name in "Requested to".
+            + (o.companyKey ? '<label for="brCompany" style="' + LABEL_STYLE + '">Client\'s company <span style="font-weight:500;text-transform:none;letter-spacing:0;">(optional)</span></label>'
+                + '<input id="brCompany" type="text" maxlength="200" value="' + esc(loadKept(o.companyKey)) + '" placeholder="Printed under the client\'s name" style="' + INPUT_STYLE + '">' : '')
             + '<label for="brPreparedBy" style="' + LABEL_STYLE + '">Prepared by <span style="font-weight:500;text-transform:none;letter-spacing:0;">(optional)</span></label>'
             + '<input id="brPreparedBy" type="text" maxlength="200" value="' + esc(loadPreparedBy()) + '" placeholder="Name to print on the signature line" style="' + INPUT_STYLE + '">'
             + errorLine,
@@ -756,8 +826,11 @@
             if (!percent) { showErr(ov, 'Enter a percentage from 0.01 to 100, with up to 2 decimals.'); return; }
             const preparedBy = String(ov.querySelector('#brPreparedBy').value || '').trim();
             savePreparedBy(preparedBy);
+            const companyBox = o.companyKey ? ov.querySelector('#brCompany') : null;
+            const company = companyBox ? String(companyBox.value || '').trim() : '';
+            if (companyBox) saveKept(o.companyKey, company);
             close();
-            o.onContinue(percent, preparedBy);
+            o.onContinue(percent, preparedBy, company);
         });
         input.focus();
     }
@@ -765,5 +838,6 @@
     root.BillingReceipts = { receiptHTML, overallHTML, planFor, refusalText, formatDate, paymentLines, actions, openReceipt, openOverall,
         requestAmount, validPercent, requestWarning, askRequestPercent, loadPreparedBy, savePreparedBy,
         openReceiptDialog, messageDialog, requestSummary, percentWindowTop, percentPreviewText, checkPayment, paymentFieldsHTML,
-        paymentLine, checkDescription, descriptionFieldHTML, pesoWords, splitLine };
+        paymentLine, checkDescription, descriptionFieldHTML, pesoWords, splitLine, downloadPdfScript: downloadScript,
+        requestExtrasCSS: REQUEST_EXTRAS_CSS, requestExtrasPaperCSS, requestPayBoxHTML, requestSignHTML };
 })(typeof window !== 'undefined' ? window : globalThis);

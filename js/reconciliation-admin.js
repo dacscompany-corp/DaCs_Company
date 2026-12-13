@@ -73,6 +73,7 @@
         return WAITING.filter(([k]) => Number(x[k]) > 0).map(([k, what, noun, go]) => ({
             key: k, count: Number(x[k]), go,
             label: x[k] + ' ' + noun + (Number(x[k]) === 1 ? '' : 's') + ' ' + what,
+            text: noun + (Number(x[k]) === 1 ? '' : 's') + ' ' + what,
         }));
     }
 
@@ -277,7 +278,7 @@
               rows: wait.map(l => ({ id: lineKey(l), title: l.item + ' · ' + l.project,
                   sub: 'Ref ' + l.ref + ' · bought ' + RA.formatDay(l.purchase_date) + ' · waiting ' + l.days + ' day' + (Number(l.days) === 1 ? '' : 's') +
                        ' · on ' + (l.rows || []).map(x => x.period + (x.cover ? ' (Cover)' : '') + ' ' + peso(x.amount)).join(', '),
-                  right: peso(l.amount), pill: { text: 'Office review', tone: 'gold' }, nextLabel: 'Cover is right…' }))
+                  right: peso(l.amount), pill: { text: 'Office review', tone: 'gold' }, nextLabel: 'Cover is right' }))
                 .concat(marks.length ? [{ id: 'marks', title: '"Cover is right" marks', sub: marks.length + ' mark' + (marks.length === 1 ? '' : 's'),
                     pill: { text: marks.filter(m => m.current && !m.withdrawn_at).length + ' apply', tone: 'done' } }] : []) },
             { title: 'Money still out', tone: owed.length ? 'gold' : 'muted', meta: esc('Payments never change Spent.'),
@@ -320,32 +321,56 @@
 
         const panels = {
             waiting: panel => {
+                // Design A (owner's pick, 10 Dec 2026): the count in a box, what it is, where it is decided.
+                const where = go => go.anchor ? 'Reconciliation — this tab' : go.tab ? ({ approvals: 'Owner approvals', purchases: 'Purchases', cash: 'Cash' }[go.tab] || go.tab)
+                                  : ({ reqStock: 'Stock', reqTools: 'Tools' }[go.view] || 'another screen');
+                const red = k => k === 'overpaid' || k === 'disputes';
                 SV.fill(panel, SV.panelHtml({
-                    kicker: 'Reconciliation · Waiting', title: 'What needs someone, and where it is decided',
-                    sections: [SV.section('Waiting', SV.lines(items.map((it, i) => ({ t: it.label, acts: SV.lbtn('Go →', 'data-go="' + i + '"') })), 'Nothing is waiting.'))],
+                    kicker: 'Reconciliation · Waiting', title: total ? total + (total === 1 ? ' thing needs' : ' things need') + ' someone' : 'Nothing is waiting',
+                    sub: total ? items.length + (items.length === 1 ? ' kind' : ' kinds') + '. Each one is decided in its own place — Open takes you there.' : '',
+                    sections: ['<div class="rec-w">' + (items.length ? items.map((it, i) =>
+                        '<div class="rec-w-row">' +
+                          '<div class="rec-w-n' + (red(it.key) ? ' is-red' : '') + '">' + esc(it.count) + '</div>' +
+                          '<div><div class="rec-w-t">' + esc(it.text.charAt(0).toUpperCase() + it.text.slice(1)) + '</div>' +
+                            '<div class="rec-w-s">Decided in <strong>' + esc(where(it.go)) + '</strong></div></div>' +
+                          SV.lbtn('Open', 'data-go="' + i + '"') +
+                        '</div>').join('') : '<div class="rec-empty">Nothing is waiting.</div>') + '</div>'],
                     nextLabel: 'Next',
                 }));
                 wire(panel, [['data-go', b => goTo(items[Number(b.dataset.go)].go)]]);
             },
             places: panel => {
                 const body = SV.page(panel, { kicker: 'Reconciliation', title: 'Where every purchase peso is', wide: true,
-                    sub: RA.formatDay(ui.from) + ' – ' + RA.formatDay(ui.to),
-                    pills: [ok ? { text: 'Adds up ✓', tone: 'done' } : { text: 'Difference', tone: 'red' }],
+                    sub: RA.formatDay(ui.from) + ' – ' + RA.formatDay(ui.to) + ' · ' + (t.purchases || 0) + ' purchase' + (Number(t.purchases) === 1 ? '' : 's'),
                     actions: SV.lbtn('Print', 'data-print') + SV.lbtn('CSV', 'data-csv'), nextLabel: 'Next' });
-                body.innerHTML = '<div class="sv-page-secs">' +
-                    SV.notice(ok ? 'green' : 'red', ok ? 'check-circle' : 'alert-triangle', addsUpText(t),
-                        esc(t.purchases + ' purchase' + (Number(t.purchases) === 1 ? '' : 's') + ', ' + peso(t.recorded) +
-                        ': ' + peso(t.own) + ' in their own projects, ' + peso(t.other) + ' in other projects, ' + peso(t.company) + ' company stock, ' +
-                        peso(t.loss) + ' company stock loss.')) +
-                    ((places.purchases || []).length
-                        ? SV.table(['Date', 'Ref', 'What · where', 'Recorded', 'Own project', 'Other projects', 'Company stock', 'Stock loss', 'Difference'],
-                            places.purchases.map(p => [esc(RA.formatDay(p.purchase_date)), '<code>' + esc(p.ref) + '</code>',
-                                esc(p.what) + '<div class="req-muted">' + esc(p.projects) + (p.supplier ? ' · ' + esc(p.supplier) : '') + '</div>',
-                                esc(peso(p.recorded)), esc(peso(p.own)), esc(peso(p.other)), esc(peso(p.company)), esc(peso(p.loss)),
-                                '<strong>' + esc(Number(p.difference) ? peso(p.difference) : '✓') + '</strong>']),
-                            { num: [3, 4, 5, 6, 7, 8], rowAttrs: i => 'data-open-purchase="' + esc(places.purchases[i].id) + '"' +
-                                (Number(places.purchases[i].difference) ? ' style="background:#fff4f2"' : '') })
-                        : '<div class="sv-empty-inline">No purchases in these days.</div>') +
+                // Design A (owner's pick, 10 Dec 2026): the check and the four places as
+                // tiles, then one row per purchase; a dash where nothing sits.
+                const n = v => Number(v) || 0;
+                const cell = v => n(v) ? esc(peso(v)) : '<span class="rec-dash">—</span>';
+                const tile = (k, v) => '<div class="rec-p-tile' + (n(v) ? '' : ' is-zero') + '"><div class="rec-p-k">' + esc(k) + '</div><div class="rec-p-v">' + esc(peso(v)) + '</div></div>';
+                const rows = places.purchases || [];
+                body.innerHTML = '<div class="rec-p">' +
+                    '<div class="rec-p-tiles">' +
+                      '<div class="rec-p-ok' + (ok ? '' : ' is-bad') + '"><span class="rec-p-mark">' + (ok ? '✓' : '!') + '</span><div>' +
+                        '<div class="rec-p-ok-k">' + (ok ? 'Adds up' : 'Difference') + '</div>' +
+                        '<div class="rec-p-ok-v">' + esc(peso(t.recorded)) + '</div>' +
+                        '<div class="rec-p-ok-s">' + (ok ? 'recorded, every peso placed' : esc(addsUpText(t))) + '</div></div></div>' +
+                      tile('In own projects', t.own) + tile('Other projects', t.other) + tile('Company stock', t.company) + tile('Stock loss', t.loss) +
+                    '</div>' +
+                    (rows.length
+                        ? '<div class="rec-p-table"><div class="rec-p-row rec-p-head"><span>Date</span><span>What · where · ref</span><span>Recorded</span>' +
+                            '<span>Own project</span><span>Other</span><span>Stock</span><span>Loss</span><span>OK</span></div>' +
+                          rows.map(p => '<div class="rec-p-row' + (n(p.difference) ? ' is-diff' : '') + '" data-open-purchase="' + esc(p.id) + '">' +
+                              '<span class="rec-p-date">' + esc(RA.formatDay(p.purchase_date)) + '</span>' +
+                              '<span><div class="rec-p-what">' + esc(p.what) + '</div><div class="rec-p-where">' + esc(p.projects) +
+                                (p.supplier ? ' · ' + esc(p.supplier) : '') + ' · <code>' + esc(p.ref) + '</code></div></span>' +
+                              '<strong class="rec-p-num">' + esc(peso(p.recorded)) + '</strong>' +
+                              '<span class="rec-p-num">' + cell(p.own) + '</span><span class="rec-p-num">' + cell(p.other) + '</span>' +
+                              '<span class="rec-p-num">' + cell(p.company) + '</span><span class="rec-p-num">' + cell(p.loss) + '</span>' +
+                              '<span class="rec-p-check">' + (n(p.difference) ? '<span class="rec-p-bad">' + esc(peso(p.difference)) + '</span>' : '<span class="rec-p-good">✓</span>') + '</span>' +
+                            '</div>').join('') + '</div>' +
+                          '<div class="rec-p-note">A dash means nothing there. Click a row to open the purchase.</div>'
+                        : '<div class="rec-empty">No purchases in these days.</div>') +
                     ((places.voided || []).length
                         ? SV.note('Voided in these days (counted nowhere): ' + places.voided.map(v => esc(v.ref + ' ' + RA.formatDay(v.purchase_date) + ' ' +
                             peso(v.recorded) + (v.reason ? ' — ' + v.reason : ''))).join(' · ')) : '') +
@@ -400,20 +425,42 @@
             },
         };
         function reviewPanel(panel, l, o) {
+            // Design A (owner's pick, 10 Dec 2026): what is on Cover, why, and the two ways to clear it.
+            const d = new Date(String(l.purchase_date) + 'T00:00:00');
+            const month = isNaN(d) ? 'That month' : d.toLocaleDateString('en-GB', { month: 'long' });
+            const days = esc(l.days + ' day' + (Number(l.days) === 1 ? '' : 's'));
             SV.fill(panel, SV.panelHtml({
                 kicker: 'Waiting for a billing period', title: l.item, pills: [{ text: 'Office review', tone: 'gold' }],
-                sub: l.project + ' · ' + peso(l.amount) + ' · Ref ' + l.ref,
-                step: SV.nextStep('Charged to Cover because the purchase month had no billing period. Add the period and save the row again, or mark it "Cover is right".',
-                    '<button type="button" class="att-btn att-btn--primary" data-cover>Cover is right…</button>'),
-                sections: [
+                sub: l.project + ' · Ref ' + l.ref,
+                sections: ['<div class="rec-l">' +
                     (l.period_now ? SV.notice('grey', 'info', 'Already possible', 'A billing period for that month exists now. To charge it there, open the row in ' +
-                        'Project Control and save it again.') : ''),
-                    SV.section('Line', SV.facts([['Bought', esc(RA.formatDay(l.purchase_date))], ['Waiting', esc(l.days + ' day' + (Number(l.days) === 1 ? '' : 's'))],
-                        ['On', (l.rows || []).map(x => esc(x.period + (x.cover ? ' (Cover)' : '') + ' ' + peso(x.amount))).join(', ')]])),
-                ],
-                actions: SV.lbtn('Open purchase', 'data-open-purchase="' + esc(l.purchase_id) + '"'),
+                        'Project Control and save it again.') : '') +
+                    '<div class="rec-l-top">' +
+                      '<div class="rec-l-sum"><div class="rec-l-k">On Cover now</div><div class="rec-l-v">' + esc(peso(l.amount)) + '</div>' +
+                        '<div class="rec-l-k">the company\'s own money, until it is cleared</div><span class="rec-l-days">Waiting ' + days + '</span></div>' +
+                      '<div class="rec-l-why"><div class="rec-l-h">Why it is on Cover</div><div class="rec-l-steps">' +
+                        '<div class="rec-l-step"><small>Bought</small><strong>' + esc(RA.formatDay(l.purchase_date)) + '</strong></div><span class="rec-l-arrow">→</span>' +
+                        '<div class="rec-l-step is-red"><small>' + esc(month) + '</small><strong>No billing period</strong></div><span class="rec-l-arrow">→</span>' +
+                        '<div class="rec-l-step is-gold"><small>So it went to</small><strong>Cover</strong></div></div>' +
+                        '<div class="rec-l-on">On: ' + (l.rows || []).map(x => esc(x.period + (x.cover ? ' (Cover)' : '') + ' ' + peso(x.amount))).join(', ') + '</div>' +
+                      '</div>' +
+                    '</div>' +
+                    '<div class="rec-l-settle"><div class="rec-l-h">How to clear it</div><div class="rec-l-s">Do one of the two.</div></div>' +
+                    '<div class="rec-l-opts">' +
+                      '<div class="rec-l-opt"><div class="rec-l-opt-t">Add the billing period</div>' +
+                        '<div>' + (l.period_now ? esc(month + ' has a billing period now. Open the row in Project Control and save it again; it moves off Cover.')
+                            : 'In Project Control, add ' + esc(month) + '\'s billing period for ' + esc(l.project) + ', then open the row and save it again. It moves off Cover.') + '</div>' +
+                        '<div class="rec-l-s">Best when the client is paying for this month.</div></div>' +
+                      '<div class="rec-l-opt is-on"><div class="rec-l-opt-t">Mark it "Cover is right"</div>' +
+                        '<div>The company really is paying for it. You give a reason; it stays on Cover and stops waiting.</div>' +
+                        '<div class="rec-l-s">It still counts in Spent either way.</div></div>' +
+                    '</div>' +
+                '</div>'],
+                actions: SV.lbtn('Cover is right', 'data-cover', 'primary') + SV.lbtn('Open purchase', 'data-open-purchase="' + esc(l.purchase_id) + '"'),
                 nextLabel: 'Next',
             }));
+            const box = panel.closest('.sv-pop-box');
+            if (box) box.classList.add('sv-pop-box--wide');
             wire(panel, [['data-cover', () => openCover(l, afterMark)]]);
             if (o && o.start) { const go = panel.querySelector('[data-cover]'); if (go) go.click(); }
         }

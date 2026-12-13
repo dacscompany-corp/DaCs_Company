@@ -55,48 +55,67 @@
         const owner = !!(data.me && data.me.main_owner);
         const SV = root.SplitView;
         const peso = v => esc(PA.peso(v));
-        // Office v5: the pop-up's design blocks — a note, the Payments facts,
-        // Payments made, Refunds and supplier credit, Voided payments. The
-        // buttons go to the pop-up's footer when there is one.
+        // Design A (10 Dec 2026): a dark card with the receipt total, a bar
+        // for how much is paid, Paid / Left to pay / Over and the payment
+        // status; then Payments made as small cards, then Refunds and supplier
+        // credit, Voided payments. The buttons go to the pop-up's side panel
+        // ([data-pay-acts]) when there is one.
+        const due = Number(pay.due) || 0, paidNum = Number(pay.paid) || 0;
+        const pct = due > 0 ? Math.max(0, Math.min(100, Math.round(paidNum / due * 100))) : 0;
+        const row = (k, v) => v ? '<div><dt>' + esc(k) + '</dt><dd>' + v + '</dd></div>' : '';
         host.innerHTML =
-            '<div class="sv-page-secs">' +
-              SV.note('How this receipt was paid. Payments never change Spent — the purchase counted once, when it was recorded.' +
-                (pay.state === 'not_tracked' ? ' Recorded before payments were tracked. Record a payment to start tracking it.' : '')) +
-              SV.section('Payments', SV.facts([
-                  ['Receipt', peso(pay.due)],
-                  ['Paid', peso(pay.paid)],
-                  ['Left to pay', Number(pay.balance) > 0 ? peso(pay.balance) : ''],
-                  ['Over', Number(pay.excess) > 0 ? peso(pay.excess) + (Number(pay.resolved) > 0 ? ' · resolved ' + peso(pay.resolved) : '') : ''],
-                  ['Payment status', payPill(pay)],
-              ])) +
+            '<div class="pur-vpay">' +
+              '<div class="pur-vsum">' +
+                '<span class="pur-vsum-k">Receipt total</span>' +
+                '<strong class="pur-vsum-total">' + peso(purchase.receipt_total) + '</strong>' +
+                (due > 0 ? '<div class="pur-vsum-bar" role="img" aria-label="' + pct + '% paid"><span style="width:' + pct + '%"></span></div>' : '') +
+                '<dl class="pur-vsum-rows">' +
+                  (Number(purchase.receipt_total) !== due ? row('Receipt', peso(pay.due)) : '') +
+                  row('Paid', peso(pay.paid)) +
+                  row('Left to pay', Number(pay.excess) > 0 ? '' : peso(Math.max(0, Number(pay.balance) || 0))) +
+                  row('Over', Number(pay.excess) > 0 ? peso(pay.excess) + (Number(pay.resolved) > 0 ? ' · resolved ' + peso(pay.resolved) : '') : '') +
+                  // Its own line: the pill and its note need the width.
+                  (payPill(pay) ? '<div class="pur-vsum-status"><dt>Payment status</dt><dd>' + payPill(pay) + '</dd></div>' : '') +
+                '</dl>' +
+              '</div>' +
               (Number(pay.over_resolved) > 0 ? SV.notice('gold', 'alert-triangle', 'Check the refunds and credit', esc('More was refunded or credited (' + PA.peso(pay.over_resolved) +
                   ') than is now over — the purchase total went up after it was resolved. Check the refunds and credit below.')) : '') +
-              SV.section('Payments made', SV.lines(live.map(p => ({
-                  t: PA.peso(p.amount) + ' · ' + (p.source === 'credit' ? 'Credit' : (PA.PAY_METHOD[p.method] || p.method)) + ' · ' + sourceText(p),
-                  s: 'Paid on ' + p.paid_on + ' · recorded by ' + p.created_by_name + (p.note ? ' · ' + p.note : '') +
-                     (p.moved ? ' · carried over from the earlier version of this purchase' : ''),
-                  acts: (p.proof_url ? SV.lbtn('proof', 'data-proof="' + esc(p.proof_url) + '"') : '') +
-                        (p.can_void ? SV.lbtn('Void…', 'data-void-pay="' + esc(p.id) + '"') : ''),
-              })), 'No payment recorded.')) +
+              '<section class="pur-vpaid"><div class="pur-vpaid-h">Payments made</div>' +
+                (live.length ? live.map(p => {
+                  const method = p.source === 'credit' ? 'Credit' : (PA.PAY_METHOD[p.method] || p.method);
+                  const s = 'Paid on ' + RA.formatDay(p.paid_on) + ' · recorded by ' + p.created_by_name + (p.note ? ' · ' + p.note : '') +
+                     (p.moved ? ' · carried over from the earlier version of this purchase' : '');
+                  const btns = (p.proof_url ? SV.lbtn('proof', 'data-proof="' + esc(p.proof_url) + '"') : '') +
+                        (p.can_void ? SV.lbtn('Void', 'data-void-pay="' + esc(p.id) + '"') : '');
+                  return '<div class="pur-vpaid-one">' +
+                    '<div class="pur-vpaid-top"><strong>' + peso(p.amount) + '</strong><span>' + esc(method) + '</span></div>' +
+                    '<div class="pur-vpaid-who">' + esc(sourceText(p)) + '</div>' +
+                    '<div class="pur-vpaid-when">' + esc(s) + '</div>' +
+                    (btns ? '<div class="pur-vpaid-acts">' + btns + '</div>' : '') +
+                  '</div>';
+                }).join('') : '<div class="sv-empty-inline">No payment recorded.</div>') +
+                '<p class="pur-vpaid-note">' + esc('How this receipt was paid. Payments never change Spent — the purchase counted once, when it was recorded.' +
+                  (pay.state === 'not_tracked' ? ' Recorded before payments were tracked. Record a payment to start tracking it.' : '')) + '</p>' +
+              '</section>' +
               ((data.refunds || []).length || (data.credits || []).length ? SV.section('Refunds and supplier credit', SV.lines(
                 (data.refunds || []).map(r => ({
                   t: 'Refund ' + PA.peso(r.amount), s: r.received_on + ' — refund ' + PA.peso(r.amount) + ': ' + PA.routeLabel(r.funded_by, r.received_by, r.person_name) +
                      (r.voided_at ? ' — voided: ' + r.void_reason : ''),
                   dim: !!r.voided_at, pills: r.voided_at ? [{ text: 'Voided', tone: 'red' }] : [],
-                  acts: owner && !r.voided_at ? SV.lbtn('Void…', 'data-void-refund="' + esc(r.id) + '"') : '',
+                  acts: owner && !r.voided_at ? SV.lbtn('Void', 'data-void-refund="' + esc(r.id) + '"') : '',
                 })).concat((data.credits || []).map(c => ({
                   t: 'Supplier credit ' + PA.peso(c.amount), s: 'with ' + (c.supplier || 'the supplier') + ' — ' + PA.peso(c.left) + ' left' +
                      (c.voided_at ? ' — voided: ' + c.void_reason : ''),
                   dim: !!c.voided_at, pills: c.voided_at ? [{ text: 'Voided', tone: 'red' }] : [],
-                  acts: owner && !c.voided_at ? SV.lbtn('Void…', 'data-void-credit="' + esc(c.id) + '"') : '',
+                  acts: owner && !c.voided_at ? SV.lbtn('Void', 'data-void-credit="' + esc(c.id) + '"') : '',
                 }))))) : '') +
               (voided.length ? '<details class="sv-sec sv-hist"><summary class="sv-sec-title">Voided payments (' + voided.length + ')</summary>' +
                 SV.lines(voided.map(p => ({ t: p.paid_on + ' — ' + PA.peso(p.amount) + ' ' + sourceText(p), s: 'voided: ' + p.void_reason, dim: true }))) +
                 '</details>' : '') +
             '</div>';
         const buttons =
-            (open ? SV.lbtn('Record payment…', 'data-record-pay', 'primary') : '') +
-            (owner && Number(pay.unresolved) > 0 ? SV.lbtn('Resolve overpaid…', 'data-resolve', 'primary') : '');
+            (open ? SV.lbtn('Record payment', 'data-record-pay', 'primary') : '') +
+            (owner && Number(pay.unresolved) > 0 ? SV.lbtn('Resolve overpaid', 'data-resolve', 'primary') : '');
         const slot = host.closest('.sv-panel') ? host.closest('.sv-panel').querySelector('[data-pay-acts]') : null;
         if (slot) slot.innerHTML = buttons;
         else host.insertAdjacentHTML('beforeend', '<div class="pur-pay-actions">' + buttons + '</div>');

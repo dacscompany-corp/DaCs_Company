@@ -1443,6 +1443,41 @@ Design `docs/superpowers/specs/2026-12-09-site-supervision-pm-projects-design.md
 
 `folders.start_date` / `folders.target_end_date` (date, null) with check `folders_target_after_start_ck`. `sr_home_at` (0130's text plus one line) adds `start_date` and `target_date` to every site: Project Control reads the two folder columns; Project Management reads its existing **text** `construction_projects.start_date` / `planned_end_date` through `sr_text_day(text)` (blank or not a real `YYYY-MM-DD` day = null). `sr_site_dates(owner, system, project)` and `sr_text_day` are internal (no grant). The Today card's bar (`SiteReportCore.targetBar`) counts calendar days from start to target against the Manila day: running, near (14 days or fewer left), past the target, not started, or not set. **Never the BOQ %**, no peso; **outside the money model**.
 
+## OJT accounts and the Office (0129)
+
+OJT interns clock in at a fenced **Office**, not at a site. Spec `docs/superpowers/specs/2026-12-03-ojt-office-attendance-design.md`. **Outside the money model** (no peso column; nothing feeds Spent / Earned / Profit). "Main owner" = role `owner`, `owner_id` null, active; **never** `profiles.allowed_modules`.
+
+| Table | Columns / rule |
+|---|---|
+| `ojt_accounts` | `user_id` (pk, references `auth.users`, cascade), `owner_id`, `set_by`, `set_at`. A row present = OJT is on for that person. RLS on, **no policies**, all privileges revoked: only the `security definer` functions touch it |
+| `ojt_events` | Append-only log: `id`, `owner_id`, `user_id`, `turned_on`, `by_user`, `at`. One row per real change of the switch. RLS on, no policies, privileges revoked |
+| `att_offices` | `id`, `owner_id`, `name` (not blank, at most 80 characters: `att_offices_name_ck`), `active` (default true), `created_at`, `created_by`, `updated_at`. Unique per company on `lower(btrim(name))` (`att_offices_name_uniq`). RLS: office accounts read their company's rows (`att_offices_admin_select`), workers read their company's (`att_offices_worker_select`); `select` only is granted, **every write goes through `att_office_save`** |
+
+**New columns.** `attendance_project_geofence.office_id`, `attendance_records.timein_office_id` and `attendance_records.timeout_office_id` (all `uuid`, references `att_offices(id)`). A third place kind, **`'office'`**, joins `'pc'` (`folders.id`) and `'pm'` (`construction_projects.id`): `attendance_geofence_system_ck` allows it, and `attendance_geofence_target_ck`, `attendance_timein_project_ck` and `attendance_timeout_project_ck` require exactly one id for the system (an `'office'` row carries its office id and no folder or project id; `'pc'` / `'pm'` rows carry no office id). An Office is a **third id space**: never query one with another's id. The website builds every place key through `attRecordPlaceId(record, 'timein' | 'timeout')`.
+
+**What an Office stores.** A name and a fence only. It has **no working days, start time, closed dates or hide switch**: those stay `'pc'` / `'pm'` only. A turned-off Office's fence cannot be edited (`PROJECT_UNAVAILABLE`).
+
+| Function | What it does |
+|---|---|
+| `ojt_is(uuid)`, `ojt_is_main_owner()`, `ojt_me()`, `ojt_caller()` | Is this user OJT; is the caller the main owner; the caller's own switch. `ojt_caller()` answers false without a sign-in and only ever tells a caller about their own switch (policies call it, because Postgres checks EXECUTE on every function in a policy). Authenticated only |
+| `ojt_set(p_user, p_on)` | **Main owner only**; the person must be a worker, teamLeader or staff of their company. Refusals `NOT_MAIN_OWNER`, `USER_NOT_FOUND`, `OJT_ROLE_NOT_ALLOWED`. Writes an `ojt_events` row only when the state changed |
+| `ojt_company_list()` | `uuid[]` of the company's OJT accounts, owner / staff only (the Weekly bonus screens use it) |
+| `att_office_save(p_id, p_name, p_active default true)` | Creates (`p_id` null) or changes an Office; owner or staff (it checks no status), never an OJT account. **Always pass `p_active`**: leaving it out would turn a turned-off office back on when it is only renamed. Name at most 80 characters. Refusals `OFFICE_NAME_REQUIRED`, `OFFICE_NAME_TAKEN`, `OFFICE_NOT_FOUND`, `OJT_VIEW_ONLY`, `NOT_ADMIN` |
+| `att_office_list()` | `setof att_offices` ordered by name, office accounts only |
+| `attendance_time_in` / `attendance_time_out` (redefined) | **Place rule**: `(place = 'office') is distinct from ojt_is(caller)` raises `PLACE_NOT_ALLOWED`, so an OJT account clocks in only at an Office and nobody else ever does. **Strict Office fence**: a fix that is not `verified` is refused, online or offline (`OFFICE_LOCATION_UNSURE` for low accuracy or no location; the usual code otherwise). Sites keep 0069 / 0078's rule |
+| `attendance_project_geofence_set` / `_current`, `attendance_project_name`, `attendance_schedule_owner`, `attendance_geofence_at` (redefined) | Accept `'office'`; an Office's name and owner come from `att_offices` (active offices only). `attendance_schedule_owner` also raises `OJT_VIEW_ONLY` for an OJT account, which is what blocks config save, closure add, hide and fence set |
+| `attendance_projects_for_worker` (redefined) | An OJT worker gets the active Offices instead of sites; nobody else ever does |
+| `attendance_abandon`, `attendance_project_closure_remove`, `attendance_reward_mark_paid`, `attendance_evaluate_week`, `att_duty_save` (redefined) | Refuse an OJT account with `OJT_VIEW_ONLY`. `attendance_evaluate_week` also **leaves interns out of the Weekly bonus** |
+| `att_week_report` (redefined) | Records carry `timein_office_id` / `timeout_office_id`; `projects` lists each active Office as `{project_system: 'office', project_id, project_name, hidden: false, completed: false}` |
+
+0129 states no grant or revoke for the functions it redefines (their live ACLs are kept); the new ones are granted to `authenticated` only.
+
+**Policies (view-only for OJT).** The five live `*_admin_all` policies (on `attendance_config`, `attendance_project_closure`, `attendance_project_config`, `attendance_project_geofence` (`attendance_geofence_admin_all`) and `attendance_weekly_rewards`) are replaced by per-command policies `<name>_admin_select` / `_insert` / `_update` / `_delete`, all `to authenticated`: select keeps the live test, and the three writes add `not ojt_caller()`. `attendance_records_admin_update` adds `not ojt_caller()` too. OJT staff read through the `*_admin_select` policies (the live test is kept); the live worker select policies are untouched. The website hides the matching buttons (no Close this day, no duty editing, no Sites & schedule, Weekly bonus or App updates), but the **block is the server's**.
+
+### 0135: OJT hardening
+
+Spec `docs/superpowers/specs/2026-12-03-ojt-office-attendance-design.md`; test `supabase/tests/ojt_office.pglite.mjs --with-0135`. No table or column. **Outside the money model.** (a) `profiles_admin_update` is re-created `FOR UPDATE TO authenticated`, `USING` and `WITH CHECK` `(is_owner() or is_staff()) and not ojt_caller()` (live before: `TO public`, no OJT clause), so an OJT staff account changes no other person's profile; `profiles_update` (own row) and `profiles_insert` are untouched, so an intern still updates their own profile (terms, first-login agreement), and an anon update matches no row. (b) `attendance_projects_for_worker` (redefined from 0129's body; only the Office branch changed, no grant or revoke) lists an Office to an OJT worker only when its newest fence at this moment (`attendance_geofence_at('office', ...)`) is enabled; before, an unfenced Office was offered and the phone kept retrying the refused Time In (`PROJECT_GEOFENCE_UNAVAILABLE`). (c) `ojt_is(uuid)` is no longer executable by `authenticated` (anon never had it): every caller is a security-definer function or `ojt_caller()`. The `admin-create-user` Edge Function also refuses any account listed in `ojt_accounts` (403, "OJT accounts cannot create accounts."; a lookup error creates nothing).
+
 ## Billing Acknowledgement Receipts (0114)
 
 Owner-only and **outside the money model**: nothing feeds these tables into Spent / Earned / Profit. Reached only through the `bar_*` functions from `js/billing-receipts.js`. Terms: `docs/superpowers/specs/2026-11-09-billing-acknowledgement-receipts-mvp-terms.md`.

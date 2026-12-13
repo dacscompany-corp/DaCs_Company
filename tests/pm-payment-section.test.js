@@ -222,7 +222,7 @@ test('project cards show no This Friday, Balance due or payment badge', async ()
   ctx._pmRenderProjectCards([active, closed]);
   const html = el('pm-cards-grid').innerHTML;
   for (const s of ['This Friday', 'Balance due', 'On track', 'Partial last week', 'Overdue']) assert(!html.includes(s), 'card still shows ' + s);
-  assert(html.includes('✓ Completed'), 'closeout badge kept');
+  assert(/pmg-pill--done[^>]*>.*Completed/.test(html), 'closed project still reads Completed');
   assert.deepStrictEqual(Object.keys(active._m), ['progressPct']);
   assert(sb);
 });

@@ -45,7 +45,10 @@ let _pmWeekViewDay       = null;  // null = editable builder; a bill id = read-o
 // ── Init ────────────────────────────────────────────────
 window.initPMModule = async function(view) {
     _pmCurrentView = view;
-    await _pmLoadProjects();
+    // The Projects grid reads the projects itself (fresh every time), so it
+    // must not wait for this identical read first: that was a whole extra
+    // round trip on every first open (11 Dec 2026).
+    if (view !== 'pmProjects') await _pmLoadProjects();
     if (!_pmActiveProject) {
         const savedId = localStorage.getItem('pm_selected_project');
         if (savedId) {
@@ -1481,79 +1484,108 @@ window.pmDvPickRange = function(val) {
 // 0. CONSTRUCTION PROJECTS (CRUD)
 // ══════════════════════════════════════════════════════════
 
+// The DAC'S loading screen (js/dacs-loader.js — WorkMate's "the house builds"
+// start-up screen) while the cards load. It never delays the cards: they replace
+// it the moment they are ready. Plain text if the loader script did not load.
+// Returns { stop() }. Spec: docs/superpowers/specs/2026-12-11-pm-dacs-loader-design.md
+function _pmShowGridLoader(grid) {
+    if (window.DacsLoader && typeof window.DacsLoader.mount === 'function') {
+        return window.DacsLoader.mount(grid, { title: 'Project Management', status: 'Loading projects…' });
+    }
+    grid.innerHTML = '<div class="pm-cards-empty">Loading projects…</div>';
+    return { stop() {} };
+}
+
 async function _pmLoadProjectsList() {
     const grid = document.getElementById('pm-cards-grid');
     if (!grid) return;
-    grid.innerHTML = '<div class="pm-cards-empty"><div class="pm-cards-empty-icon">⏳</div>Loading projects…</div>';
+    const loader = _pmShowGridLoader(grid);
     try {
         const snap = await db.collection('constructionProjects').orderBy('clientName').get();
         _pmProjects = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         // Pending Expense-Inbox receipts per project → the "to encode" mark on
         // each card. One batched read; never let it block or break the grid.
-        try {
-            const inboxSnap = await db.collection('expenseInbox')
-                .where('system', '==', 'pm').where('status', '==', 'pending').get();
-            const counts = {};
-            inboxSnap.docs.forEach(d => {
-                const pid = (d.data() || {}).pmProjectId;
-                if (pid) counts[pid] = (counts[pid] || 0) + 1;
-            });
-            _pmProjects.forEach(p => { p._inboxPending = counts[p.id] || 0; });
-        } catch (e) {
-            console.warn('PM: inbox counts failed', e.message || e);
-        }
-        // Enrich each card with real progress / balance / cadence before rendering.
-        await Promise.all(_pmProjects.map(_pmComputeProjectMetrics));
+        const inboxCounts = (async () => {
+            try {
+                const inboxSnap = await db.collection('expenseInbox')
+                    .where('system', '==', 'pm').where('status', '==', 'pending').get();
+                const counts = {};
+                inboxSnap.docs.forEach(d => {
+                    const pid = (d.data() || {}).pmProjectId;
+                    if (pid) counts[pid] = (counts[pid] || 0) + 1;
+                });
+                _pmProjects.forEach(p => { p._inboxPending = counts[p.id] || 0; });
+            } catch (e) {
+                console.warn('PM: inbox counts failed', e.message || e);
+            }
+        })();
+        // Every card's partner account in ONE read (see _pmPartnerProfiles).
+        const partners = _pmPartnerProfiles(_pmProjects);
+        // Each project's last work day (the grid's order and groups), one read.
+        const lastWork = _pmLastWorkDays().then(days => { _pmLastBillDays = days; });
+        // The inbox counts, the partner accounts, the bill dates and each card's
+        // progress are independent: run them side by side, never one after another.
+        await Promise.all([inboxCounts, lastWork, ..._pmProjects.map(p => _pmComputeProjectMetrics(p, partners))]);
         _pmRenderProjectCards(_pmProjects);
         _pmWatchInboxCounts();   // keep the "to encode" marks live from here on
     } catch(e) {
         grid.innerHTML = `<div class="pm-cards-empty">Error loading projects: ${_esc(e.message)}</div>`;
+    } finally {
+        loader.stop();
     }
 }
 
-// The "finish mark" — the strip across the head of a closed-out project card.
-// Ported from the Claude Design comp "Projects List - Final": a filled tick in a
-// circle, the outcome in small caps, and the date pushed to the right.
+// The partner accounts for many project cards, in ONE read. Resolves to a
+// function: project → that project's account rows.
 //
-// The date slot shows when the project was CLOSED OUT (`terminatedAt`, which the
-// closeout stamps for both outcomes). The comp put a signed-on date there, but
-// this card already carries a "Signed · <date>" chip below, so repeating it
-// would say the same thing twice — and on a finished card the useful date is
-// when it finished. It is omitted entirely rather than guessed when absent:
-// migration 0042 adds the column, so older closeouts genuinely have no date.
-function _pmFinishMark(kind, p) {
-    const label = kind === 'completed' ? 'Finished' : 'Terminated';
-    const when  = _pmTsMs(p.terminatedAt) ? _pmTsDateStr(p.terminatedAt) : '';
-    return `<div class="pm-card-finish">
-      <span class="pm-card-finish-tick">${kind === 'completed' ? '&check;' : '&times;'}</span>
-      <span class="pm-card-finish-label">${label}</span>
-      ${when ? `<span class="pm-card-finish-when">Closed ${_esc(when)}</span>` : ''}
-    </div>`;
+// Current flow: the partner signs ONE Partnership Agreement at first login
+// (profiles.partner_agreement_*); the per-project partnerAgreements row is the
+// legacy flow. Each card used to look its partner up on its own — but projects
+// usually share one partner email, and the browser runs identical requests one
+// after another: 12 cards = 12 queued lookups, ~2.5 s on every open (measured
+// 11 Dec 2026). Matching is unchanged: the exact (trimmed) email first, its
+// lowercase only when no exact row exists. A failed read gives no rows, so the
+// cards say "Partner: pending" and the grid still shows. Never rejects.
+const _pmPartnerEmail = p => ((p.partnerEmail || p.clientEmail) || '').trim();
+async function _pmPartnerProfiles(projects) {
+    const emails = new Set();
+    (projects || []).forEach(p => {
+        const e = _pmPartnerEmail(p);
+        if (e) { emails.add(e); emails.add(e.toLowerCase()); }
+    });
+    let rows = [];
+    if (emails.size) {
+        try {
+            const s = await db.collection('constructionClientUsers').where('email', 'in', [...emails]).get();
+            rows = (s.docs || []).map(d => d.data());
+        } catch (e) {
+            console.warn('PM: partner accounts read failed', e.message || e);
+        }
+    }
+    return p => {
+        const e = _pmPartnerEmail(p);
+        if (!e) return [];
+        let found = rows.filter(r => r.email === e);
+        if (!found.length && e !== e.toLowerCase()) found = rows.filter(r => r.email === e.toLowerCase());
+        return found;
+    };
 }
 
 // Compute card metrics (progress %) from the project's milestones. Mutates the
 // project object with `_m`. (Balance due, This Friday and the On track / Overdue
 // badge measured the weekly Friday request, removed on 18 Nov 2026.)
+// `partners` is the grid's shared _pmPartnerProfiles() read; a card on its own
+// looks up just its partner.
 // Any failure falls back to safe zeros so one bad project never blanks the grid.
-async function _pmComputeProjectMetrics(p) {
+async function _pmComputeProjectMetrics(p, partners) {
     const m = { progressPct: 0 };
     p._m = m;
     try {
-        const [msSnap, paSnap, ppSnap] = await Promise.all([
+        const [msSnap, paSnap, ppRows] = await Promise.all([
             db.collection('constructionProjects').doc(p.id).collection('milestones').get(),
             db.collection('constructionProjects').doc(p.id).collection('partnerAgreements').get()
                 .catch(() => ({ docs: [] })),   // never break the card if this read fails
-            (async () => {
-                // Current flow: the partner signs ONE Partnership Agreement at first
-                // login (profiles.partner_agreement_*). The per-project row above is
-                // the legacy flow, kept only so old projects still read as signed.
-                const pEmail = ((p.partnerEmail || p.clientEmail) || '').trim();
-                if (!pEmail) return { docs: [] };
-                let s = await db.collection('constructionClientUsers').where('email', '==', pEmail).get();
-                if (s.empty && pEmail !== pEmail.toLowerCase())
-                    s = await db.collection('constructionClientUsers').where('email', '==', pEmail.toLowerCase()).get();
-                return s;
-            })().catch(() => ({ docs: [] }))
+            (partners || _pmPartnerProfiles([p])).then(partnerOf => partnerOf(p)).catch(() => [])
         ]);
 
         // Partner agreement — legacy per-project row (old flow)…
@@ -1562,8 +1594,7 @@ async function _pmComputeProjectMetrics(p) {
             ? paDocs.sort((a, b) => (_pmTsMs(b.acceptedAt) - _pmTsMs(a.acceptedAt)))[0]
             : null;
         // …and the current profile-level Partnership Agreement.
-        p._partnerProfile = (ppSnap.docs || []).map(d => d.data())
-            .find(x => x.partnerAgreementAccepted === true) || null;
+        p._partnerProfile = (ppRows || []).find(x => x.partnerAgreementAccepted === true) || null;
 
         // Progress: weighted by `percentage` of completed milestones; fall back to count.
         const ms = msSnap.docs.map(d => d.data());
@@ -1626,6 +1657,7 @@ function _pmApplyInboxCounts(counts) {
         }
         b.setAttribute('data-pm-inbox-was', n);
     });
+    _pmApplyFilterInboxCounts(grid, counts);
 }
 
 // Live pending counts. Subscribed once per page; the snapshot fires immediately
@@ -1650,84 +1682,479 @@ function _pmWatchInboxCounts() {
     }
 }
 
+// ── Last work day & groups ───────────────────────────────────────────
+// Spec: docs/superpowers/specs/2026-12-11-pm-projects-active-groups-design.md
+// The grid shows the projects being worked on now first. A project's LAST WORK
+// DAY is its latest daily bill date (weekly_bills.week_ending_date, one row per
+// day); with no bills yet, the day it was created. When a bill was typed in,
+// payments and receipts do not count: a late entry never revives an idle job.
+//   Active      not closed out, last work day within PM_IDLE_DAYS
+//   Not active  not closed out, older than that
+//   Completed   status completed or terminated
+// The owner approved a redesign the same day (canvas "Construction Projects
+// redesign"): filter buttons and a search box replace the two folded bars, and
+// the page opens on Active. Every card is always in the page; a filter or a
+// search only hides cards, so the live "to encode" marks reach every card.
+// DISPLAY ONLY: nothing here writes a project, its status or anything else.
+const PM_IDLE_DAYS  = 30;
+const PM_QUIET_DAYS = 14;   // Active, but no work for longer than this → "Quiet"
+let _pmLastBillDays = {};   // { projectId: 'YYYY-MM-DD' } from the last grid load
+let _pmGridView = { filter: 'active', q: '' };   // this page visit only
+
+// Local 'YYYY-MM-DD' — built from local parts (PH is UTC+8; a UTC slice rolls
+// the day back).
+function _pmDayKey(ms) {
+    if (!ms) return '';
+    const d = new Date(ms);
+    if (isNaN(d)) return '';
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function _pmDayUtc(key) {
+    const [y, m, d] = String(key).split('-').map(Number);
+    return Date.UTC(y, m - 1, d);
+}
+function _pmDaysBetween(fromKey, toKey) {
+    return Math.round((_pmDayUtc(toKey) - _pmDayUtc(fromKey)) / 86400000);
+}
+// 'Dec 10' (year added when it is not this year), from a day key.
+function _pmDayShort(key) {
+    const [y, m, d] = String(key).split('-').map(Number);
+    return _pmTsDateShort(new Date(y, m - 1, d));
+}
+
+// Every project's latest daily bill date, in one narrow read: two columns,
+// paged so a long history is never cut at the server's 1,000-row page.
+// Never rejects: a failed read gives {} and every card falls back to the day
+// it was created.
+async function _pmLastWorkDays() {
+    const sb = window.sbClient;
+    const days = {};
+    if (!sb || typeof sb.from !== 'function') return days;
+    const PAGE = 1000;
+    try {
+        for (let from = 0; ; from += PAGE) {
+            const { data, error } = await sb.from('weekly_bills')
+                .select('project_id, week_ending_date')
+                .order('id', { ascending: true })
+                .range(from, from + PAGE - 1);
+            if (error) throw new Error(error.message || 'read failed');
+            const rows = data || [];
+            rows.forEach(r => {
+                const day = String(r.week_ending_date || '').slice(0, 10);
+                if (!r.project_id || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return;
+                if (!days[r.project_id] || day > days[r.project_id]) days[r.project_id] = day;
+            });
+            if (rows.length < PAGE) break;
+        }
+    } catch (e) {
+        console.warn('PM: last work days read failed', e.message || e);
+        return {};
+    }
+    return days;
+}
+
+// Sort the projects into the three groups. Sets p._lastWork = { day, fromBills }
+// for the card line; changes nothing else.
+function _pmGroupProjects(projects, todayKey, lastBillDays) {
+    const bills = lastBillDays || {};
+    const active = [], idle = [], done = [];
+    (projects || []).forEach(p => {
+        const billDay = bills[p.id] || '';
+        const day = billDay || _pmDayKey(_pmTsMs(p.createdAt));
+        p._lastWork = { day, fromBills: !!billDay };
+        if (p.status === 'completed' || p.status === 'terminated') done.push(p);
+        else if (day && _pmDaysBetween(day, todayKey) > PM_IDLE_DAYS) idle.push(p);
+        else active.push(p);
+    });
+    const byName = (a, b) => (a.clientName || '').localeCompare(b.clientName || '')
+                          || (a.projectName || '').localeCompare(b.projectName || '');
+    // Newest day first; a project with no day at all goes last.
+    const byDay = (a, b) => (b._lastWork.day || '').localeCompare(a._lastWork.day || '') || byName(a, b);
+    active.sort(byDay);
+    idle.sort(byDay);
+    done.sort((a, b) => (_pmTsMs(b.terminatedAt) - _pmTsMs(a.terminatedAt)) || byDay(a, b));
+    return { active, idle, done };
+}
+
+// ── Filters and search ──
+// Search looks through ALL projects, whatever filter is picked: someone typing
+// a name expects to find it even if the job is finished.
+function _pmFilterDefs() {
+    return [
+        { key: 'active', label: 'Active' },
+        { key: 'idle',   label: `No work in ${PM_IDLE_DAYS} days` },
+        { key: 'done',   label: 'Completed' },
+        { key: 'all',    label: 'All' },
+    ];
+}
+function _pmSearchText(p) {
+    return [p.projectName, p.clientName, p.address].filter(Boolean).join(' ').toLowerCase();
+}
+function _pmGridQuery(view) {
+    return String((view || _pmGridView).q || '').trim().toLowerCase();
+}
+function _pmCardShown(group, text, view) {
+    const v = view || _pmGridView;
+    const q = _pmGridQuery(v);
+    if (q) return String(text || '').includes(q);
+    return v.filter === 'all' || v.filter === group;
+}
+function _pmGridResultText(n, view) {
+    const v = view || _pmGridView;
+    const word = n === 1 ? 'project' : 'projects';
+    const q = String(v.q || '').trim();
+    if (q) return `${n} ${word} found for “${q}” in all projects`;
+    switch (v.filter) {
+        case 'idle': return `Showing ${n} ${word} with no work in the last ${PM_IDLE_DAYS} days`;
+        case 'done': return `Showing ${n} completed ${word} · most recently closed first`;
+        case 'all':  return `Showing all ${n} ${word}`;
+        default:     return `Showing ${n} active ${word} · most recent work first`;
+    }
+}
+// What the empty box says when nothing is shown.
+function _pmGridEmpty(view) {
+    const q = String((view || _pmGridView).q || '').trim();
+    if (q) return { title: `No project matches “${q}”`, sub: 'Check the spelling, or clear the search.', clear: true };
+    return { title: 'No active projects', sub: `None has had work in the last ${PM_IDLE_DAYS} days. Pick another button above to see the rest.`, clear: false };
+}
+// Show / hide the cards for the current filter and search, and keep the
+// buttons, the result line and the empty box in step. No re-render, so the
+// search box keeps its focus while typing.
+function _pmApplyGridView(grid) {
+    if (!grid) return;
+    const view = _pmGridView;
+    const searching = !!_pmGridQuery(view);
+    let n = 0;
+    grid.querySelectorAll('[data-pm-card]').forEach(c => {
+        const show = _pmCardShown(c.getAttribute('data-pm-group'), c.getAttribute('data-pm-text') || '', view);
+        c.hidden = !show;
+        if (show) n++;
+    });
+    grid.querySelectorAll('[data-pm-filter]').forEach(b => {
+        const on = !searching && b.getAttribute('data-pm-filter') === view.filter;
+        b.classList.toggle('is-on', on);
+        b.setAttribute('aria-pressed', String(on));
+    });
+    const res = grid.querySelector('[data-pm-result]');
+    if (res) res.textContent = _pmGridResultText(n, view);
+    const box = grid.querySelector('[data-pm-empty]');
+    if (box) {
+        const e = _pmGridEmpty(view);
+        box.hidden = n > 0;
+        const t = box.querySelector('[data-pm-empty-title]');
+        const s = box.querySelector('[data-pm-empty-sub]');
+        const c = box.querySelector('[data-pm-clear-search]');
+        if (t) t.textContent = e.title;
+        if (s) s.textContent = e.sub;
+        if (c) c.hidden = !e.clear;
+    }
+}
+// The receipts waiting in a group the page is not showing, on its filter
+// button, so a hidden card's to-do still shows (kept live with the cards).
+function _pmFilterInboxHtml(group, n) {
+    const c = Number(n) || 0;
+    const tip = c > 0 ? `${c} receipt${c === 1 ? '' : 's'} waiting in the Expense Inbox` : '';
+    return `<span class="rm rm-label" data-pm-filter-inbox="${group}" title="${_esc(tip)}"${c > 0 ? '' : ' hidden'}>`
+         + _PM_INBOX_ICON
+         + `<span data-pm-filter-inbox-n>${c} to encode</span></span>`;
+}
+function _pmApplyFilterInboxCounts(grid, counts) {
+    grid.querySelectorAll('[data-pm-filter-inbox]').forEach(b => {
+        const group = b.getAttribute('data-pm-filter-inbox');
+        let n = 0;
+        grid.querySelectorAll(`[data-pm-card][data-pm-group="${group}"]`).forEach(c => { n += counts[c.getAttribute('data-pm-id')] || 0; });
+        const t = b.querySelector('[data-pm-filter-inbox-n]');
+        if (t) t.textContent = `${n} to encode`;
+        b.title  = n > 0 ? `${n} receipt${n === 1 ? '' : 's'} waiting in the Expense Inbox` : '';
+        b.hidden = n === 0;
+    });
+}
+
+// ── What each card and the summary say ──
+// The status line, in plain words, from the last work day.
+function _pmCardStatus(p, group, todayKey) {
+    const lw = p._lastWork || {};
+    if (group === 'done') {
+        const when = _pmTsMs(p.terminatedAt) ? ' · closed ' + _pmTsDateShort(p.terminatedAt) : '';
+        return p.status === 'terminated'
+            ? { tone: 'gray', text: 'Terminated' + when }
+            : { tone: 'done', text: 'Completed' + when };
+    }
+    if (!lw.day) return { tone: 'gray', text: 'No work recorded yet' };
+    if (!lw.fromBills) return { tone: 'gray', text: 'Not started · added ' + _pmDayShort(lw.day) };
+    if (group === 'idle') return { tone: 'gray', text: 'No work since ' + _pmDayShort(lw.day) };
+    const n = Math.max(0, _pmDaysBetween(lw.day, todayKey));
+    const ago = n === 0 ? 'today' : n === 1 ? 'yesterday' : n + ' days ago';
+    return n > PM_QUIET_DAYS
+        ? { tone: 'quiet', text: 'Quiet · last work ' + ago }
+        : { tone: 'working', text: 'Working · last work ' + ago };
+}
+// Monday of the week holding todayKey, as a day key (local parts).
+function _pmWeekMonday(todayKey) {
+    const [y, m, d] = String(todayKey).split('-').map(Number);
+    const dt = new Date(y, m - 1, d);
+    dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));
+    return _pmDayKey(dt.getTime());
+}
+function _pmInitials(name) {
+    const w = String(name || '').replace(/[^\p{L}\s]/gu, ' ').trim().split(/\s+/).filter(Boolean);
+    if (!w.length) return '?';
+    return ((w[0][0] || '') + (w.length > 1 ? w[w.length - 1][0] : '')).toUpperCase();
+}
+// ₱845,000 for a whole amount; centavos only when there are some.
+function _pmPesoWhole(n) {
+    const v = Number(n) || 0;
+    return Number.isInteger(v) ? '₱' + v.toLocaleString('en-PH') : _fmt(v);
+}
+// "Things that need a look" — only about Active projects. Each row may carry
+// one button: an action the card already has (edit / open).
+function _pmNeedsALook(groups, todayKey) {
+    const counts = {};
+    groups.active.forEach(p => { const k = p.projectName || p.clientName || ''; counts[k] = (counts[k] || 0) + 1; });
+    const name = p => {
+        const n = p.projectName || p.clientName || 'A project';
+        return counts[n] > 1 && p.clientName && p.projectName ? `${n} (${p.clientName})` : n;
+    };
+    const rows = [];
+    groups.active.forEach(p => {
+        if (!(Number(p.budget) > 0)) rows.push({ id: p.id, html: `<b>${_esc(name(p))}</b> has no budget yet.`, action: 'edit', label: 'Add budget' });
+    });
+    groups.active.forEach(p => {
+        const lw = p._lastWork || {};
+        if (lw.day && !lw.fromBills) rows.push({ id: p.id, html: `<b>${_esc(name(p))}</b> has no work recorded since it was added on ${_esc(_pmDayShort(lw.day))}.`, action: 'open', label: 'Open project' });
+    });
+    const quiet = groups.active.filter(p => p._lastWork && p._lastWork.fromBills && _pmDaysBetween(p._lastWork.day, todayKey) > PM_QUIET_DAYS);
+    if (quiet.length === 1) rows.push({ id: quiet[0].id, html: `<b>${_esc(name(quiet[0]))}</b> had no work in the last 2 weeks.`, action: 'open', label: 'Open project' });
+    else if (quiet.length > 1) rows.push({ html: `<b>${quiet.length} projects</b> had no work in the last 2 weeks: ${quiet.map(p => _esc(name(p))).join(', ')}.` });
+    return rows;
+}
+// ── end Last work day & groups ───────────────────────────────────────
+
+// Small stroke icons for the cards (inline, so they never wait on lucide).
+const _pmIco = (body, extra) => `<svg class="pmg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"${extra || ''}>${body}</svg>`;
+const _PMG_ICON = {
+    pin:    _pmIco('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>'),
+    user:   _pmIco('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>'),
+    dots:   '<svg class="pmg-ico" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>',
+    pencil: _pmIco('<path d="M4 20h4L19 9l-4-4L4 16v4z"/>'),
+    trash:  _pmIco('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+    check:  _pmIco('<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>'),
+    clock:  _pmIco('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    arrow:  _pmIco('<path d="M5 12h14M13 6l6 6-6 6"/>'),
+    alert:  _pmIco('<path d="M12 3 2 20h20L12 3z"/><path d="M12 10v4M12 17v.01"/>'),
+    search: _pmIco('<circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/>'),
+    chevron: _pmIco('<path d="m6 9 6 6 6-6"/>', ' data-chev'),
+};
+
+// Open or close a card's ⋯ menu (Edit / Delete). One open at a time.
+function _pmCloseCardMenus(root, except) {
+    (root || document).querySelectorAll('.pmg-menu-wrap.is-open').forEach(w => {
+        if (w === except) return;
+        w.classList.remove('is-open');
+        const m = w.querySelector('.pmg-menu');
+        const b = w.querySelector('[data-pm-action="menu"]');
+        if (m) m.hidden = true;
+        if (b) b.setAttribute('aria-expanded', 'false');
+    });
+}
+function _pmToggleCardMenu(btn) {
+    const wrap = btn.closest('.pmg-menu-wrap');
+    if (!wrap) return;
+    const open = !wrap.classList.contains('is-open');
+    _pmCloseCardMenus(document, wrap);
+    wrap.classList.toggle('is-open', open);
+    const menu = wrap.querySelector('.pmg-menu');
+    if (menu) menu.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    if (open && menu) { const first = menu.querySelector('button'); if (first) first.focus(); }
+}
+
 function _pmRenderProjectCards(projects) {
     const grid = document.getElementById('pm-cards-grid');
     if (!grid) return;
+    const todayEl = document.getElementById('pmProjectsToday');
+    if (todayEl) todayEl.textContent = new Date().toLocaleDateString('en-PH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
     if (!projects.length) {
-        grid.innerHTML = '<div class="pm-cards-empty"><div class="pm-cards-empty-icon">🏗️</div>No projects yet. Click <strong>Add Project</strong> to create your first one.</div>';
+        grid.innerHTML = '<div class="pmg-empty"><p class="pmg-empty-title">No projects yet</p><p class="pmg-empty-sub">Press <strong>New project</strong> above to add your first one.</p></div>';
         return;
     }
+    const todayKey = _pmDayKey(Date.now());
+    const groups = _pmGroupProjects(projects, todayKey, _pmLastBillDays);
+    const view = _pmGridView;
+    const staff = window.currentUserRole === 'staff';
     // Render uses data-pm-id on the card + data-pm-action on each button.
     // The previous version interpolated JSON.stringify(p) into inline onclick
     // handlers — that escaped " but NOT ' or backticks, so a client name like
     // "O'Brien" or a malicious "'); alert(1); //" would break out. Now the
     // full project object is fetched from _pmProjects at click-time via the
     // delegated handler below (attached once via _handlerAttached flag).
-    // A closed-out project gets its closeout badge, and the card is dimmed so a
-    // finished job reads as finished at a glance in the grid.
-    const closeoutBadge = {
-        completed:  '<span class="pm-badge pm-badge-paid">✓ Completed</span>',
-        terminated: '<span class="pm-badge pm-badge-terminated">Terminated</span>',
+    // A closed-out project's card is dimmed so a finished job reads as finished.
+    let shownCount = 0;
+    const card = (p, group) => {
+        const m      = p._m || { progressPct: 0 };
+        const pct    = Math.max(0, Math.min(100, Number(m.progressPct) || 0));
+        const budget = Number(p.budget) || 0;
+        const closed = group === 'done' ? (p.status === 'terminated' ? 'terminated' : 'completed') : null;
+        const st     = _pmCardStatus(p, group, todayKey);
+        const lw     = p._lastWork || {};
+        const tip    = closed ? '' : lw.fromBills ? `Latest daily bill: ${_pmDayShort(lw.day)}` : lw.day ? 'No daily bills yet: counted from the day the project was added' : '';
+        const text   = _pmSearchText(p);
+        const shown  = _pmCardShown(group, text, view);
+        if (shown) shownCount++;
+        const title  = p.projectName || p.clientName || 'Unnamed project';
+        const signed = p._partner || p._partnerProfile;
+        let agree;
+        if (signed) {
+            const at  = p._partner ? p._partner.acceptedAt : p._partnerProfile.partnerAgreementAcceptedAt;
+            const sig = p._partner ? p._partner.signature  : (p._partnerProfile.partnerAgreementSignature || '');
+            agree = `<span class="pmg-agree-ok" title="Partner signed on ${_esc(_pmTsDateStr(at))}${sig ? ' — ' + _esc(sig) : ''}">${_PMG_ICON.check}Agreement signed ${_esc(_pmTsDateShort(at))}</span>
+              <button type="button" class="pmg-link" data-pm-action="partner-agreement">View agreement</button>`;
+        } else {
+            agree = `<span class="pmg-agree-wait" title="The partner has not signed the Partnership Agreement yet">${_PMG_ICON.clock}Agreement not signed yet</span>`;
+        }
+        const budgetHtml = budget > 0
+            ? `<span class="pmg-budget-value num">${_esc(_pmPesoWhole(budget))}</span>`
+            : closed ? '<span class="pmg-budget-none">Not set</span>'
+                     : '<button type="button" class="pmg-link" data-pm-action="edit">+ Add budget</button>';
+        return `<article class="pmg-card${closed ? ' pmg-card--closed' : ''}" data-pm-id="${_esc(p.id)}" data-pm-card data-pm-group="${group}" data-pm-text="${_esc(text)}"${shown ? '' : ' hidden'}>
+          <div class="pmg-card-head">
+            <div class="pmg-avatar" aria-hidden="true">${_esc(_pmInitials(p.clientName || title))}</div>
+            <div class="pmg-names">
+              <h3 class="pmg-title">${_esc(title)}</h3>
+              ${p.address ? `<p class="pmg-meta">${_PMG_ICON.pin}<span>${_esc(p.address)}</span></p>` : ''}
+              ${p.projectName ? `<p class="pmg-meta">${_PMG_ICON.user}<span>${_esc(p.clientName || 'Unnamed client')}</span></p>` : ''}
+            </div>
+            <div class="pmg-menu-wrap">
+              <button type="button" class="pmg-more" data-pm-action="menu" aria-expanded="false" aria-label="More options for ${_esc(title)}">${_PMG_ICON.dots}</button>
+              <div class="pmg-menu" hidden>
+                <button type="button" data-pm-action="edit">${_PMG_ICON.pencil}Edit details</button>
+                <button type="button" class="pmg-menu-del" data-pm-action="delete">${_PMG_ICON.trash}Delete project…</button>
+                <p class="pmg-menu-note">Delete always asks you to confirm first.</p>
+              </div>
+            </div>
+          </div>
+          <div class="pmg-status-row">
+            <span class="pmg-pill pmg-pill--${st.tone}"${tip ? ` title="${_esc(tip)}"` : ''}><span class="pmg-dot" aria-hidden="true"></span>${_esc(st.text)}</span>
+            ${_pmInboxBadgeHtml(p._inboxPending)}
+          </div>
+          <div class="pmg-budget"><span class="pmg-budget-label">Project budget</span>${budgetHtml}</div>
+          <div class="pmg-progress">
+            <div class="pmg-progress-top"><span>Progress</span><strong>${pct}% done</strong></div>
+            <div class="pmg-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="pmg-bar-fill" style="width:${pct}%"></div></div>
+          </div>
+          <div class="pmg-agree">${agree}</div>
+          <button type="button" class="pmg-open" data-pm-action="open">Open project${_PMG_ICON.arrow}</button>
+        </article>`;
     };
 
-    grid.innerHTML = projects.map(p => {
-        const m       = p._m || { progressPct: 0 };
-        const contractVal = Number(p.budget) || 0;
-        const closed  = closeoutBadge[p.status] ? p.status : null;
-        return `<div class="pm-project-card${closed ? ' pm-card-closed pm-card-' + closed : ''}" data-pm-id="${_esc(p.id)}">
-          ${closed ? _pmFinishMark(closed, p) : ''}
-          <div class="pm-card-top">
-            <div class="pm-card-names">
-              <div class="pm-card-client">${_esc(p.clientName||'Unnamed Client')}</div>
-              <div class="pm-card-project">${_esc(p.projectName||'—')}${p.address ? ' · ' + _esc(p.address) : ''}</div>
-            </div>
-            <div class="pm-card-actions">
-              <button class="pm-card-icon-btn" data-pm-action="edit" title="Edit"><i data-lucide="pencil" style="width:13px;height:13px;"></i></button>
-              <button class="pm-card-icon-btn del" data-pm-action="delete" title="Delete"><i data-lucide="trash-2" style="width:13px;height:13px;"></i></button>
-            </div>
-          </div>
-          <div class="pm-card-progress"><div class="pm-card-progress-fill" style="width:${m.progressPct}%;"></div></div>
-          <div class="pm-card-progress-pct">${m.progressPct}% complete</div>
-          <div class="pm-card-contract">
-            <span class="pm-card-contract-label">Project Budget</span>
-            <span class="pm-card-contract-value num">${contractVal > 0 ? _fmt(contractVal) : '—'}</span>
-          </div>
-          <div class="pm-card-chips">
-            ${_pmInboxBadgeHtml(p._inboxPending)}
-            ${closed ? closeoutBadge[closed] : ''}
-            ${(p._partner || p._partnerProfile)
-                ? (() => {
-                    const at  = p._partner ? p._partner.acceptedAt : p._partnerProfile.partnerAgreementAcceptedAt;
-                    const sig = p._partner ? p._partner.signature  : (p._partnerProfile.partnerAgreementSignature || '');
-                    return `<span title="Partner signed on ${_esc(_pmTsDateStr(at))}${sig ? ' — ' + _esc(sig) : ''}" style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:#15803d;background:#dcfce7;padding:3px 9px;border-radius:20px;"><i data-lucide="check-circle" style="width:12px;height:12px;"></i> Signed · ${_esc(_pmTsDateShort(at))}</span>
-                   <button data-pm-action="partner-agreement" style="font-size:11px;font-weight:600;color:#1d4ed8;background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px;padding:3px 9px;cursor:pointer;"><i data-lucide="file-text" style="width:11px;height:11px;vertical-align:-1px;"></i> View</button>`;
-                  })()
-                : `<span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:700;color:#b45309;background:#fef3c7;padding:3px 9px;border-radius:20px;"><i data-lucide="clock" style="width:12px;height:12px;"></i> Partner: pending</span>`}
-          </div>
-          <button class="pm-card-open-btn" data-pm-action="open">
-            <i data-lucide="arrow-right" style="width:14px;height:14px;"></i> Open Project
-          </button>
-        </div>`;
-    }).join('');
+    // Summary row — Active projects only.
+    const active  = groups.active;
+    const monday  = _pmWeekMonday(todayKey);
+    const week    = active.filter(p => p._lastWork && p._lastWork.fromBills && p._lastWork.day >= monday).length;
+    const budgets = active.filter(p => Number(p.budget) > 0);
+    const total   = budgets.reduce((s, p) => s + Number(p.budget), 0);
+    const looks   = _pmNeedsALook(groups, todayKey);
+    const stat = (label, value, note, cls) => `<div class="pmg-stat${cls ? ' ' + cls : ''}"><span class="pmg-stat-label">${label}</span><span class="pmg-stat-value num">${value}</span><span class="pmg-stat-note">${note}</span></div>`;
+    const summary = `<div class="pmg-stats">
+        ${stat('Active projects', active.length, `Had work in the last ${PM_IDLE_DAYS} days`)}
+        ${stat('Worked on this week', week, `Since Monday, ${_esc(_pmDayShort(monday))}`)}
+        ${staff ? '' : stat('Budget of active projects', _esc(_pmPesoWhole(total)), `${budgets.length} of ${active.length} have a budget set`)}
+        ${looks.length ? stat('Need a look', looks.length, 'Open the list below', 'pmg-stat--warn') : stat('Need a look', 0, 'All clear')}
+      </div>`;
+
+    // Starts closed (owner, 11 Dec 2026): one line with the count; tap to open.
+    const lookLabel = looks.length === 1 ? '1 thing needs a look' : `${looks.length} things need a look`;
+    const look = !looks.length ? '' : `<details class="pmg-look">
+        <summary class="pmg-look-title">${_PMG_ICON.alert}<span>${lookLabel}</span><span class="pmg-look-hint" aria-hidden="true"></span>${_PMG_ICON.chevron}</summary>
+        <ul class="pmg-look-list">${looks.map(r => `<li class="pmg-look-row"${r.id ? ` data-pm-id="${_esc(r.id)}"` : ''}><span>${r.html}</span>${r.action ? `<button type="button" class="pmg-link" data-pm-action="${r.action}">${r.label}</button>` : ''}</li>`).join('')}</ul>
+      </details>`;
+
+    // Cards: Active (newest work first), then Not active, then Completed.
+    const cards = groups.active.map(p => card(p, 'active'))
+        .concat(groups.idle.map(p => card(p, 'idle')), groups.done.map(p => card(p, 'done'))).join('');
+
+    // Filter buttons — only when something is not Active; a group with nothing
+    // in it gets no button.
+    const counts    = { active: groups.active.length, idle: groups.idle.length, done: groups.done.length, all: projects.length };
+    const searching = !!_pmGridQuery(view);
+    const waiting   = list => list.reduce((s, p) => s + (Number(p._inboxPending) || 0), 0);
+    const filters = (counts.idle + counts.done) === 0 ? '' : `<div class="pmg-filters" role="group" aria-label="Which projects to show">${
+        _pmFilterDefs().filter(f => f.key === 'active' || f.key === 'all' || counts[f.key] > 0).map(f => {
+            const on = !searching && view.filter === f.key;
+            const mark = (f.key === 'idle' || f.key === 'done') ? _pmFilterInboxHtml(f.key, waiting(groups[f.key])) : '';
+            return `<button type="button" class="pmg-filter${on ? ' is-on' : ''}" data-pm-filter="${f.key}" aria-pressed="${on}">${f.label}<span class="pmg-filter-count">${counts[f.key]}</span>${mark}</button>`;
+        }).join('')}</div>`;
+    const toolbar = `<div class="pmg-toolbar">${filters}
+        <label class="pmg-search">${_PMG_ICON.search}<input type="search" data-pm-search placeholder="Search a project, client or place" aria-label="Search projects" autocomplete="off" value="${_esc(view.q)}"></label>
+      </div>`;
+
+    const e = _pmGridEmpty(view);
+    grid.innerHTML = summary + look + toolbar
+        + `<p class="pmg-result" data-pm-result aria-live="polite">${_esc(_pmGridResultText(shownCount, view))}</p>`
+        + `<div class="pmg-cards">${cards}</div>`
+        + `<div class="pmg-empty" data-pm-empty${shownCount ? ' hidden' : ''}>
+             <p class="pmg-empty-title" data-pm-empty-title>${_esc(e.title)}</p>
+             <p class="pmg-empty-sub" data-pm-empty-sub>${_esc(e.sub)}</p>
+             <button type="button" class="pmg-btn" data-pm-clear-search${e.clear ? '' : ' hidden'}>Clear search</button>
+           </div>`;
+
     if (!grid._handlerAttached) {
         grid._handlerAttached = true;
-        grid.addEventListener('click', e => {
-            const btn  = e.target.closest('[data-pm-action]');
+        grid.addEventListener('click', ev => {
+            const f = ev.target.closest('[data-pm-filter]');
+            if (f) {
+                _pmGridView = { filter: f.getAttribute('data-pm-filter'), q: '' };
+                const input = grid.querySelector('[data-pm-search]');
+                if (input) input.value = '';
+                _pmCloseCardMenus(grid);
+                _pmApplyGridView(grid);
+                return;
+            }
+            if (ev.target.closest('[data-pm-clear-search]')) {
+                _pmGridView = { ..._pmGridView, q: '' };
+                const input = grid.querySelector('[data-pm-search]');
+                if (input) { input.value = ''; input.focus(); }
+                _pmApplyGridView(grid);
+                return;
+            }
+            const btn  = ev.target.closest('[data-pm-action]');
             if (!btn) return;
+            const action = btn.getAttribute('data-pm-action');
+            if (action === 'menu') { _pmToggleCardMenu(btn); return; }
+            _pmCloseCardMenus(grid);
             const card = btn.closest('[data-pm-id]');
             if (!card) return;
             const id   = card.getAttribute('data-pm-id');
             const p    = _pmProjects.find(x => x.id === id);
             if (!p) return;
-            switch (btn.getAttribute('data-pm-action')) {
+            switch (action) {
                 case 'edit':   pmEditProject(p);     break;
                 case 'delete': pmDeleteProject(p.id); break;
                 case 'open':   pmOpenProject(p);     break;
                 case 'partner-agreement': _pmViewPartnerAgreement(p); break;
             }
         });
+        grid.addEventListener('input', ev => {
+            if (!ev.target.matches || !ev.target.matches('[data-pm-search]')) return;
+            _pmGridView = { ..._pmGridView, q: ev.target.value };
+            _pmCloseCardMenus(grid);
+            _pmApplyGridView(grid);
+        });
+        // Escape closes an open ⋯ menu and puts focus back on its button.
+        grid.addEventListener('keydown', ev => {
+            if (ev.key !== 'Escape') return;
+            const wrap = ev.target.closest && ev.target.closest('.pmg-menu-wrap.is-open');
+            if (!wrap) return;
+            _pmCloseCardMenus(grid);
+            const b = wrap.querySelector('[data-pm-action="menu"]');
+            if (b) b.focus();
+        });
+        // A click anywhere else closes an open ⋯ menu.
+        document.addEventListener('click', ev => {
+            if (ev.target.closest && ev.target.closest('.pmg-menu-wrap')) return;
+            _pmCloseCardMenus(grid);
+        });
     }
-    if (window.lucide) lucide.createIcons();
 }
 
 window.pmOpenProject = function(p) {

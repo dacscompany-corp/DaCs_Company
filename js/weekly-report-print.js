@@ -187,7 +187,7 @@
     });
     var period = dayKey ? D.wrDayLabel(dayKey) + ' ' + dayKey.slice(0, 4) : D.wrWeekLabel(ctx.weekStart);
     var pname = project.name || '—';
-    var sys = project.system === 'pm' ? 'Project Management' : 'Project Control';
+    var sys = project.system === 'pm' ? 'Project Management' : project.system === 'office' ? 'Office' : 'Project Control';
     var b = '<div class="wr-band"><div><div class="wr-band-kicker">' + esc(String(project.name == null ? '' : project.name).toUpperCase()) + ' · OFFICE REPORT</div>' +
       '<h1>' + (dayKey ? 'Daily' : 'Weekly') + ' Progress <span>Report</span></h1>' +
       '<p class="wr-band-sub">' + esc(sys) + ' · ' + esc(period) + ' · Assembled ' + esc(manilaStamp(ctx.generatedAt)) + '</p></div>' +

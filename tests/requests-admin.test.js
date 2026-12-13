@@ -305,7 +305,7 @@ test('Item history is wired into the Requests section', () => {
   ok(core > 0 && hist > core, 'the history script loads after the core');
   // requests-admin.css changed again by the Requests Queue update (PR #48, 25 Nov 2026), then by Work Readiness (29 Nov 2026),
   // then by the video-layout Scopes page (1 Dec 2026).
-  ok(html.includes('css/requests-admin.css?v=20261201d') && html.includes('js/requests-admin-history.js?v=20261116b'), 'cache-busted');
+  ok(html.includes('css/requests-admin.css?v=20261210a') && html.includes('js/requests-admin-history.js?v=20261116b'), 'cache-busted');
   const start = nav.indexOf("id: 'requests'");
   const block = nav.slice(start, nav.indexOf(']', start));
   ok(block.includes("{ view: 'reqHistory'"), 'PRIMARY_NAV Requests lists reqHistory');
@@ -459,7 +459,7 @@ test('requestNextStep: a button only for exactly one existing next step', () => 
   s = ra.requestNextStep(req({ lines: [line({ position: 2, open_conflicts: [{ id: 'k' }] })] }), today);
   eq(s, { text: 'One item has an offline edit that needs your decision. Choose Apply or Keep on item 3.', label: null, act: null });
   s = ra.requestNextStep(req({ lines: [line({ unit: 'gal', portions: [portion({ id: 'p9', arranged: true, quantity: 4, pending_reduction: 2 })] })] }), today);
-  eq(s, { text: '4 gal was arranged; the request now needs 2 gal less. Say what happened to the order.', label: 'Resolve reduction…', act: { act: 'reduction', portion: 'p9', line: 'l' } });
+  eq(s, { text: '4 gal was arranged; the request now needs 2 gal less. Say what happened to the order.', label: 'Resolve reduction', act: { act: 'reduction', portion: 'p9', line: 'l' } });
   eq(ra.requestNextStep(req({ lines: [line({ portions: [portion({ arranged: true })] })] }), today), null);
   eq(ra.requestNextStep(req({ status: 'cancelled' }), today), null);
 });
@@ -496,7 +496,8 @@ test('one request keeps every action, now in the panel', () => {
     'pr_office_change_quantity', 'pr_office_cancel_line', 'pr_office_resolve_conflict', 'pr_office_match_item',
     'pr_office_batches', 'pr_office_catalog'])
     ok(d.includes("RA.rpc('" + r + "'"), 'missing RPC ' + r);
-  for (const s of ['Mark arranged', 'Move…', 'Undo arranged', 'Resolve reduction…', 'Change quantity…', 'Cancel item…',
+  // Button labels lost their '…' in the design B redesign (owner, 10 Dec 2026).
+  for (const s of ['Mark arranged', "lineBtn('Move'", 'Undo arranged', "lineBtn('Resolve reduction'", "lineBtn('Change quantity'", "lineBtn('Cancel item'",
     'Still needed', 'Why urgent', 'Drafted on phone', 'Offline edit needs a decision.', 'The supplier order was reduced',
     'Kept the full order — the extra is surplus', 'Missing? Add it in Requests → Catalogue first.', 'No history yet.'])
     ok(d.includes(s), 'missing: ' + s);
@@ -508,7 +509,7 @@ test('one request keeps every action, now in the panel', () => {
 test('one request: What to do now uses the real button, and start presses only that', () => {
   const d = src('js/requests-admin-detail.js');
   ok(/RA\.requestNextStep\(req, today\)/.test(d), 'the fresh request decides');
-  ok(/SV\.nextStep\(/.test(d) && /step:/.test(d), 'the box is drawn');
+  ok(/SV\.nextStep\(/.test(d) && /'<aside class="req-b-side">' \+ progress \+\s+\(stepHtml \|\|/.test(d), 'the box is drawn, in the side panel (design B)');
   ok(/data-act="' \+ esc\(step\.act\.act\) \+ '"/.test(d), 'its button carries the same data-act as the real one');
   ok(/hooks\.start[\s\S]{0,200}querySelector\('\.sv-step \[data-act\]'\)/.test(d), 'start presses the box button only');
 });

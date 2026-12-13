@@ -88,6 +88,7 @@
     transition: border-color .15s;
 }
 .wr-duty:hover, .wr-duty:focus-visible { border-color: #1A5C3A; outline: none; }
+.wr-duty--ro, .wr-duty--ro:hover { border-color: #E5E5E5; cursor: default; }
 .wr-duty:focus-visible { box-shadow: 0 0 0 3px #EAF2EC; }
 .wr-duty-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .wr-duty-pos { font-weight: 600; font-size: 17px; overflow-wrap: anywhere; }

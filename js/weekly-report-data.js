@@ -107,18 +107,19 @@
     return [];
   }
 
-  function wrProjectKey(system, id) { return (system === 'pm' ? 'pm:' : 'pc:') + id; }
+  function wrProjectKey(system, id) { return (system === 'pm' ? 'pm:' : system === 'office' ? 'office:' : 'pc:') + id; }
 
   // A deleted project leaves a null id, so key by its saved name (then by the
   // record) rather than letting every deleted project collapse into one.
-  function projRef(system, folderId, pmId, name, recordId) {
-    var id = folderId != null ? folderId : pmId;
+  function projRef(system, folderId, pmId, name, recordId, officeId) {
+    var id = system === 'office' ? officeId : (folderId != null ? folderId : pmId);
+    if (id === undefined) id = null;
     if (system == null && id == null) return null;
     var key;
     if (id != null) key = wrProjectKey(system, id);
     else {
       var nm = String(name == null ? '' : name).trim().toLowerCase();
-      key = (system === 'pm' ? 'pm' : 'pc') + (nm ? ':name:' + nm : ':record:' + recordId);
+      key = (system === 'pm' ? 'pm' : system === 'office' ? 'office' : 'pc') + (nm ? ':name:' + nm : ':record:' + recordId);
     }
     return { key: key, system: system, id: id, name: name };
   }
@@ -126,8 +127,8 @@
   function wrEntry(record, person) {
     if (!record || record.status !== 'complete') return null;
     person = person || {};
-    var project = projRef(record.timeout_project_system, record.timeout_folder_id, record.timeout_pm_project_id, record.timeout_project_name, record.id);
-    var tin = projRef(record.timein_project_system, record.timein_folder_id, record.timein_pm_project_id, record.timein_project_name, record.id);
+    var project = projRef(record.timeout_project_system, record.timeout_folder_id, record.timeout_pm_project_id, record.timeout_project_name, record.id, record.timeout_office_id);
+    var tin = projRef(record.timein_project_system, record.timein_folder_id, record.timein_pm_project_id, record.timein_project_name, record.id, record.timein_office_id);
     var photos = wrPhotos(record);
     var note = record.timeout_description;
     return {
@@ -368,7 +369,7 @@
     wrManilaTodayKey: wrManilaTodayKey, wrAddDays: wrAddDays, wrWeekStart: wrWeekStart, wrWeekDays: wrWeekDays,
     wrTime: wrTime, wrDayLabel: wrDayLabel, wrWeekLabel: wrWeekLabel, wrHoursText: wrHoursText,
     wrWorkerNo: wrWorkerNo, wrTrade: wrTrade, wrDayStatus: wrDayStatus, wrPhotos: wrPhotos,
-    wrProjectKey: wrProjectKey, wrEntry: wrEntry, wrBuildEmployees: wrBuildEmployees,
+    wrProjectKey: wrProjectKey, wrEntry: wrEntry, projRef: projRef, wrBuildEmployees: wrBuildEmployees,
     wrBuildProjects: wrBuildProjects, wrNumberPhotos: wrNumberPhotos, wrCoverage: wrCoverage, wrFilterEmployees: wrFilterEmployees
   };
   root.WeeklyReportData = api;

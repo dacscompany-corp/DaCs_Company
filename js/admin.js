@@ -117,11 +117,19 @@ function checkAuthState() {
 
                     // OJT intern (0129): this account's own switch. False on any
                     // error (before 0129 is applied, or no answer).
+                    // One retry if the first call errors, so a blip does not leave an
+                    // OJT account with edit buttons for the whole session.
                     window.currentIsOjt = false;
-                    try {
-                        const { data: ojtMe } = await window.sbClient.rpc('ojt_me');
+                    {
+                        let ojtMe = null;
+                        for (let attempt = 0; attempt < 2 && ojtMe === null; attempt++) {
+                            try {
+                                const r = await window.sbClient.rpc('ojt_me');
+                                if (!r.error) ojtMe = r.data;
+                            } catch (_) { /* try once more, then not an OJT account */ }
+                        }
                         window.currentIsOjt = ojtMe === true;
-                    } catch (_) { /* not an OJT account */ }
+                    }
                 }
             } catch (e) {
                 console.warn('Could not fetch user role:', e);

@@ -21,6 +21,7 @@ const receiptsCtx = { window: receiptsWindow, console, Date, Number, String, Pro
 vm.createContext(receiptsCtx);
 vm.runInContext(fs.readFileSync('js/billing-receipts.js', 'utf8'), receiptsCtx);
 const receipts = receiptsWindow.BillingReceipts;
+ctx.window.BillingReceipts = receipts;   // as in admin.html: Download PDF comes from the receipts module
 
 const REQUEST = { percent: 10, amount: 660000 };
 const render = (budget, request = REQUEST) => ctx._pcBillingRequestHTML({ name: '<Project>', id: 'f' },
@@ -39,7 +40,7 @@ assert.match(render(1000), /10% of Project Budget.*₱660,000\.00/);
 assert.match(render(1000, { percent: 12.5, amount: 275000 }), /12\.5% of Project Budget.*₱275,000\.00/);
 assert(render(1000).indexOf('Requested this billing') < render(1000).indexOf('<table'), 'the request comes before the breakdown');
 // Design 1b: one formal page.
-assert.doesNotMatch(render(1000), /Requested from|____/, 'no client on record: the Requested from box is left out');
+assert.doesNotMatch(render(1000), /Requested to|____/, 'no client on record: the Requested to box is left out');
 assert.match(render(1000, { ...REQUEST, preparedBy: 'Ana <b>Cruz</b>' }), /<div class="line">Ana &lt;b&gt;Cruz&lt;\/b&gt;<\/div>/, 'the typed name sits on the signature line, escaped');
 assert.match(render(1000), /<div class="line"><\/div>/, 'left blank, the line is signed by hand');
 for (const text of ['Date issued', 'Billing breakdown', 'No.', 'Prepared by', 'Signature over printed name', 'Generated ']) {
@@ -50,10 +51,54 @@ assert.doesNotMatch(render(1000), /Received by|Percentages use/, 'design 1b has 
 assert.match(render(1000), /print-color-adjust:exact/, 'the shaded box must survive Save as PDF');
 assert.match(render(1000), /@media print\{.*\.toolbar\{display:none\}/, 'the print button never prints');
 assert.match(render(1000), /@media print\{.*\.sigs,\.foot,\.bk tr\{break-inside:avoid\}/, 'the signature and footer never split across pages');
+assert.match(render(1000), /@media print\{.*\.page\{[^}]*min-height:275mm/, 'on paper the page fills the A4 sheet, so Prepared by sits at the bottom');
+assert.match(render(1000), /\.spacer\{flex:1/, 'the spacer takes the free space above Prepared by');
+// Download PDF (11 Dec 2026): the receipt's download, beside Print / Save PDF.
+assert.match(render(1000), /<button type="button" id="dlPdf">Download PDF<\/button><button type="button" class="ghost" onclick="window\.print\(\)">Print \/ Save PDF<\/button>/, 'both buttons');
+assert(render(1000).includes(receipts.downloadPdfScript('Billing Request - Project')), 'the shared download, named after the project (unsafe characters dropped)');
+assert.match(render(1000), /@media print\{.*\.toolbar\{display:none\}/, 'neither button prints');
+assert.match(render(1000), /body\.pdf \.page\{width:794px;max-width:none;min-height:1118px;margin:0;padding:38px/, 'the file is one A4 sheet with the paper margins');
+assert.match(render(1000), /body\.pdf \.sigs,body\.pdf \.foot,body\.pdf \.bk tr\{break-inside:avoid\}/, 'the file gets the same tight rules as the printed page');
+const noReceipts = (() => { const saved = ctx.window.BillingReceipts; delete ctx.window.BillingReceipts;
+  try { return render(1000); } finally { ctx.window.BillingReceipts = saved; } })();
+assert(!noReceipts.includes('dlPdf') && noReceipts.includes('window.print()'), 'without the receipts module: no dead Download button, Print still works');
+assert(!noReceipts.includes('class="pay"') && noReceipts.includes('Total Allocated'), 'without the receipts module: no Payment details box, the rest still prints');
 const withBillings = n => ctx._pcBillingRequestHTML({ name: 'P', id: 'f' }, Array.from({ length: n }, (_, i) =>
   ({ id: 'p' + i, fundingType: 'progress', billingNumber: i + 1, month: 'November', year: 2026, monthlyBudget: 1000 })), REQUEST);
-assert.doesNotMatch(withBillings(5), /\.bk small\{display:inline/, 'up to 5 billings keep the two-line rows on paper');
-assert.match(withBillings(6), /@media print\{.*\.bk small\{display:inline/, 'longer lists go on one line so the request stays on one sheet');
+// Payment details takes room (owner's layout, 14 Dec 2026), so lists go on one line from 4 billings.
+assert.doesNotMatch(withBillings(3), /\.bk small\{display:inline/, 'up to 3 billings keep the two-line rows on paper');
+assert.match(withBillings(3), /@media print\{.*\.pay-qr\{width:120px\}/, 'and the full-size card');
+assert.match(withBillings(4), /@media print\{.*\.bk small\{display:inline/, 'longer lists go on one line so the request stays on one sheet');
+assert.match(withBillings(4), /@media print\{.*\.pay-qr\{width:90px\}/, 'with a smaller card');
+
+// The owner's layout (14 Dec 2026), the same as Project Management's: Billing No., no second
+// title lines, Requested to with the client's company, Payment details and the e-signature.
+assert(render(1000).includes('<th scope="col" class="no">Billing No.</th><th scope="col">Billing</th><th scope="col">Amount</th>'), 'Billing No. heads the first column');
+assert(!render(1000).includes('>No.</th>'), 'no bare No. heading');
+assert(render(1000).includes('.bk .no{width:1%;white-space:nowrap}'), 'as wide as its heading');
+assert(render(1000).includes('<div class="titlebar"><div><h1>Billing Request</h1></div>'), 'nothing under the title');
+assert(render(1000).includes('<div class="sec eb g">Billing breakdown</div>'), 'the table keeps its heading');
+const client = { name: 'P', id: 'f', clientName: 'Client', clientEmail: 'c@x.test' };
+const oneBilling = [{ id: 'p', fundingType: 'progress', billingNumber: 1, month: 'November', year: 2026, monthlyBudget: 1000 }];
+assert(ctx._pcBillingRequestHTML(client, oneBilling, { ...REQUEST, company: ' Matt19 Food and Beverage House ' })
+  .includes('<div class="eb">Requested to</div><div class="n">Client</div><div class="d">Matt19 Food and Beverage House</div>'), 'the typed company under the name');
+assert(ctx._pcBillingRequestHTML(client, oneBilling, REQUEST).includes('<div class="n">Client</div><div class="d">c@x.test</div>'), 'none typed: the email, as before');
+assert(ctx._pcBillingRequestHTML(client, oneBilling, { ...REQUEST, company: '<b>' }).includes('<div class="d">&lt;b&gt;</div>'), 'escaped');
+const paid = render(1000);
+assert(paid.includes(receipts.requestPayBoxHTML()), 'the shared Payment details box');
+for (const text of ['<dt>Bank</dt><dd>BDO</dd>', '<dt>Account name</dt><dd>CRISTHER DACOME</dd>', '<dt>Account no.</dt><dd>013570037929</dd>']) {
+  assert(paid.includes(text), 'Payment details: ' + text);
+}
+assert(paid.indexOf('Total Allocated') < paid.indexOf('class="pay"') && paid.indexOf('class="pay"') < paid.indexOf('class="sigs"'), 'between the table and Prepared by');
+assert(paid.includes(receipts.requestExtrasCSS), 'with its screen rules');
+assert(/\.line\{position:relative;/.test(paid), 'the name is drawn over the signature\'s lower edge');
+receiptsWindow.location.origin = 'https://example.test';
+try {
+  const pictures = render(1000);
+  assert(pictures.includes('<img class="pay-qr" alt="BDO InstaPay QR code" src="https://example.test/assets/images/bdo-instapay-qr.png?v='), 'the InstaPay card');
+  assert(pictures.includes('<div class="eb">Prepared by</div><img class="esign" alt="" src="https://example.test/assets/images/E-Sign.jpg?v='), 'the e-signature above the name');
+} finally { receiptsWindow.location.origin = ''; }
+assert(!paid.includes('<img'), 'no page address: no pictures, the words stay');
 assert.match(render(1000), /<h1>Billing Request<\/h1>/);
 assert.match(render(1000), /Please release the next billing funds/);
 assert.doesNotMatch(render(1000), /Acknowledgement Receipt|I acknowledge/);
@@ -117,7 +162,7 @@ async function testLoadingPath() {
     };
     vm.createContext(env);
     vm.runInContext(NAMES + '\n' + source.slice(start, end) + '\n' + realPrintSource, env);
-    await env._pcPrintBillingRequest({ id: 'abcdef123', code: 'STALE', location: 'STALE' }, 'percent' in options ? options.percent : 10, options.preparedBy);
+    await env._pcPrintBillingRequest({ id: 'abcdef123', code: 'STALE', location: 'STALE' }, 'percent' in options ? options.percent : 10, options.preparedBy, options.company);
     assert.equal(writes, 0, 'request never writes business data');
     return { html, closed, opened, reads };
   }
@@ -127,10 +172,13 @@ async function testLoadingPath() {
   assert.match(all.html, /FLD-ABCDEF/);
   assert.match(all.html, /Quezon City/);
   assert.match(all.html, /Client &lt;Name&gt;/);
-  assert.match(all.html, /Requested from/, 'a client on record is still named');
+  assert.match(all.html, /Requested to/, 'a client on record is still named');
   assert.match(all.html, /client@example\.test/, 'the client email shows under the name');
+  assert.match((await run({ company: 'Matt19 Food and Beverage House' })).html, /<div class="d">Matt19 Food and Beverage House<\/div>/, 'the company typed in the window reaches the page');
   assert.match(all.html, /Reference<\/span><span>FLD-ABCDEF/, 'the project code is the reference');
-  assert.match(all.html, /DAC/);
+  // Still a DAC'S page (the account holder's surname has "DAC" in it, so look for the company's name).
+  assert.match(all.html, /DAC’S BUILDING DESIGN SERVICES/, 'the DAC\'S letterhead');
+  assert.match(all.html, /DAC'S Building Design Services · Billing Request/, 'and the DAC\'S footer');
   assert.match(all.html, /Progress Billing #1<small>November 2026<\/small><\/th><td>₱1,000\.00/, 'amounts come from the budgets table');
   assert.match(all.html, /Total Allocated<\/th><td>₱2,000\.00/);
   assert(all.html.indexOf('Progress Billing #2') < all.html.indexOf('Progress Billing #1'), 'date order on real rows');
@@ -168,7 +216,7 @@ async function testSettingThePercentage() {
       } }; } }; } } };
     vm.createContext(env);
     vm.runInContext(realPrintSource, env);
-    env._pcPrintBillingRequest = (project, percent, preparedBy) => printed.push([project.id, percent, preparedBy]);
+    env._pcPrintBillingRequest = (project, percent, preparedBy, company) => printed.push([project.id, percent, preparedBy, company]);
     await env._pcStartBillingRequest({ id: 'f', name: 'Sample Residence' }, 5940000);
     return { asked, printed, alerts, reads };
   }
@@ -178,8 +226,9 @@ async function testSettingThePercentage() {
   assert.equal(ok.asked[0].contract, 6600000);
   assert.equal(ok.asked[0].allocated, 5940000);
   assert.equal(ok.asked[0].projectName, 'Sample Residence');
-  ok.asked[0].onContinue(10, 'Ana Cruz');
-  assert.deepEqual(ok.printed, [['f', 10, 'Ana Cruz']], 'the page opens with the percentage and name set');
+  assert.equal(ok.asked[0].companyKey, 'dacs.billingRequest.company.pc.f', 'the window asks for the company, kept per project');
+  ok.asked[0].onContinue(10, 'Ana Cruz', 'Matt19 Food and Beverage House');
+  assert.deepEqual(ok.printed, [['f', 10, 'Ana Cruz', 'Matt19 Food and Beverage House']], 'the page opens with the percentage, name and company set');
   const staff = await start({ role: 'staff', contract: 6600000 });
   assert.equal(staff.asked.length, 0, 'staff get nothing');
   assert.equal(staff.reads, 0, 'staff never even load the contract');

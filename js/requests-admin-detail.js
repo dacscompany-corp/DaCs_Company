@@ -34,39 +34,35 @@
         return '<button class="req-lbtn' + (kind ? ' req-lbtn--' + kind : '') + '" type="button" ' + attrs + '>' + label + '</button>';
     }
 
+    // Request design B (owner's pick, 10 Dec 2026): each weekly portion is one
+    // checklist row under its item — a tick when arranged, its dates and
+    // quantity, who arranged it, and its own buttons.
     function portionList(line) {
         const open = line.status === 'open';
         return (line.portions || []).map(p => {
             const pending = Number(p.pending_reduction) > 0;
             const actions = [];
             if (pending) {
-                actions.push(lineBtn('Resolve reduction…', 'data-act="reduction" data-portion="' + esc(p.id) + '" data-line="' + esc(line.id) + '"', 'warn'));
+                actions.push(lineBtn('Resolve reduction', 'data-act="reduction" data-portion="' + esc(p.id) + '" data-line="' + esc(line.id) + '"', 'warn'));
             }
             if (open && !p.arranged) {
                 actions.push(lineBtn('Mark arranged', 'data-act="arrange" data-portion="' + esc(p.id) + '"', 'primary'));
-                actions.push(lineBtn('Move…', 'data-act="move" data-portion="' + esc(p.id) + '" data-line="' + esc(line.id) + '"'));
+                actions.push(lineBtn('Move', 'data-act="move" data-portion="' + esc(p.id) + '" data-line="' + esc(line.id) + '"'));
             }
             if (p.arranged && !pending) {
                 actions.push(lineBtn('Undo arranged', 'data-act="unarrange" data-portion="' + esc(p.id) + '"'));
             }
-            const tags = (p.arranged
-                    ? '<span class="att-pill att-pill--done">Arranged</span>'
-                    : '<span class="att-pill att-pill--working">Not yet</span>') +
+            const status = (p.arranged
+                    ? '<div class="req-b-st is-done">Arranged</div><div class="req-b-by" title="' + esc(RA.formatManila(p.arranged_at)) + '">by ' + esc(p.arranged_by_name || '—') +
+                        (p.arranged_at ? ' · ' + esc(RA.formatDay(RA.manilaDayKey(Date.parse(p.arranged_at)))) : '') + '</div>'
+                    : '<div class="req-b-st">Not yet</div>') +
                 (pending ? '<span class="att-pill att-pill--abandoned">Reduction −' + esc(RA.formatQty(p.pending_reduction)) + ' ' + esc(line.unit) + '</span>' : '');
-            const facts = p.arranged
-                ? '<dl class="req-line-facts"><div><dt>Arranged</dt><dd>Arranged by ' + esc(p.arranged_by_name || '—') + ' · ' + esc(RA.formatManila(p.arranged_at)) + '</dd></div></dl>'
-                : '';
-            return '<div class="req-line req-line--portion">' +
-                '<div class="req-line-head">' +
-                  '<div class="req-line-title">' +
-                    '<div class="req-line-t">Weekly portion · Cutoff ' + esc(RA.cutoffLabel(p.cutoff_at)) + '</div>' +
-                    '<div class="req-line-s">Buy ' + esc(RA.formatDay(p.purchase_on)) + ' → Deliver ' + esc(RA.formatDay(p.delivery_on)) +
-                      ' · Quantity ' + esc(RA.formatQty(p.quantity)) + ' ' + esc(line.unit) + '</div>' +
-                  '</div>' +
-                  '<div class="req-line-tags">' + tags + '</div>' +
-                '</div>' +
-                facts +
-                (actions.length ? '<div class="req-line-acts">' + actions.join('') + '</div>' : '') +
+            return '<div class="req-b-por' + (p.arranged ? ' is-done' : '') + '">' +
+                '<span class="req-b-tick" aria-label="' + (p.arranged ? 'Arranged' : 'Not arranged yet') + '">' + (p.arranged ? '✓' : '') + '</span>' +
+                '<div><div class="req-b-por-t">Cutoff ' + esc(RA.cutoffLabel(p.cutoff_at)) + '</div>' +
+                  '<div class="req-b-por-s">Buy ' + esc(RA.formatDay(p.purchase_on)) + ' → Deliver ' + esc(RA.formatDay(p.delivery_on)) + '</div></div>' +
+                '<div class="req-b-stat"><div class="req-b-qty">' + esc(RA.formatQty(p.quantity)) + ' ' + esc(line.unit) + '</div>' + status + '</div>' +
+                '<div class="req-b-acts">' + actions.join('') + '</div>' +
                 '</div>';
         }).join('');
     }
@@ -150,35 +146,38 @@
         const acts = conflictButtons(line)
             .concat([lineBtn(line.catalog_item_id ? 'Change' : 'Match', 'data-act="match" data-line="' + esc(line.id) + '"')])
             .concat(open ? [
-                lineBtn('Change quantity…', 'data-act="qty" data-line="' + esc(line.id) + '"'),
-                lineBtn('Cancel item…', 'data-act="cancel" data-line="' + esc(line.id) + '"', 'warn'),
+                lineBtn('Change quantity', 'data-act="qty" data-line="' + esc(line.id) + '"'),
+                lineBtn('Cancel item', 'data-act="cancel" data-line="' + esc(line.id) + '"', 'warn'),
             ] : []);
-        return '<div class="req-line' + (st === 'cancelled' ? ' is-cancelled' : '') + '">' +
-            '<div class="req-line-head">' +
-              '<div class="req-line-title">' +
-                '<div class="req-line-t">' + (line.position + 1) + ' · ' + esc(line.description) + '</div>' +
-                '<div class="req-line-s">' + esc(kindLabel(line.kind)) + (line.spec ? ' · ' + esc(line.spec) : '') + ' · ' + esc(line.unit) +
+        return '<div class="req-b-item' + (st === 'cancelled' ? ' is-cancelled' : '') + '">' +
+            '<div class="req-b-head">' +
+              '<span class="req-b-no">' + (line.position + 1) + '</span>' +
+              '<div class="req-b-title">' +
+                '<div class="req-b-t">' + esc(line.description) + '</div>' +
+                '<div class="req-b-s">' + esc(kindLabel(line.kind)) + (line.spec ? ' · ' + esc(line.spec) : '') + ' · ' + esc(line.unit) +
                   (line.category ? ' · ' + esc(line.category) : '') + '</div>' +
               '</div>' +
-              '<div class="req-line-tags">' +
+              '<div class="req-b-need"><small>Still needed</small><strong>' + esc(RA.formatQty(line.needed)) + ' ' + esc(line.unit) + '</strong></div>' +
+              '<div class="req-b-tags">' +
                 '<span class="att-pill ' + RA.STATE_PILL[st] + '">' + esc(RA.STATE_LABEL[st]) + '</span>' +
                 (line.urgent ? '<span class="att-pill att-pill--abandoned">URGENT · by ' + esc(RA.formatDay(line.needed_by)) + '</span>' : '') +
               '</div>' +
             '</div>' +
-            conflictNotes(line) +
-            '<dl class="req-line-facts">' +
-              fact('Still needed', esc(RA.formatQty(line.needed)) + ' ' + esc(line.unit)) +
-              fact('Catalogue', catalog) +
-              (line.ref_label ? fact('Requested again from', esc(line.ref_label)) : '') +
-              (line.intended_member_name ? fact('For', esc(line.intended_member_name)) : '') +
-              (line.urgent ? fact('Why urgent', esc(line.urgent_reason)) : '') +
-              (line.notes ? fact('Notes', esc(line.notes)) : '') +
-            '</dl>' +
-            slotHtml(line, (scopes || {})[line.id]) +
-            (linePhotos.length ? '<div class="req-photos">' + linePhotos.map(photoImg).join('') + '</div>' : '') +
-            '<div class="req-line-acts">' + acts.join('') + '</div>' +
+            '<div class="req-b-more">' +
+              conflictNotes(line) +
+              '<dl class="req-b-facts">' +
+                fact('Catalogue', catalog) +
+                (line.ref_label ? fact('Requested again from', esc(line.ref_label)) : '') +
+                (line.intended_member_name ? fact('For', esc(line.intended_member_name)) : '') +
+                (line.urgent ? fact('Why urgent', esc(line.urgent_reason)) : '') +
+                (line.notes ? fact('Notes', esc(line.notes)) : '') +
+              '</dl>' +
+              slotHtml(line, (scopes || {})[line.id]) +
+              (linePhotos.length ? '<div class="req-photos">' + linePhotos.map(photoImg).join('') + '</div>' : '') +
+              '<div class="req-b-line-acts">' + acts.join('') + '</div>' +
             '</div>' +
-            portionList(line);
+            portionList(line) +
+            '</div>';
     }
 
     function photoImg(ph) {
@@ -431,7 +430,7 @@
         }
 
         const sections = [];
-        // Overdue shows in the pills and the Summary; a notice only when
+        // Overdue shows in the pills and the progress card; a notice only when
         // "What to do now" is about something else and does not say it.
         if (overdue && state !== 'arranged' && state !== 'cancelled') {
             const late = Math.round((Date.parse(today + 'T00:00:00Z') - Date.parse(sum.neededBy + 'T00:00:00Z')) / DAY_MS);
@@ -440,42 +439,64 @@
                 sections.push(SV.notice('red', 'alarm-clock', 'Overdue ' + late + (late === 1 ? ' day' : ' days'), esc(sentence)));
             }
         }
-        // Summary (v5 facts table): how many items, and how many in each state.
+        // Request design B (owner's pick, 10 Dec 2026): the checklist (every item
+        // and its weekly portions) on the left; progress, What to do now, the
+        // worker's note and the details on the right.
         const needing = lines.filter((l, i) => l.urgent && l.needed_by && ['unarranged', 'partly', 'conflict', 'reduction'].includes(states[i]));
         const lateLines = needing.filter(l => l.needed_by < today).length;
-        const num = n => n ? String(n) : '';
-        sections.push(SV.section('Summary', SV.facts([
-            ['Items', String(lines.length)],
-            ['Overdue', num(lateLines)],
-            ['Urgent', num(needing.length - lateLines)],
-            ['To resolve', num(count('conflict', 'reduction'))],
-            ['To arrange', num(count('unarranged', 'partly'))],
-            ['Arranged', num(count('arranged'))],
-            ['Cancelled', num(count('cancelled'))],
-        ])));
-        if (req.note) sections.push(SV.section('Note from the worker', '<p class="sv-text">' + esc(req.note) + '</p>'));
-        sections.push(SV.section('Items (' + lines.length + ')',
-            '<div class="req-lines">' + lines.map(l => lineCard(l, photos, scopes)).join('') + '</div>'));
-        sections.push(SV.section('Facts', SV.facts([
-            ['Requested by', '<strong>' + esc(req.requester_name) + '</strong>'],
-            ['Project', esc(req.project_name)],
-            ['Work', esc(req.work_name)],
-            ['Team', esc(teamLabel)],
-            ['Received', esc(when(req.received_at))],
-            ['Drafted on phone', req.drafted_at ? esc(when(req.drafted_at)) : ''],
-        ])));
-        if (requestPhotos.length) sections.push(SV.section('Photos', '<div class="req-photos">' + requestPhotos.map(photoImg).join('') + '</div>'));
-        sections.push(historySection(req));
+        const live = lines.filter(l => l.status !== 'cancelled');
+        const allPortions = [].concat(...live.map(l => l.portions || []));
+        const doneP = allPortions.filter(x => x.arranged).length;
+        const pct = allPortions.length ? Math.round(doneP / allPortions.length * 100) : 0;
+        const chip = (n, label, tone) => '<span class="req-b-chip' + (n ? ' is-' + tone : '') + '">' + n + ' ' + label + '</span>';
+        const progress =
+            '<div class="req-b-prog' + (state === 'arranged' ? ' is-done' : '') + '">' +
+              '<div class="req-b-prog-k">' + (state === 'arranged' ? 'All arranged' : 'Arranged') + '</div>' +
+              '<div class="req-b-prog-v"><strong>' + doneP + ' of ' + allPortions.length + '</strong> <span>portion' + (allPortions.length === 1 ? '' : 's') +
+                ' · ' + lines.length + ' item' + (lines.length === 1 ? '' : 's') + '</span></div>' +
+              '<div class="req-b-bar"><i style="width:' + pct + '%"></i></div>' +
+              '<div class="req-b-chips">' +
+                (lateLines ? chip(lateLines, 'overdue', 'red') : '') +
+                (needing.length - lateLines ? chip(needing.length - lateLines, 'urgent', 'red') : '') +
+                chip(count('unarranged', 'partly'), 'to arrange', 'gold') +
+                chip(count('conflict', 'reduction'), 'to resolve', 'red') +
+                chip(count('cancelled'), 'cancelled', 'grey') +
+              '</div>' +
+            '</div>';
+        const detail = (k, v) => v ? '<div class="req-b-kv"><span>' + k + '</span><span>' + v + '</span></div>' : '';
+        const side =
+            '<aside class="req-b-side">' + progress +
+              (stepHtml || (state === 'arranged' ? '<div class="req-b-ok">Every portion is arranged. Nothing to do on this request.</div>' : '')) +
+              (req.note ? '<div class="req-b-card"><div class="req-b-card-k">Note from ' + esc(req.requester_name || 'the worker') + '</div>' +
+                  '<p class="req-b-note">' + esc(req.note) + '</p></div>' : '') +
+              '<div class="req-b-card"><div class="req-b-card-k">Details</div>' +
+                detail('Requested by', '<strong>' + esc(req.requester_name) + '</strong>') +
+                detail('Project', esc(req.project_name)) +
+                detail('Work', esc(req.work_name)) +
+                detail('Team', esc(teamLabel)) +
+                detail('Received', esc(when(req.received_at))) +
+                detail('Drafted on phone', req.drafted_at ? esc(when(req.drafted_at)) : '') +
+              '</div>' +
+            '</aside>';
+        const main =
+            '<div class="req-b-main">' +
+              '<div class="req-b-listhead"><div class="req-b-h">Checklist</div><div class="req-b-hint">A tick means arranged. One row per weekly portion.</div></div>' +
+              '<div class="req-b-list">' + lines.map(l => lineCard(l, photos, scopes)).join('') + '</div>' +
+              (requestPhotos.length ? SV.section('Photos', '<div class="req-photos">' + requestPhotos.map(photoImg).join('') + '</div>') : '') +
+              historySection(req) +
+            '</div>';
+        sections.push('<div class="req-b-wrap"><div class="att-stack req-detail req-b">' + main + side + '</div></div>');
 
         SV.fill(panel, SV.panelHtml({
             kicker: 'Request · received ' + when(req.received_at),
             title: req.project_name,
             sub: [req.work_name, 'from ' + req.requester_name, teamLabel].filter(Boolean).join(' · '),
             pills: pills,
-            step: stepHtml,
             sections: sections,
             nextLabel: hooks.nextLabel,
         }));
+        const box = panel.closest('.sv-pop-box');
+        if (box) box.classList.add('sv-pop-box--wide');
 
         // stillShowing: this element is still the open pop-up's panel (not
         // closed, not replaced by another item's fresh panel) and shows this request.

@@ -1546,6 +1546,7 @@ select.att-input { cursor: pointer; }
 
 .att-pane { display: flex; flex-direction: column; gap: 18px; }
 .att-pane[hidden] { display: none; }
+.att-tabs[hidden] { display: none; }
 .att-sched .att-field { display: flex; flex-direction: column; gap: 8px; }
 .att-sched .att-field > label:not(.att-choice) { font-size: 13.5px; font-weight: 600; color: var(--att-ink); }
 
@@ -1604,6 +1605,7 @@ select.att-input { cursor: pointer; }
 .att-choice input[type="time"] { width: 150px; height: 38px; margin-left: auto; }
 .att-choice input[type="time"]:disabled { opacity: 0.45; }
 .att-choice--toggle { font-weight: 600; }
+.att-choice[hidden] { display: none; }
 
 /* The live sentence: what the settings above mean. */
 .att-sched-summary {

@@ -365,6 +365,24 @@
     }
 
     /**
+     * OJT office accounts (0129) read Attendance and write none of it: the
+     * server refuses their writes, and the screen does not offer them.
+     */
+    function attViewOnly() {
+        return typeof window !== 'undefined' && !!window.currentIsOjt &&
+               typeof currentUserRole !== 'undefined' && currentUserRole === 'staff';
+    }
+
+    /** attCanAbandon, plus: never offered to a view-only account. */
+    function attCanClose(record, todayKey) {
+        const v = attCanAbandon(record, todayKey);
+        if (v.can && attViewOnly()) {
+            return { can: false, reason: 'View only: the office closes forgotten days.' };
+        }
+        return v;
+    }
+
+    /**
      * The records the A6 panel lists: every one still on 'working'.
      *
      * Filtered on STATUS, never on a null timeout_at. Abandoning leaves
@@ -384,7 +402,7 @@
         return (records || [])
             .filter(r => r.status === 'working')
             .map(r => {
-                const v = attCanAbandon(r, todayKey);
+                const v = attCanClose(r, todayKey);
                 return Object.assign({}, r, { _closable: v.can, _reason: v.reason });
             })
             .sort((a, b) => String(a.work_date).localeCompare(String(b.work_date))
@@ -1381,9 +1399,11 @@
                         body: `Timed in at ${attTime(record.timein_at)}` +
                               (record.timein_project_name
                                 ? ` at ${record.timein_project_name}` : '') +
-                              ', and the day ended with no time out. Close it so the ' +
-                              'hours report stops waiting. Closing a day records no ' +
-                              'hours and changes no pay.'
+                              (attViewOnly()
+                                ? ', and the day ended with no time out. The office closes forgotten days.'
+                                : ', and the day ended with no time out. Close it so the ' +
+                                  'hours report stops waiting. Closing a day records no ' +
+                                  'hours and changes no pay.')
                     });
                 } else if (!record) {
                     // Nobody is absent before they are due.
@@ -1500,7 +1520,7 @@
             const site = record && record.timein_project_name;
             const hours = record && record.total_minutes !== null && record.total_minutes !== undefined
                 ? attHours(record.total_minutes) : '';
-            const closable = !!record && attCanAbandon(record, attTodayKey()).can;
+            const closable = !!record && attCanClose(record, attTodayKey()).can;
             return {
                 id: worker.id + '|' + workDate,
                 title: attWorkerName(worker),
@@ -1526,7 +1546,7 @@
 
         /** 'pc' / 'pm' → the word the owner reads it by. */
         function sourceWord(system) {
-            return system === 'pc' ? 'Costing job' : system === 'pm' ? 'Site works' : '';
+            return system === 'pc' ? 'Costing job' : system === 'pm' ? 'Site works' : system === 'office' ? 'Office' : '';
         }
 
         /**
@@ -1562,11 +1582,13 @@
                     // A day still running cannot be closed at all (attCanAbandon
                     // refuses today), so the note must not send the owner to
                     // a button that is not there.
-                    const closable = openCrew.some(c => attCanAbandon(c.record, attTodayKey()).can);
+                    const closable = openCrew.some(c => attCanClose(c.record, attTodayKey()).can);
                     const foot = openCrew.length
                         ? (closable
                             ? `${openNames} never timed out. Close the day on their card — it records no hours and changes no pay.`
-                            : `${openNames} ${openCrew.length === 1 ? 'has' : 'have'} not ` +
+                            : attViewOnly()
+                              ? `${openNames} never timed out. The office closes forgotten days.`
+                              : `${openNames} ${openCrew.length === 1 ? 'has' : 'have'} not ` +
                               'timed out yet. Nothing to do until the day is over.')
                         : closed
                             ? 'The office closed a day here because no time out was ever recorded. No hours were counted for it.'
@@ -1575,7 +1597,9 @@
                     // worker timed in at, so it always reads "N of N" -- the
                     // group confirms the crew is complete. Anyone posted here
                     // who never timed in is in the "not on site" group instead.
-                    const meta = [`${inCount} of ${inCount} crew timed in`, sourceWord(g.system), foot].filter(Boolean).join(' · ');
+                    // An Office group holds interns, not a site crew.
+                    const timedWord = g.system === 'office' ? `${inCount} of ${inCount} interns timed in` : `${inCount} of ${inCount} crew timed in`;
+                    const meta = [timedWord, sourceWord(g.system), foot].filter(Boolean).join(' · ');
                     return { title: g.name, meta: attEsc(meta), rows: g.crew.filter(c => shown.has(c)).map(cardOf) };
                 });
             const absent = rows.filter(entry => !(entry.record && entry.record.timein_project_name) && shown.has(entry));
@@ -1660,8 +1684,10 @@
                     // The SAME modal the Workers screen opens -- one code path,
                     // one set of rules. The new worker appears as "Not on site",
                     // the honest state: they exist, and they have not timed in.
+                    // OJT office accounts (0129) are view-only: no worker is added from here.
+                ].concat(attViewOnly() ? [] : [
                     { label: 'Add a worker', icon: 'user-plus', onClick: () => attOpenNewWorker(attBodyHost(), load) },
-                ],
+                ]),
                 toolbar:
                     '<select class="sv-select" data-att-site aria-label="Filter by site">' +
                       '<option value="">All sites</option>' +
@@ -1892,7 +1918,7 @@
                 : 'No time out was ever recorded, so the day counts no hours. This has ' +
                   'already been dealt with; nothing further is needed.';
 
-        const resolve = attCanAbandon(r, attTodayKey());
+        const resolve = attCanClose(r, attTodayKey());
         const resolveHtml = `<button class="att-btn att-btn--warn" type="button" id="attResolve">
                     <i data-lucide="clock"></i>Close this day</button>`;
         const closer = r.status === 'abandoned' ? await attCloserName(r.abandoned_by) : null;
@@ -2315,6 +2341,7 @@
                 onSelect: (id, panel) => { ui.sel = id; workerPanel(panel, id); },
                 onClose: () => { ui.sel = null; },
             };
+            if (attViewOnly()) delete cfg.primary;   // OJT office accounts (0129): view-only
             if (state !== 'ready') {
                 SV.render(container, Object.assign(cfg, {
                     search: false, tabs: [], groups: [],
@@ -2378,7 +2405,8 @@
                     ['Can use the app', w._active ? 'Yes — Appears in today&rsquo;s list'
                                                   : 'Switched off — Cannot time in; old records kept'],
                 ]) +
-                '<div class="wp-actions">' +
+                // OJT office accounts (0129) are view-only: every worker-management button is left out.
+                (attViewOnly() ? '' : '<div class="wp-actions">' +
                   '<button class="att-btn" type="button" data-act="edit">Edit details</button>' +
                   '<button class="att-btn' + (w._active ? ' att-btn--warn' : '') + '" type="button" data-act="toggle"' +
                     ' data-active="' + (w._active ? '1' : '0') + '">' +
@@ -2388,7 +2416,8 @@
                     '<button class="att-btn" type="button" data-act="leader">' + attEsc(attLeaderButtonLabel(w)) + '</button>' : '') +
                   (isMainOwner && w._active ?
                     '<button class="att-btn" type="button" data-act="password">Set temporary password</button>' : '') +
-                '</div>';
+                '</div>');
+            if (attViewOnly()) { attIcons(); return; }
             body.querySelector('[data-act="edit"]').addEventListener('click', () =>
                 attOpenEditWorker(attBodyHost(), w, reload));
             const leader = body.querySelector('[data-act="leader"]');
@@ -2966,10 +2995,23 @@
     function attSystemLabel(system) {
         return system === 'pc' ? 'Project Control'
              : system === 'pm' ? 'Project Management'
+             : system === 'office' ? 'Office'
              : '—';
     }
 
-    /** Stable key for a project across the two id spaces. */
+    /**
+     * The id of the place a record was clocked in or out at (side is
+     * 'timein' or 'timeout'). Three id spaces now: folders (pc),
+     * construction_projects (pm) and the Office (0129). Every place key on
+     * this website is built through here, so none can read the wrong column.
+     */
+    function attRecordPlaceId(r, side) {
+        const system = r[side + '_project_system'];
+        if (system === 'office') return r[side + '_office_id'];
+        return system === 'pc' ? r[side + '_folder_id'] : r[side + '_pm_project_id'];
+    }
+
+    /** Stable key for a project across the id spaces. */
     function attProjectKey(system, id) { return system + ':' + id; }
 
     /**
@@ -2984,7 +3026,7 @@
         try {
             const { data, error } = await window.sbClient
                 .from('attendance_records')
-                .select('timein_project_system,timein_folder_id,timein_pm_project_id')
+                .select('timein_project_system,timein_folder_id,timein_pm_project_id,timein_office_id')
                 .eq('work_date', attTodayKey());
             if (error) throw error;
             const counts = new Map();
@@ -2992,8 +3034,7 @@
                 // Two id spaces, so the key carries the system with it —
                 // a folders id and a construction_projects id could
                 // otherwise be compared and silently match nothing.
-                const id = r.timein_project_system === 'pc'
-                    ? r.timein_folder_id : r.timein_pm_project_id;
+                const id = attRecordPlaceId(r, 'timein');
                 if (!id) return;
                 const k = attProjectKey(r.timein_project_system, id);
                 counts.set(k, (counts.get(k) || 0) + 1);
@@ -3058,6 +3099,9 @@
         const SV = window.SplitView;
         _attScreen = 'attProjects';
         let rows = [], todayCounts, configs, closures, cfg, infos = [], defaultStart = '';
+        // The Office (0129): a name and a fence, nothing else. Its fence is read per active office.
+        let offices = [];
+        const officeFences = new Map();
         let state = 'loading';
         let errorText = '';
 
@@ -3094,7 +3138,13 @@
                 how: { title: 'How this page works', text: HOW },
                 selectedId: ATT_SITES_UI.sel,
                 refreshPanel: !!(o && o.refreshPanel),
-                onSelect: (id, panel) => { ATT_SITES_UI.sel = id; sitePanel(panel, id); },
+                primary: { label: 'Add office', onClick: () => SV.open('attProjects', 'office:new') },
+                onSelect: (id, panel) => {
+                    ATT_SITES_UI.sel = id;
+                    if (id === 'office:new') officeForm(panel, null);
+                    else if (String(id).indexOf('office:') === 0) officePanel(panel, id.slice(7));
+                    else sitePanel(panel, id);
+                },
                 onClose: () => { ATT_SITES_UI.sel = null; },
             };
             if (state !== 'ready') {
@@ -3134,7 +3184,7 @@
                 onTab: id => { ATT_SITES_UI.filter = id; draw(); },
                 search: { placeholder: 'Search sites', value: ATT_SITES_UI.q, onInput: v => { ATT_SITES_UI.q = v; draw(); } },
                 showing: ATT_SITES_UI.q.trim() ? 'Showing ' + list.length + ' of ' + inTab : '',
-                groups: [{ title: '', rows: list.map(i => ({
+                groups: officeGroups().concat([{ title: offices.length && ATT_SITES_UI.filter === 'all' ? 'Sites' : '', rows: list.map(i => ({
                     id: i.key,
                     title: i.p.project_name,
                     sub: i.days + ' · due ' + i.due,
@@ -3144,9 +3194,143 @@
                               tone: i.p.project_system === 'pc' ? 'check' : 'pm' }],
                     pill: i.hidden ? { text: 'Hidden from workers', tone: 'none' } : { text: 'Visible', tone: 'done' },
                     dim: i.hidden,
-                })) }],
+                })) }]),
                 empty: 'No sites match' + (ATT_SITES_UI.q.trim() ? ' “' + attEsc(ATT_SITES_UI.q.trim()) + '”' : '') + ' in this filter.',
             }));
+        }
+
+        // ── Offices (0129) ──────────────────────────────────────────
+        // A group above the sites. No working days, start time, closed dates
+        // or hide switch: an office has a name, an on/off switch and a fence.
+        function officeFenceState(o) {
+            if (!o.active) return 'off';
+            const f = officeFences.get(o.id);
+            if (f === undefined) return 'unknown';
+            // A switched-off fence refuses every intern, so it counts as no fence.
+            return f && f.latitude != null && f.longitude != null && f.enabled ? 'set' : 'none';
+        }
+
+        function officeGroups() {
+            if (ATT_SITES_UI.filter !== 'all') return [];
+            const needle = ATT_SITES_UI.q.trim().toLowerCase();
+            const mine = offices.filter(o => !needle || String(o.name || '').toLowerCase().indexOf(needle) !== -1);
+            if (!mine.length) return [];
+            return [{ title: 'Offices', rows: mine.map(o => {
+                const st = officeFenceState(o);
+                const f = officeFences.get(o.id);
+                const here = todayCounts.get(attProjectKey('office', o.id)) || 0;
+                return {
+                    id: 'office:' + o.id,
+                    title: o.name,
+                    sub: st === 'set' ? 'Fence ' + Number(f.radius_m) + ' m'
+                        : st === 'none' ? ATT_OFFICE_NO_FENCE
+                        : st === 'off' ? 'Turned off' : 'Fence not read',
+                    meta: here ? here + (here === 1 ? ' intern' : ' interns') + ' here today' : 'Nobody here today',
+                    chips: [{ text: 'Office', tone: 'check' }],
+                    pill: o.active ? { text: 'On', tone: 'done' } : { text: 'Turned off', tone: 'none' },
+                    stripe: st === 'none' ? 'red' : '',
+                    dim: !o.active,
+                };
+            }) }];
+        }
+
+        function officeMessage(e) {
+            const raw = String((e && (e.message || e.details)) || e || '');
+            if (/OFFICE_NAME_REQUIRED/.test(raw)) return 'Type a name for the office (up to 80 characters).';
+            if (/OFFICE_NAME_TAKEN/.test(raw)) return 'Another office already has this name.';
+            if (/OFFICE_NOT_FOUND/.test(raw)) return 'This office is no longer listed.';
+            if (/OJT_VIEW_ONLY/.test(raw)) return 'Your account can only view Attendance.';
+            if (/NOT_ADMIN/.test(raw)) return 'Your account is not allowed to change offices.';
+            return raw || 'Something went wrong.';
+        }
+
+        // p_active is ALWAYS passed: leaving it out would turn a turned-off
+        // office back on when it is only renamed.
+        async function officeSave(id, name, active) {
+            const res = await window.sbClient.rpc('att_office_save', {
+                p_id: id || null,
+                p_name: String(name == null ? '' : name).trim().slice(0, 80),
+                p_active: !!active
+            });
+            if (res.error) throw res.error;
+            const saved = Array.isArray(res.data) ? res.data[0] : res.data;
+            if (!saved) throw new Error('the database returned no row');
+            return saved;
+        }
+
+        function officeForm(panel, o) {
+            let savedId = o ? o.id : null;
+            SV.form(panel, {
+                kicker: 'Office',
+                title: o ? 'Rename this office' : 'Add an office',
+                sub: o ? '' : 'Interns clock in at an office, inside its fence. Set the fence after you add it.',
+                body: '<div class="att-field"><label for="attOfficeName">Name</label>' +
+                      '<input class="att-input" id="attOfficeName" name="name" type="text" maxlength="80" ' +
+                      'value="' + attEsc(o ? o.name : '') + '" placeholder="e.g. DAC\u2019s Office"></div>',
+                submitLabel: 'Save',
+                doneText: o ? 'Office renamed' : 'Office added',
+                errorMessage: officeMessage,
+                onSubmit: async f => {
+                    const name = String(f.elements.name.value || '').trim();
+                    if (!name) throw new Error('OFFICE_NAME_REQUIRED');
+                    const saved = await officeSave(o ? o.id : null, name, o ? o.active : true);
+                    savedId = saved.id;
+                },
+                onCancel: () => { if (o) officePanel(panel, o.id); else SV.closePop(); },
+                onDone: () => { ATT_SITES_UI.sel = 'office:' + savedId; reload(); },
+            });
+        }
+
+        function officePanel(panel, id) {
+            const o = offices.find(x => String(x.id) === String(id));
+            if (!o) { SV.error(panel, 'This office is no longer listed.'); return; }
+            const st = officeFenceState(o);
+            const f = officeFences.get(o.id);
+            const body = SV.page(panel, {
+                kicker: 'Office', title: o.name,
+                pills: [{ text: 'Office', tone: 'check' },
+                        o.active ? { text: 'On', tone: 'done' } : { text: 'Turned off', tone: 'none' }],
+            });
+            const here = todayCounts.get(attProjectKey('office', o.id)) || 0;
+            body.innerHTML =
+                (st === 'none' ? SV.nextStep(ATT_OFFICE_NO_FENCE,
+                    '<button class="att-btn att-btn--primary" type="button" data-office-fence>Set the fence</button>') : '') +
+                '<div class="sv-panel-sub">Interns clock in here, inside the fence. Nobody else does.</div>' +
+                SV.facts([
+                    ['Fence', st === 'set'
+                        ? attEsc(Number(f.latitude).toFixed(6) + ', ' + Number(f.longitude).toFixed(6) + ' \u00b7 ' + Number(f.radius_m) + ' m')
+                        : st === 'off' ? 'Not editable while the office is turned off'
+                        : st === 'unknown' ? 'Could not be read' : 'None yet'],
+                    ['Here today', here ? here + (here === 1 ? ' intern' : ' interns') : 'Nobody'],
+                ]) +
+                '<div class="wp-actions">' +
+                  '<button class="att-btn" type="button" data-office-rename><i data-lucide="pencil"></i>Rename</button>' +
+                  (o.active ? '<button class="att-btn" type="button" data-office-fence><i data-lucide="map-pin"></i>Location\u2026</button>' : '') +
+                  '<button class="att-btn" type="button" data-office-toggle><i data-lucide="' + (o.active ? 'power-off' : 'power') + '"></i>' +
+                    (o.active ? 'Turn off' : 'Turn on') + '</button>' +
+                '</div>';
+            body.querySelectorAll('[data-office-fence]').forEach(b => b.addEventListener('click', () => {
+                attOpenSchedule(attBodyHost(), { project_system: 'office', project_id: o.id, project_name: o.name },
+                                null, reload, defaultStart, 'location');
+            }));
+            body.querySelector('[data-office-rename]').addEventListener('click', () => officeForm(panel, o));
+            const tog = body.querySelector('[data-office-toggle]');
+            tog.addEventListener('click', async () => {
+                const turnOff = o.active;
+                if (turnOff && !confirm('Turn off "' + o.name + '"?\n\nIt stops being a place interns can clock in, and its fence cannot be ' +
+                        'edited while it is off. Records already made stay. You can turn it on again any time.')) return;
+                tog.disabled = true;
+                try {
+                    await officeSave(o.id, o.name, !turnOff);
+                    SV.toast(turnOff ? 'Office turned off' : 'Office turned on');
+                    reload();
+                } catch (e) {
+                    console.error('att offices: toggle', e);
+                    tog.disabled = false;
+                    alert('Could not ' + (turnOff ? 'turn off' : 'turn on') + ' this office.\n\n' + officeMessage(e));
+                }
+            });
+            attIcons();
         }
 
         // One site in the pop-up: its schedule, its note, and its four buttons.
@@ -3229,13 +3413,25 @@
         async function load(o) {
             if (!(o && o.refreshPanel)) { state = 'loading'; draw(); }
             try {
-                [rows, todayCounts, configs, closures, cfg] = await Promise.all([
+                [rows, todayCounts, configs, closures, cfg, offices] = await Promise.all([
                     attLoadAdminProjects(), attWorkersTodayByProject(), attLoadProjectConfigs(),
                     attClosureCounts(),
                     // The company default, so a site with no override can name
                     // the time it actually uses instead of saying "default".
-                    attLoadRewardConfig().catch(() => null)
+                    attLoadRewardConfig().catch(() => null),
+                    // The Offices (0129). Not fatal: sites still draw without them.
+                    window.sbClient.rpc('att_office_list').then(r => {
+                        if (r.error) throw r.error;
+                        return r.data || [];
+                    }).catch(e => { console.warn('attendance: office list failed:', e.message || e); return []; })
                 ]);
+                officeFences.clear();
+                await Promise.all(offices.filter(o => o.active).map(o =>
+                    window.sbClient.rpc('attendance_project_geofence_current', { p_system: 'office', p_project_id: o.id })
+                        .then(r => {
+                            if (r.error) throw r.error;
+                            officeFences.set(o.id, (Array.isArray(r.data) ? r.data[0] : r.data) || null);
+                        }).catch(e => { console.warn('attendance: office fence read failed:', e.message || e); })));
             } catch (e) {
                 state = 'error';
                 errorText = e.message || String(e);
@@ -3288,7 +3484,7 @@
                     note: note
                 };
             });
-            state = infos.length ? 'ready' : 'empty';
+            state = (infos.length || offices.length) ? 'ready' : 'empty';
             draw(o);
         }
 
@@ -3882,11 +4078,16 @@
         }).join(' ');
     }
 
+    const ATT_OFFICE_NO_FENCE = 'No fence yet \u2014 interns cannot clock in here until one is set.';
+
     // startTab (office v5): which of the three tabs opens — days, location
     // or closed — so a site's Location… and Closed dates… go straight there.
     function attOpenSchedule(host, project, config, onSaved, defaultStart, startTab) {
         const system = project.project_system;
         const id = project.project_id;
+        // The Office (0129) stores a name and a fence only: no working days,
+        // start time or closed dates, so only the Location tab is offered.
+        const isOffice = system === 'office';
         const days = (config && config.working_days) || [1, 2, 3, 4, 5];
 
         const startNow = (config && config.start_time_override) || '';
@@ -3899,7 +4100,7 @@
                    'aria-labelledby="attSchedTitle">' +
                 '<div class="att-modal-head">' +
                   '<div>' +
-                    '<h3 class="att-modal-title" id="attSchedTitle">Schedule</h3>' +
+                    '<h3 class="att-modal-title" id="attSchedTitle">' + (isOffice ? 'Office location' : 'Schedule') + '</h3>' +
                     '<p class="att-modal-sub">' + attEsc(project.project_name) + '</p>' +
                   '</div>' +
                   '<button class="att-modal-x" type="button" id="attScX" ' +
@@ -4031,6 +4232,15 @@
 
         attIcons();
 
+        if (isOffice) {
+            host.querySelector('.att-tabs').hidden = true;   // css: .att-tabs[hidden] hides it
+            // No on/off box for an office: a switched-off fence would lock every intern out.
+            host.querySelector('#attScFenceOn').closest('label').hidden = true;
+            host.querySelector('[data-pane="location"] .att-info div').innerHTML =
+                'The Office fence is <strong>strict</strong>: an intern outside the radius, ' +
+                'or whose phone cannot get a clear fix, cannot clock in.';
+        }
+
         const general = host.querySelector('#attScGeneral');
         const listEl = host.querySelector('#attScList');
         let closures = [];
@@ -4089,8 +4299,17 @@
             // A row with no coordinates is "no location set", not 0, 0 at
             // a radius of 0 m -- which is what Number(null) would paint.
             if (!g || g.latitude == null || g.longitude == null) {
-                fenceNow.textContent = 'No location set. Attendance here is recorded ' +
-                                       'unverified until one is.';
+                fenceNow.textContent = isOffice ? ATT_OFFICE_NO_FENCE
+                    : 'No location set. Attendance here is recorded unverified until one is.';
+                return;
+            }
+            if (isOffice && !g.enabled) {
+                // An old switched-off office fence counts as none: show the numbers, warn, and
+                // saving turns it on.
+                host.querySelector('#attScLat').value = g.latitude;
+                host.querySelector('#attScLng').value = g.longitude;
+                host.querySelector('#attScRadius').value = Number(g.radius_m) || 150;
+                fenceNow.textContent = ATT_OFFICE_NO_FENCE;
                 return;
             }
             fenceNow.textContent = 'Current: ' + Number(g.latitude).toFixed(6) + ', ' +
@@ -4168,12 +4387,14 @@
                     p_latitude: lat,
                     p_longitude: lng,
                     p_radius_m: radius,
-                    p_enabled: host.querySelector('#attScFenceOn').checked
+                    p_enabled: isOffice ? true : host.querySelector('#attScFenceOn').checked
                 });
                 if (res.error) throw res.error;
                 const saved = Array.isArray(res.data) ? res.data[0] : res.data;
                 if (!saved) throw new Error('the database returned no row');
                 paintFence(saved);
+                // An Office card shows its fence warning: redraw it now.
+                if (isOffice && onSaved) onSaved(saved);
             } catch (e) {
                 console.error('att A7c: save fence', e);
                 fail('Could not save the location: ' + attFenceMessage(e));
@@ -4291,6 +4512,7 @@
         refreshSchedule();
 
         host.querySelector('#attScAdd').addEventListener('click', async function () {
+            if (isOffice) return;   // an Office has no closed dates
             const date = host.querySelector('#attScClosed').value;
             if (!date) {
                 fail('Pick a date first.');
@@ -4354,7 +4576,7 @@
             ev.preventDefault();
             // Enter in a Location or Closed-dates field must not quietly
             // save working days the admin is not looking at.
-            if (host.querySelector('[data-pane="days"]').hidden) return;
+            if (isOffice || host.querySelector('[data-pane="days"]').hidden) return;
             general.style.display = 'none';
             const btn = host.querySelector('#attScSave');
             btn.disabled = true;
@@ -4399,9 +4621,11 @@
             }
         });
 
-        attLoadClosures(system, id)
-            .then(function (rows) { closures = rows; paintClosures(); })
-            .catch(function (e) { fail('Could not load closed dates: ' + (e.message || e)); });
+        if (!isOffice) {
+            attLoadClosures(system, id)
+                .then(function (rows) { closures = rows; paintClosures(); })
+                .catch(function (e) { fail('Could not load closed dates: ' + (e.message || e)); });
+        }
     }
 
     // ── A8 · Weekly reward (0065 / 0066) ────────────────────────────
@@ -4513,12 +4737,13 @@
      */
     async function attLoadLiveWeek(weekStart) {
         const sb = window.sbClient;
+        const ojtIds = await attOjtIds();
         const { data: workers, error } = await sb.from('profiles')
             .select('id,display_name,email,position,status,role')
             .in('role', ATT_WORKER_ROLES);
         if (error) throw error;
 
-        const roster = (workers || []).filter(w => (w.status || 'active') === 'active');
+        const roster = (workers || []).filter(w => (w.status || 'active') === 'active' && !ojtIds.has(w.id));
         const todayKey = attTodayKey();
 
         const rows = await Promise.all(roster.map(async w => {
@@ -4552,6 +4777,7 @@
     }
 
     async function attLoadRewards(weekStart) {
+        const ojtIds = await attOjtIds();
         const { data, error } = await window.sbClient
             .from('attendance_weekly_rewards')
             .select('id,worker_id,worker_name,worker_position,week_start,week_end,' +
@@ -4560,7 +4786,28 @@
             .eq('week_start', weekStart)
             .order('worker_name');
         if (error) throw error;
-        return data || [];
+        return attWithoutOjt(data || [], ojtIds);
+    }
+
+    /**
+     * OJT interns (0129) are out of the Weekly bonus: they are not on the
+     * list and earn nothing. The ids come from ojt_company_list(). If that
+     * cannot be read the bonus still opens (an intern never earns it on the
+     * server side either, since they clock in only at the Office).
+     */
+    async function attOjtIds() {
+        try {
+            const res = await window.sbClient.rpc('ojt_company_list');
+            if (res.error) throw res.error;
+            return new Set((res.data || []).map(String));
+        } catch (e) {
+            console.warn('attendance: ojt list failed:', e.message || e);
+            return new Set();
+        }
+    }
+
+    function attWithoutOjt(rows, ids) {
+        return (rows || []).filter(r => !ids.has(String(r.worker_id || r.id)));
     }
 
     /**

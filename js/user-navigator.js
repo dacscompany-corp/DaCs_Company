@@ -243,7 +243,14 @@
             if (on) _ojt.add(uid); else _ojt.delete(uid);
             if (typeof window.unFilterUsers === 'function') window.unFilterUsers(); else _renderTable(_allUsers);
         } catch (e) {
-            alert('Could not change the OJT switch: ' + ((e && e.message) || e));
+            const ojtWords = {
+                NOT_MAIN_OWNER: 'Only the main owner can change the OJT switch.',
+                OJT_ROLE_NOT_ALLOWED: 'The OJT switch is only for workers, team leaders and staff.',
+                USER_NOT_FOUND: 'That person was not found in your company.',
+            };
+            const raw = String((e && e.message) || e || '');
+            const code = Object.keys(ojtWords).find(k => raw.indexOf(k) !== -1);
+            alert('Could not change the OJT switch: ' + (code ? ojtWords[code] : raw));
         }
     };
 

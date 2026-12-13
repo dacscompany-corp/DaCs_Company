@@ -382,8 +382,10 @@ test('a void of a spend reads as one, on the day it was made', () => {
 });
 
 test('the buyer card and My cash list them, with no void button', () => {
-  const panel = CASH.slice(CASH.indexOf('async function buyerPanel('), CASH.indexOf('async function buyerPanel(') + 6000);
-  ok(/SV\.section\('Paid labor and overhead \(90 days\)', SV\.lines\(PA\.groupSpends\(d\.spends \|\| \[\]\)\.map\(spendLine\), 'None\.'\)\)/.test(panel), 'buyer card');
+  const panel = CASH.slice(CASH.indexOf('async function buyerPanel('), CASH.indexOf('async function buyerPanel(') + 12000);
+  // Design C (10 Dec 2026): the buyer card lists them in their own tab, one row per grouped entry, no void button.
+  const tab = panel.slice(panel.indexOf('// Tab: Paid labor and overhead'), panel.indexOf('// Tab: Cash counts'));
+  ok(/spends = PA\.groupSpends\(d\.spends \|\| \[\]\)/.test(panel) && /rows: spends\.map\(x => row\(/.test(tab) && !/voidBtn/.test(tab), 'buyer card');
   const mine = CASH.slice(CASH.indexOf('async function renderMyCash('), CASH.indexOf('async function renderMyCash(') + 6000);
   ok(/SV\.section\('Paid labor and overhead \(90 days\)', SV\.note\(esc\('Labor and overhead you paid from your petty cash\. Edited or deleted in Project Control, never here\.'\)\) \+\s*SV\.lines\(PA\.groupSpends\(d\.spends \|\| \[\]\)\.map\(spendLine\), 'Nothing here\.'\)\)/.test(mine), 'My cash');
   ok(!/data-void-spend/.test(CASH), 'a spend is voided by editing or deleting its entry');

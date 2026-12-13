@@ -508,5 +508,16 @@ test('the rpc names are still exactly the three', () => {
   eq(Array.from(new Set(names)).sort(), ['att_duty_list', 'att_duty_save', 'att_week_report']);
 });
 
+test('office: an office record groups under office:<id>, labelled Office, separate from a pc site', () => {
+  const e = W.wrEntry(rec({ timeout_project_system: 'office', timeout_office_id: 'o1', timeout_folder_id: null, timeout_project_name: "DAC's Office",
+                            timein_project_system: 'office', timein_office_id: 'o1', timein_folder_id: null, timein_project_name: "DAC's Office" }), {});
+  eq(e.project.key, 'office:o1'); eq(e.projectsDiffer, false);
+  eq(W.wrProjectKey('office', 'o1'), 'office:o1');
+  eq(W.wrProjectKey('pc', 'f1'), 'pc:f1');
+  eq(W.wrProjectKey('pm', 'p1'), 'pm:p1');
+  const p = W.projRef('office', null, null, 'Off', 'r9', 'o2');
+  eq(p.key, 'office:o2'); eq(p.id, 'o2');
+});
+
 if (failed) { console.log('\n' + failed + ' FAILED'); process.exit(1); }
 console.log('\nall weekly-report checks passed');

@@ -113,7 +113,7 @@ eval(fs.readFileSync(SRC, 'utf8'));
 
 ['initReimbursementModule', 'rbOpenForm', 'rbSaveForm', 'rbOpenStatus', 'rbConfirmStatus',
  'rbOpenDetail', 'rbOnStatusFilter', 'rbOnSearch', 'rbOnFromFilter', 'rbOnToFilter',
- 'rbClearFilters', 'rbOnFolderChange', 'rbPrintAll'].forEach((f) => {
+ 'rbClearFilters', 'rbOnFolderChange', 'rbPrintAll', 'rbDownloadPdf'].forEach((f) => {
     if (typeof global[f] !== 'function') {
         console.error('MODULE SHAPE CHANGED: js/reimbursement-module.js no longer exports window.' + f
             + ' — update tests/reimbursement.test.js, do not delete the test.');
@@ -341,26 +341,28 @@ const onlyReimbursements = () => writes.every((w) => w.name === 'reimbursements'
     global.dacsStatementFoot = (l, r) => '<footer>' + r + '</footer>';
     global.dacsStatementPrintScript = () => '';
     global.dacsStatementRef = (p) => p + '-2026-0001';
+    // open() starts a fresh page, as in a browser — the "Preparing receipts…"
+    // note written first must be gone from the finished printout.
     const popups = [];
     global.open = () => {
-        const doc = { html: '', write(s) { this.html += s; }, close() {} };
+        const doc = { html: '', write(s) { this.html += s; }, open() { this.html = ''; }, close() {} };
         popups.push(doc);
         return { document: doc };
     };
     const printed = () => popups[popups.length - 1].html;
 
-    await test('prints only what the filters show', () => {
+    await test('prints only what the filters show', async () => {
         rbClearFilters();
         rbOnStatusFilter('reimbursed');
-        rbPrintAll();
+        await rbPrintAll();
         const h = printed();
         ok(h.includes('RB-2026-0003'), 'filtered record missing from the printout');
         ok(!h.includes('RB-2026-0001'), 'a record hidden by the filter was printed');
         ok(h.includes('Status: Reimbursed'), 'applied filter not stated on the document');
         rbOnStatusFilter('');
     });
-    await test('printed totals match the KPI cards', () => {
-        rbPrintAll();
+    await test('printed totals match the KPI cards', async () => {
+        await rbPrintAll();
         const h = printed();
         ok(h.includes('Total advanced</span><b>' + els.rbKpiAdvanced.innerHTML), 'Total advanced disagrees with the card');
         ok(h.includes('Reimbursed to date</span><b>' + els.rbKpiBack.innerHTML), 'Reimbursed disagrees with the card');
@@ -376,34 +378,217 @@ const onlyReimbursements = () => writes.every((w) => w.name === 'reimbursements'
         ok(!h.includes('<img src=x') && h.includes('&lt;img'), 'description not escaped');
         ok(!h.includes('<script>bad') && h.includes('&lt;script&gt;'), 'client name not escaped');
     });
-    await test('one project: no grouping; several: grouped with a subtotal each', () => {
+    await test('one project: no grouping; several: grouped with a subtotal each', async () => {
         ok(!printed().includes('class="rb-grp"'), 'a single-project printout should not be grouped');
         store.push({ id: 'p2', refNo: 'RB-2026-0100', folderId: 'f2', projectName: 'Casa Lim',
             clientName: 'Ms. Lim', description: 'Survey fee', amount: 2000, amountReimbursed: 0,
             expenseDate: '2026-07-05', status: 'pending', history: [], createdAt: ts(9500) });
         emit();
-        rbPrintAll();
+        await rbPrintAll();
         const h = printed();
         ok(h.includes('All projects') && h.includes('2 projects'), 'band does not say it covers all projects');
         ok(h.includes('Subtotal · Casa Lim') && h.includes('Subtotal · Villa Ramos'), 'per-project subtotals missing');
         ok(h.indexOf('Casa Lim') < h.indexOf('Villa Ramos'), 'projects not in name order');
         rbOnProjectFilter('f2');
-        rbPrintAll();
+        await rbPrintAll();
         const one = printed();
         ok(one.includes('RB-2026-0100') && !one.includes('RB-2026-0001'), 'project filter ignored by Print All');
         rbOnProjectFilter('');
     });
-    await test('nothing to print opens no window', () => {
+    await test('nothing to print opens no window', async () => {
         const before = popups.length;
         rbOnSearch('no-record-matches-this');
-        rbPrintAll();
+        await rbPrintAll();
         eq(popups.length, before, 'an empty printout was opened');
         rbOnSearch('');
     });
-    await test('printing writes nothing to the database', () => {
+    await test('printing writes nothing to the database', async () => {
         writes.length = 0;
-        rbPrintAll();
+        await rbPrintAll();
         eq(writes.length, 0, 'Print All wrote to the database');
+    });
+
+    console.log('\nI. Print All — receipt photos');
+    // Signing stand-in: records how many windows were open at each call (the
+    // window must open BEFORE signing, or a pop-up blocker stops it) and fails
+    // for any path with "fail" in it.
+    const signCalls = [];
+    global.dacsSignedUrl = async (u) => {
+        signCalls.push(popups.length);
+        if (/fail/.test(u)) throw new Error('sign refused');
+        return u + '?token=signed';
+    };
+    const UP = 'https://p.supabase.co/storage/v1/object/public/uploads/reimbursementReceipts/';
+    store.push(
+        { id: 'rc1', refNo: 'RB-2026-0201', folderId: 'f1', projectName: 'Villa Ramos', clientName: 'Mr. Ramos',
+          description: 'Wire', amount: 3380, amountReimbursed: 0, expenseDate: '2026-07-03', status: 'pending',
+          receiptUrl: UP + 'a.jpg', receiptName: 'a.jpg', history: [], createdAt: ts(9600) },
+        { id: 'rc2', refNo: 'RB-2026-0202', folderId: 'f1', projectName: 'Villa Ramos', clientName: 'Mr. Ramos',
+          description: 'Permit bill', amount: 460, amountReimbursed: 0, expenseDate: '2026-07-28', status: 'pending',
+          receiptUrl: UP + 'b.pdf', receiptName: 'bill.pdf', history: [], createdAt: ts(9700) },
+        { id: 'rc3', refNo: 'RB-2026-0203', folderId: 'f1', projectName: 'Villa Ramos', clientName: 'Mr. Ramos',
+          description: 'Pipe', amount: 403, amountReimbursed: 0, expenseDate: '2026-07-15', status: 'pending',
+          receiptUrl: UP + 'fail.jpg', receiptName: '<i>r</i>.jpg', history: [], createdAt: ts(9800) });
+    emit();
+
+    await test('the window opens before any photo is signed', async () => {
+        signCalls.length = 0;
+        rbClearFilters();
+        rbOnProjectFilter('f1');
+        const before = popups.length;
+        await rbPrintAll();
+        ok(signCalls.length > 0, 'no receipt was signed');
+        ok(signCalls.every((n) => n === before + 1), 'a photo was signed before the print window opened');
+    });
+    await test('receipt photos follow the summary, signed, in the table order', () => {
+        const h = printed();
+        ok(!h.includes('Preparing receipts'), 'the "Preparing receipts…" note was left on the page');
+        const at = h.indexOf('class="page rb-rc-page"');
+        ok(at > h.indexOf('Total advanced'), 'receipt pages missing or placed before the summary');
+        const rc = h.slice(at);
+        ok(rc.includes('src="' + UP + 'a.jpg?token=signed"'), 'signed photo not printed');
+        ok(!h.includes('src="' + UP + 'a.jpg"'), 'an unsigned storage link reached the print window');
+        ok(rc.indexOf('RB-2026-0201') < rc.indexOf('RB-2026-0203')
+            && rc.indexOf('RB-2026-0203') < rc.indexOf('RB-2026-0202'), 'receipts not in the table order (by date)');
+        ok(rc.includes('3 of '), 'receipt count not stated');
+    });
+    await test('a PDF or an unsigned photo prints as an "on file" line, never a broken image', () => {
+        const rc = printed().slice(printed().indexOf('class="page rb-rc-page"'));
+        ok(rc.includes('bill.pdf — on file') && !rc.includes('src="' + UP + 'b.pdf'), 'PDF receipt printed as an image');
+        ok(!rc.includes('fail.jpg"') && rc.includes('&lt;i&gt;r&lt;/i&gt;.jpg — on file'), 'failed photo not shown as on file');
+        ok(rc.includes('couldn’t be loaded for printing'), 'no note for the photo that failed');
+    });
+    await test('records without a receipt are named; unsafe links never print', () => {
+        const h = printed();
+        const none = h.slice(h.indexOf('class="rb-rc-none"'));
+        ok(none.includes('RB-2026-0001') && none.includes('RB-2026-0099'), 'records without a receipt not named');
+        ok(!h.includes('javascript:'), 'a javascript: receipt link reached the printout');
+    });
+    await test('no receipt in the filtered records → no receipt page', async () => {
+        rbOnProjectFilter('f2');
+        await rbPrintAll();
+        const h = printed();
+        ok(h.includes('RB-2026-0100'), 'Casa Lim summary missing');
+        ok(!h.includes('class="page rb-rc-page"'), 'an empty receipt page was printed');
+        rbOnProjectFilter('');
+    });
+    await test('printing with receipts writes nothing to the database', async () => {
+        writes.length = 0;
+        await rbPrintAll();
+        eq(writes.length, 0, 'Print All wrote to the database');
+    });
+    await test('four receipts to a sheet; the no-receipt line only on the last', async () => {
+        store.push(
+            { id: 'rc4', refNo: 'RB-2026-0204', folderId: 'f1', projectName: 'Villa Ramos', description: 'Nails',
+              amount: 120, amountReimbursed: 0, expenseDate: '2026-07-29', status: 'pending',
+              receiptUrl: UP + 'd.jpg', receiptName: 'd.jpg', history: [], createdAt: ts(9810) },
+            { id: 'rc5', refNo: 'RB-2026-0205', folderId: 'f1', projectName: 'Villa Ramos', description: 'Paint',
+              amount: 640, amountReimbursed: 0, expenseDate: '2026-07-30', status: 'pending',
+              receiptUrl: UP + 'e.jpg', receiptName: 'e.jpg', history: [], createdAt: ts(9820) });
+        emit();
+        rbOnProjectFilter('f1');
+        await rbPrintAll();
+        const h = printed();
+        eq((h.match(/class="page rb-rc-page"/g) || []).length, 2, 'five receipts should take two sheets');
+        ok(h.includes('Receipts 1 / 2') && h.includes('Receipts 2 / 2'), 'receipt sheets not numbered');
+        const first = h.slice(h.indexOf('class="page rb-rc-page"'), h.lastIndexOf('class="page rb-rc-page"'));
+        eq((first.match(/class="rb-rc-card"/g) || []).length, 4, 'the first sheet should hold four receipts');
+        ok(!first.includes('class="rb-rc-none"'), 'the no-receipt line is on the wrong sheet');
+        rbOnProjectFilter('');
+    });
+
+    console.log('\nJ. Download PDF');
+    // A hidden-iframe stand-in: srcdoc is what would be drawn; its sheets are
+    // the .page blocks in it; html2pdf is a chain that records each sheet it
+    // is given and each page it adds.
+    global.dacsStatementPrintScript = () => '<script>AUTO_PRINT</script>';
+    global.Blob = global.Blob || class { constructor(parts, o) { this.parts = parts; this.type = o && o.type; } };
+    URL.revokeObjectURL = () => {};
+    const frames = [], anchors = [];
+    let pdfLog = [], libraryFails = false;
+    const fakeWorker = () => {
+        const w = {
+            set(o) { pdfLog.push(['set', o]); return w; },
+            from(el) { pdfLog.push(['from', el]); return w; },
+            toPdf() { return w; }, toContainer() { return w; }, toCanvas() { return w; },
+            get() { return { then(fn) { fn({ addPage() { pdfLog.push(['addPage']); } }); return w; } }; },
+            outputPdf: async () => 'PDF-BYTES',
+        };
+        return w;
+    };
+    document.createElement = (tag) => {
+        if (tag === 'a') return { tag, click() { anchors.push(this); }, remove() {} };
+        const f = { tag, style: {}, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; },
+            addEventListener(ev, cb) { if (ev === 'load') this.onload = cb; }, remove() { this.removed = true; } };
+        frames.push(f);
+        return f;
+    };
+    document.body = { appendChild(node) {
+        if (node.tag !== 'iframe') return;
+        const sheets = (node.srcdoc.match(/class="page[" ]/g) || []).map((_, i) => ({ sheet: i }));
+        node.contentWindow = {};
+        node.contentDocument = {
+            fonts: { ready: Promise.resolve() },
+            querySelectorAll: (sel) => (sel === '.page' ? sheets : []),
+            createElement: () => ({}),
+            head: { appendChild(s) { setTimeout(() => {
+                if (libraryFails) return s.onerror();
+                node.contentWindow.html2pdf = fakeWorker; s.onload();
+            }, 0); } },
+        };
+        setTimeout(() => node.onload && node.onload(), 0);
+    } };
+    const btn = { innerHTML: '<i></i> Download PDF', textContent: '', disabled: false };
+    const count = (k) => pdfLog.filter((x) => x[0] === k).length;
+
+    await test('one PDF page per sheet, saved as a file named after the summary', async () => {
+        rbClearFilters();
+        rbOnProjectFilter('f1');
+        pdfLog = [];
+        await rbDownloadPdf(btn);
+        const f = frames[frames.length - 1];
+        const sheets = (f.srcdoc.match(/class="page[" ]/g) || []).length;
+        ok(sheets === 3, 'expected the summary + two receipt sheets, got ' + sheets);
+        eq(count('from'), sheets, 'not every sheet was drawn');
+        eq(count('addPage'), sheets - 1, 'pages added');
+        eq(anchors.length, 1, 'no file was saved');
+        eq(anchors[0].download, 'Reimbursement Summary - Villa Ramos - RBS-2026-0001.pdf', 'file name');
+        ok(f.removed, 'the hidden frame was left on the page');
+        eq(btn.disabled, false, 'button left disabled');
+        eq(btn.innerHTML, '<i></i> Download PDF', 'button label not restored');
+    });
+    await test('the PDF has the same pages as Print All, without the print dialog', async () => {
+        const pdfHtml = frames[frames.length - 1].srcdoc;
+        await rbPrintAll();
+        const h = printed();
+        ok(h.includes('AUTO_PRINT') && !pdfHtml.includes('AUTO_PRINT'), 'the PDF page would open the print dialog');
+        ok(pdfHtml.includes('<body class="pdf">') && !h.includes('<body class="pdf">'), 'PDF sheet rules missing or leaked into the print');
+        ok(pdfHtml.includes('Total advanced</span><b>' + els.rbKpiAdvanced.innerHTML), 'PDF total disagrees with the card');
+        ok(pdfHtml.includes('src="' + UP + 'a.jpg?token=signed" alt="" crossorigin="anonymous"'), 'PDF photo not signed / not asked for with CORS');
+        ok(!h.includes('crossorigin'), 'the print window should load photos as before');
+        rbOnProjectFilter('');
+    });
+    await test('a failed PDF says so, restores the button and leaves no frame', async () => {
+        libraryFails = true;
+        const before = anchors.length;
+        await rbDownloadPdf(btn);
+        libraryFails = false;
+        ok(/could not be made/.test(els.expNotification.textContent), 'no message for the failed PDF');
+        ok(frames[frames.length - 1].removed, 'the hidden frame was left on the page');
+        eq(anchors.length, before, 'a file was saved anyway');
+        eq(btn.disabled, false, 'button left disabled');
+    });
+    await test('nothing to download makes no frame', async () => {
+        const before = frames.length;
+        rbOnSearch('no-record-matches-this');
+        await rbDownloadPdf(btn);
+        eq(frames.length, before, 'a PDF was started for no records');
+        rbOnSearch('');
+    });
+    await test('Download PDF writes nothing to the database', async () => {
+        writes.length = 0;
+        await rbDownloadPdf(btn);
+        eq(writes.length, 0, 'Download PDF wrote to the database');
     });
 
     // ════════════════════════════════════════════════════════════════

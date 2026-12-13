@@ -395,7 +395,8 @@ test('F3 (0103): the buyer\'s own Returns and the owner\'s one-buyer view link t
   // click handler (wire) opens it for every pop-up.
   const buyer = cash.slice(cash.indexOf("SV.section('Returns', SV.note(esc('Reported returns wait for the owner.'))"), cash.indexOf("SV.section('Repaid to you"));
   ok(/photoLink\(r\.photo_url\)/.test(buyer), 'the buyer\'s own Returns list');
-  const panel = cash.slice(cash.indexOf("SV.section('Returns (90 days)'"), cash.indexOf("SV.section('Cash counts'"));
+  // Design C (10 Dec 2026): the one-buyer view shows each kind of entry in its own tab.
+  const panel = cash.slice(cash.indexOf('// Tab: Returns'), cash.indexOf('// Tab: Paid labor and overhead'));
   ok(/photoLink\(r\.photo_url\)/.test(panel), 'the owner\'s one-buyer view');
   const opens = cash.match(/const ph = e\.target\.closest\('\[data-photo\]'\);\s*if \(ph\) \{ e\.preventDefault\(\); root\.open\(ph\.dataset\.photo, '_blank'\); return; \}/g) || [];
   eq(opens.length, 1, 'one shared handler opens it through the shim (pettyCash/ downloads, F2)');

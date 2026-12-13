@@ -25,8 +25,8 @@
     <!-- Client Reimbursement Tracker Styles -->
     <link rel="stylesheet" href="css/reimbursement-module.css">
     <link rel="stylesheet" href="css/attendance-admin.css?v=20261116c">
-    <link rel="stylesheet" href="css/requests-admin.css?v=20261201d">
-    <link rel="stylesheet" href="css/purchasing-admin.css?v=20261209a">
+    <link rel="stylesheet" href="css/requests-admin.css?v=20261210a">
+    <link rel="stylesheet" href="css/purchasing-admin.css?v=20261210j">
     <link rel="stylesheet" href="css/materials-quotation.css?v=20261210a">
     <link rel="stylesheet" href="css/site-report.css?v=20261209b">
     <link rel="stylesheet" href="css/workplan-admin.css?v=20261116b">
@@ -44,7 +44,9 @@
     <link rel="stylesheet" href="css/payment-requests.css">
     <link rel="stylesheet" href="css/invoice-module.css">
     <!-- Project Management Module Styles -->
-    <link rel="stylesheet" href="css/pm-admin.css?v=20261118a">
+    <link rel="stylesheet" href="css/pm-admin.css?v=20261211c">
+    <!-- DAC'S loading screen (WorkMate's "the house builds"), used by Project Management -->
+    <link rel="stylesheet" href="css/dacs-loader.css?v=20261211a">
     <!-- Admin PWA manifest (separate from the client-portal manifest.json) -->
     <link rel="manifest" href="manifest-admin-v2.json">
     <meta name="theme-color" content="#0f6342">
@@ -54,6 +56,8 @@
     <!-- Source Serif 4 + Inter Tight: used ONLY by the Project Closeout dialog
          (.trdc-* in css/closeout-dialog.css). Scoped there, not site-wide. -->
     <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,400;8..60,600;8..60,700&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Inter: used ONLY by the Record purchase form (.pur-rec-wrap in css/purchasing-admin.css). -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Renovation: site-wide design refresh (must load LAST so overrides win) -->
     <link rel="stylesheet" href="css/admin-renovation.css?v=20261207c">
     <!-- WorkMate look: sign-in, loading overlay, the building loader (approved 8 Dec 2026) -->
@@ -1371,6 +1375,10 @@
                     <button type="button" class="rb-btn" onclick="rbPrintAll()" title="Print every record the filters show — choose a project above to print just that project">
                         <i data-lucide="printer" style="width:15px;height:15px;"></i> Print All
                     </button>
+                    <!-- The same pages as Print All (summary + receipt photos), saved as a PDF file -->
+                    <button type="button" class="rb-btn" onclick="rbDownloadPdf(this)" title="Download every record the filters show, with their receipts, as a PDF file">
+                        <i data-lucide="download" style="width:15px;height:15px;"></i> Download PDF
+                    </button>
                     <button type="button" class="rb-btn rb-btn-primary" onclick="rbOpenForm()">
                         <i data-lucide="plus" style="width:15px;height:15px;"></i> New Reimbursement
                     </button>
@@ -1595,21 +1603,22 @@
         <div id="pmProjectsView" class="content-view" style="display:none;">
           <div class="pm-admin-header">
             <div>
+              <div class="pm-admin-date" id="pmProjectsToday"></div>
               <div class="pm-admin-title">Construction Projects</div>
-              <div class="pm-admin-sub">Select a project to manage its weekly billing, procurement, revolving fund, and payments.</div>
+              <div class="pm-admin-sub">Open a project to record daily bills, buy materials, track the revolving fund and log payments.</div>
             </div>
             <div class="pm-admin-actions">
               <button class="pm-btn pm-btn-secondary" onclick="prOpenQRSettings()">
-                <i data-lucide="qr-code" style="width:14px;height:14px;"></i> QR Settings
+                <i data-lucide="qr-code" style="width:16px;height:16px;"></i> Payment QR codes
               </button>
               <button class="pm-btn pm-btn-primary" onclick="pmOpenProjectModal()">
-                <i data-lucide="plus" style="width:14px;height:14px;"></i> Add Project
+                <i data-lucide="plus" style="width:16px;height:16px;"></i> New project
               </button>
             </div>
           </div>
-          <div class="pm-cards-grid" id="pm-cards-grid">
-            <div class="pm-cards-empty"><div class="pm-cards-empty-icon">🏗️</div>Loading projects…</div>
-          </div>
+          <!-- Filled by pm-admin.js: the DAC'S loader (js/dacs-loader.js), then the
+               summary, "Things that need a look", filters + search, and the cards. -->
+          <div class="pmg" id="pm-cards-grid"></div>
         </div><!-- /pmProjectsView -->
 
         <!-- PROJECT CLOSEOUT — admin-initiated (complete / terminate);
@@ -5655,7 +5664,7 @@
 <script src="js/expenses-module.js?v=20261210a"></script>
 <script src="js/overhead-module.js?v=20261126a"></script>
 <script src="js/pc-expense-reports.js?v=20261204a"></script>
-<script src="js/reimbursement-module.js"></script>
+<script src="js/reimbursement-module.js?v=20261213a"></script>
 <script src="js/construction-module.js"></script>
 <script src="js/boq-module.js"></script>
 <script src="js/quotation-module.js"></script>
@@ -5666,9 +5675,9 @@
 <script src="js/weekly-report-data.js?v=20261123b"></script>
 <script src="js/weekly-report-print.js?v=20261123b"></script>
 <script src="js/weekly-report-admin.js?v=20261123b"></script>
-<script src="js/requests-admin-core.js?v=20261129a"></script>
+<script src="js/requests-admin-core.js?v=20261210a"></script>
 <script src="js/requests-admin-queue.js?v=20261125a"></script>
-<script src="js/requests-admin-detail.js?v=20261129a"></script>
+<script src="js/requests-admin-detail.js?v=20261210a"></script>
 <script src="js/requests-admin-setup.js?v=20261129a"></script>
 <script src="js/requests-admin-history.js?v=20261116b"></script>
 <script src="js/requests-admin-gallery.js?v=20261116b"></script>
@@ -5678,15 +5687,15 @@
 <script src="js/work-readiness-setup.js?v=20261201d"></script>
 <script src="js/purchasing-admin-core.js?v=20261209a"></script>
 <script src="js/purchasing-admin-list.js?v=20261129a"></script>
-<script src="js/purchasing-admin-record.js?v=20261201a"></script>
-<script src="js/purchasing-admin-purchases.js?v=20261129b"></script>
-<script src="js/purchasing-admin-pay.js?v=20261125b"></script>
-<script src="js/purchasing-admin-cash.js?v=20261209b"></script>
+<script src="js/purchasing-admin-record.js?v=20261210b"></script>
+<script src="js/purchasing-admin-purchases.js?v=20261210c"></script>
+<script src="js/purchasing-admin-pay.js?v=20261210b"></script>
+<script src="js/purchasing-admin-cash.js?v=20261210c"></script>
 <!-- Petty cash Download PDF (9 Dec 2026). After purchasing-admin-cash.js, whose Daily report has the button. Read only. -->
 <script src="js/petty-cash-pdf.js?v=20261209a"></script>
 <script src="js/stock-admin.js?v=20261116b"></script>
 <script src="js/stock-cost-admin.js?v=20261125b"></script>
-<script src="js/reconciliation-admin.js?v=20261125b"></script>
+<script src="js/reconciliation-admin.js?v=20261210a"></script>
 <script src="js/tools-admin.js?v=20261116b"></script>
 <script src="js/materials-quotation-core.js?v=20261210a"></script>
 <script src="js/materials-quotation.js?v=20261210a"></script>
@@ -5705,11 +5714,12 @@
 <script src="js/payment-requests.js"></script>
 <script src="js/invoice-module.js?v=20261126a"></script>
 <script src="js/labor-invoice-module.js"></script>
-<script src="js/billing-receipts.js?v=20261122e"></script>
+<script src="js/billing-receipts.js?v=20261214a"></script>
 <!-- PM Billing Request + Acknowledgement Receipts (0116). After billing-receipts.js, whose page and dialogs it reuses. -->
-<script src="js/pm-billing-docs.js?v=20261122a"></script>
+<script src="js/pm-billing-docs.js?v=20261214a"></script>
 <script src="js/pm-sharing.js?v=20261031a"></script>
-<script src="js/pm-admin.js?v=20261118b"></script>
+<script src="js/dacs-loader.js?v=20261211a"></script>
+<script src="js/pm-admin.js?v=20261211d"></script>
 <script src="js/pm-report-print.js?v=20260915a"></script>
 <script src="js/expense-inbox.js"></script>
 <script src="js/push-notify.js"></script>

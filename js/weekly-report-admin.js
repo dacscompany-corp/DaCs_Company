@@ -49,7 +49,11 @@
     function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
     function first8(s) { return String(s === null || s === undefined ? '' : s).slice(0, 8); }
     function currentWeek() { return W.wrWeekStart(W.wrManilaTodayKey(Date.now())); }
-    function sysLabel(system) { return system === 'pm' ? 'Project Management' : 'Project Control'; }
+    // OJT office accounts (0129) read the reports; they never edit duties.
+    function dutiesViewOnly() {
+        return !!(root.currentIsOjt && typeof currentUserRole !== 'undefined' && currentUserRole === 'staff');
+    }
+    function sysLabel(system) { return system === 'pm' ? 'Project Management' : system === 'office' ? 'Office' : 'Project Control'; }
     function lower(s) { return String(s === null || s === undefined ? '' : s).toLowerCase(); }
     function errText(e) { return String((e && (e.message || e.error_description)) || e || ''); }
     function missingFn(e) {
@@ -724,17 +728,18 @@
             el.innerHTML = '<div class="sv-empty wr-state">No positions in use yet.</div>';
             return;
         }
+        const viewOnly = dutiesViewOnly();
         el.innerHTML = '<div class="wr-duties">' + positions.map(pos => {
             const row = dutyRow(pos);
-            return '<button type="button" class="wr-duty" data-wr-duty="' + esc(pos) + '">' +
+            return '<' + (viewOnly ? 'div' : 'button type="button"') + ' class="wr-duty' + (viewOnly ? ' wr-duty--ro' : '') + '" data-wr-duty="' + esc(pos) + '">' +
                 '<span class="wr-duty-top"><span class="wr-duty-pos">' + esc(pos) + '</span>' +
                   (row && row.active === false ? '<span class="att-pill att-pill--none">Inactive</span>' : '') + '</span>' +
                 '<span class="wr-duty-text' + (row ? '' : ' wr-muted') + '">' + (row ? esc(row.duties) : 'No duties written yet') + '</span>' +
                 (row ? '<span class="wr-duty-meta">Updated ' + esc(manilaDate(row.updated_at)) + ' by ' + esc(row.updated_by_name || '—') + '</span>' : '') +
-                '<span class="wr-duty-open">Edit ›</span>' +
-                '</button>';
+                (viewOnly ? '' : '<span class="wr-duty-open">Edit ›</span>') +
+                '</' + (viewOnly ? 'div' : 'button') + '>';
         }).join('') + '</div>';
-        el.querySelectorAll('[data-wr-duty]').forEach(b => b.addEventListener('click', () => {
+        if (!viewOnly) el.querySelectorAll('[data-wr-duty]').forEach(b => b.addEventListener('click', () => {
             SV.open(KEY, 'duty:' + b.getAttribute('data-wr-duty'));
         }));
     }
@@ -790,7 +795,11 @@
     // ── The pop-up ──────────────────────────────────────────────────
     function select(id, panel) {
         S.sel = id;
-        if (String(id).indexOf('duty:') === 0) { dutyForm(panel, String(id).slice(5)); return; }
+        if (String(id).indexOf('duty:') === 0) {
+            if (dutiesViewOnly()) { SV.error(panel, 'General duties are view only for your account.'); return; }
+            dutyForm(panel, String(id).slice(5));
+            return;
+        }
         if (S.seg === 'projects') projectPanel(panel, id);
         else employeePanel(panel, id);
     }

@@ -1749,7 +1749,31 @@
       "← Meetings": "A meeting (and New meeting) is now the Meetings screen's pop-up: its ✕ (and Escape, a click outside) replaces the '← Meetings' back link (spec §6.5 page shell)."
     },
     "pur": {
-      "← Purchases": "One purchase is now the Purchasing screen's pop-up: its ✕ (and Escape, a click outside) replaces the '← Purchases' back button (spec §6.5 page shell)."
+      "← Purchases": "One purchase is now the Purchasing screen's pop-up: its ✕ (and Escape, a click outside) replaces the '← Purchases' back button (spec §6.5 page shell).",
+      "+ Delivery fee": "Record purchase redesign (10 Dec 2026, owner-approved design): the button now reads \"+ Add delivery fee\".",
+      "+ Discount": "Record purchase redesign (10 Dec 2026, owner-approved design): the button now reads \"+ Add discount\".",
+      "Delivery fees and discounts": "Record purchase redesign (10 Dec 2026, owner-approved design): step 3 is asked as a question: \"Delivery fee or discount?\".",
+      "Optional. A payment never changes Spent — it only says how the receipt was paid.": "Record purchase redesign (10 Dec 2026, owner-approved design): \"Optional\" moved into a tag beside the step title; the sentence after it is kept word for word.",
+      "Optional. Skip this if the receipt has neither.": "Record purchase redesign (10 Dec 2026, owner-approved design): \"Optional\" moved into a tag beside the step title; \"Skip this if the receipt has neither.\" is kept.",
+      "Purchase details": "Record purchase redesign (10 Dec 2026, owner-approved design): step 1 is asked as a question: \"Where and when did you buy?\".",
+      "What was bought": "Record purchase redesign (10 Dec 2026, owner-approved design): step 2 is asked as a question: \"What did you buy?\".",
+      "Who sold it, when it was bought and how it was paid.": "Record purchase redesign (10 Dec 2026, owner-approved design): step 1 help now reads \"The supplier, the date and how you paid.\".",
+      "No request": "Record purchase redesign (10 Dec 2026, owner-approved design): the item tag now reads \"Not from a request\".",
+      "Pick the project it was for, or Warehouse if it goes to company stock.": "Record purchase redesign (10 Dec 2026, owner-approved design): the hint under the box was dropped: the box now asks \"Which project is it for?\" and Warehouse is one of its choices.",
+      "Check substitute…": "Purchase pop-up redesign (10 Dec 2026, owner asked): button labels lost the \"…\"; it now reads \"Check substitute\".",
+      "Check unit…": "Purchase pop-up redesign (10 Dec 2026, owner asked): button labels lost the \"…\"; it now reads \"Check unit\".",
+      "Record again…": "Purchase pop-up redesign (10 Dec 2026, owner asked): button labels lost the \"…\"; it now reads \"Record again\".",
+      "Record payment…": "Purchase pop-up redesign (10 Dec 2026, owner asked): button labels lost the \"…\"; it now reads \"Record payment\".",
+      "Resolve overpaid…": "Purchase pop-up redesign (10 Dec 2026, owner asked): button labels lost the \"…\"; it now reads \"Resolve overpaid\".",
+      "Count cash…": "Buyer details redesign (10 Dec 2026, owner picked design C): button labels lost the \"…\" (owner asked); it now reads \"Count cash\".",
+      "Repay own money…": "Buyer details redesign (10 Dec 2026, owner picked design C): button labels lost the \"…\" (owner asked); it now reads \"Repay own money\".",
+      "Petty cash given (90 days)": "Buyer details redesign (10 Dec 2026, owner picked design C): each kind of entry is a tab (\"Petty cash given\"); the title line now says \"last 90 days\" once.",
+      "Returns (90 days)": "Buyer details redesign (10 Dec 2026, owner picked design C): each kind of entry is a tab (\"Returns\"); the title line now says \"last 90 days\" once.",
+      "— counted": "Buyer details redesign (10 Dec 2026, owner picked design C): a cash count is a table row: the date, \"recorded ₱…\", the result (matched / short / over) and the counted amount in its own column.",
+      "Cover is right…": "Reconciliation redesign (10 Dec 2026, owner picked design A): button labels lost the \"…\" (owner asked earlier); it now reads \"Cover is right\".",
+      "company stock loss.": "Reconciliation redesign (10 Dec 2026, owner picked design A): the sentence \"N purchases, ₱X: ₱… in their own projects, ₱… in other projects, ₱… company stock, ₱… company stock loss.\" became the Adds up tile and four tiles (In own projects, Other projects, Company stock, Stock loss).",
+      "in other projects,": "Reconciliation redesign (10 Dec 2026, owner picked design A): the sentence \"N purchases, ₱X: ₱… in their own projects, ₱… in other projects, ₱… company stock, ₱… company stock loss.\" became the Adds up tile and four tiles (In own projects, Other projects, Company stock, Stock loss).",
+      "in their own projects,": "Reconciliation redesign (10 Dec 2026, owner picked design A): the sentence \"N purchases, ₱X: ₱… in their own projects, ₱… in other projects, ₱… company stock, ₱… company stock loss.\" became the Adds up tile and four tiles (In own projects, Other projects, Company stock, Stock loss)."
     },
     "stock": {
       "← All items": "One stock item is now the Stock screen's pop-up: its ✕ (and Escape, a click outside) replaces the '← All items' back button (spec §6.5 page shell)."

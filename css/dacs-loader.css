@@ -1,0 +1,81 @@
+/* DAC'S loading screen (js/dacs-loader.js) — WorkMate's start-up screen,
+   "the house builds as the page loads". Colours are WorkMate's
+   (lib/ui/wm_build_art.dart WmArtColors). It sits inside a card grid, so it
+   spans every column. Spec: docs/superpowers/specs/2026-12-11-pm-dacs-loader-design.md */
+.dacs-loader {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: center;
+  min-height: 380px;
+  padding: 22px 24px 20px;
+  border-radius: 14px;
+  background: #1D1B20;            /* night */
+  color: #F6F7F4;                 /* paper */
+  font-family: 'IBM Plex Sans', system-ui, sans-serif;
+  animation: dacsLoaderIn .18s ease-out;
+}
+.dacs-loader .dl-col {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+}
+.dacs-loader .dl-logo { width: 80px; height: auto; overflow: visible; }
+.dacs-loader .dl-center {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 0 16px;
+}
+.dacs-loader .dl-scene { width: 176px; height: auto; overflow: visible; }
+.dacs-loader .dl-title {
+  margin-top: 16px;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -.4px;
+  line-height: 1.15;
+  text-align: center;
+}
+.dacs-loader .dl-sub {
+  margin-top: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 3.2px;
+  color: #C9A86A;                 /* gold */
+  text-align: center;
+}
+.dacs-loader .dl-status { font-size: 14.5px; font-weight: 600; }
+.dacs-loader .dl-ticks {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 16px;
+  margin: 12px 0;
+}
+.dacs-loader .dl-ticks i {
+  flex: 1;
+  height: 60%;
+  border-radius: 2px;
+  background: #3A383D;            /* tick off */
+}
+.dacs-loader .dl-ticks i.tall { height: 100%; }
+.dacs-loader .dl-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font: 500 11px 'IBM Plex Mono', ui-monospace, monospace;
+  letter-spacing: 1.2px;
+  color: #A9ABA4;                 /* grey on dark */
+}
+@keyframes dacsLoaderIn { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 600px) {
+  .dacs-loader { min-height: 340px; padding: 18px 16px; }
+  .dacs-loader .dl-title { font-size: 22px; }
+  .dacs-loader .dl-scene { width: 150px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dacs-loader { animation: none; }
+}

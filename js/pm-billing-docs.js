@@ -37,6 +37,8 @@
     const NOT_PREPARED = 'Could not prepare the billing request. Please refresh and try again.';
     const NOT_PAID = 'This payment is not marked paid, so there is nothing to acknowledge.';
     const NEEDS_0116 = 'Acknowledgement Receipts in Project Management need database update 0116 applied first.';
+    // Where this browser keeps each project's client company for the Billing Request.
+    const COMPANY_KEY_PREFIX = 'dacs.billingRequest.company.pm.';
 
     // ── Pure half ──────────────────────────────────────────
 
@@ -75,12 +77,13 @@
     // The same formal A4 sheet as Project Control's Billing Request (design 1b,
     // _pcBillingRequestHTML in portal-app.compiled.js), listing payments received.
     const STYLE = 'body{margin:0;background:#e9ebe8;font:13px/1.5 Arial,Helvetica,sans-serif;color:#17251d;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
-        + '.toolbar{max-width:794px;margin:24px auto 0;display:flex;justify-content:flex-end}'
+        + '.toolbar{max-width:794px;margin:24px auto 0;display:flex;justify-content:flex-end;gap:8px}'
         + '.toolbar button{font:700 13px Arial;background:#1a5c3a;color:#fff;border:0;border-radius:6px;padding:9px 16px;cursor:pointer}'
+        + '.toolbar .ghost{background:#fff;color:#1a5c3a;box-shadow:inset 0 0 0 1px #1a5c3a}.toolbar button:disabled{opacity:.6;cursor:wait}'
         + '.page{max-width:794px;min-height:1123px;margin:16px auto 40px;background:#fff;box-shadow:0 2px 12px rgba(23,37,29,.12);box-sizing:border-box;padding:48px 56px 44px;display:flex;flex-direction:column}'
         + '.eb{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6b7280}.g{color:#1a5c3a}'
         + '.titlebar{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;margin-top:6px}'
-        + 'h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.01em}.sub{font-size:13px;color:#6b7280;margin-top:4px}'
+        + 'h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.01em}'
         + '.meta{display:grid;grid-template-columns:auto auto;column-gap:16px;row-gap:3px;font-size:12px;text-align:right}.meta span:nth-child(odd){color:#6b7280}.meta span:nth-child(even){font-weight:700}'
         + '.parties{display:flex;margin-top:24px;border:1px solid #dfe5e1;border-radius:6px}.parties>div{flex:1 1 0;min-width:0;padding:14px 18px}.parties>div:not(:last-child){border-right:1px solid #dfe5e1}'
         + '.n{font-size:15px;font-weight:700;margin-top:6px}.d{color:#4b5563}'
@@ -92,15 +95,45 @@
         + 'thead th{background:#f2f6f3;text-align:left;padding:9px 12px;font-size:11px;font-weight:700;color:#4b5563;text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid #cfd9d2}'
         + '.bk tbody td,.bk tbody th{padding:11px 12px;border-bottom:1px solid #e8ece9;text-align:left;vertical-align:top}.bk tbody th{font-weight:600}'
         + '.bk small{display:block;font-weight:400;color:#6b7280;font-size:12px;margin-top:2px}'
-        + '.bk td:last-child,.bk thead th:last-child{text-align:right}.bk .no{width:36px}.bk td.no{color:#9ca3af}.bk td.none{text-align:left;color:#6b7280}'
+        // Billing No. (owner, 14 Dec 2026): the column is as wide as its heading, never wrapped.
+        + '.bk td:last-child,.bk thead th:last-child{text-align:right}.bk .no{width:1%;white-space:nowrap}.bk td.no{color:#9ca3af}.bk td.none{text-align:left;color:#6b7280}'
         + '.bk tfoot th,.bk tfoot td{padding:13px 12px;border-top:2px solid #1a5c3a}.bk tfoot th{text-align:right;font-size:12px;text-transform:uppercase;letter-spacing:.05em}.bk tfoot td{text-align:right;font-size:16px;font-weight:700;color:#1a5c3a}'
         + '.spacer{flex:1;min-height:40px}'
-        + '.sigs{display:grid;grid-template-columns:minmax(0,320px);justify-content:center;text-align:center}.line{border-bottom:1px solid #17251d;height:48px;box-sizing:border-box;padding-bottom:3px;display:flex;align-items:flex-end;justify-content:center;font-weight:700}.cap{display:flex;justify-content:space-between;font-size:11px;color:#6b7280;margin-top:6px}'
+        // .line is positioned so the printed name sits on top of the e-signature's lower edge.
+        + '.sigs{display:grid;grid-template-columns:minmax(0,320px);justify-content:center;text-align:center}.line{position:relative;border-bottom:1px solid #17251d;height:48px;box-sizing:border-box;padding-bottom:3px;display:flex;align-items:flex-end;justify-content:center;font-weight:700}.cap{display:flex;justify-content:space-between;font-size:11px;color:#6b7280;margin-top:6px}'
         + '.foot{margin-top:28px;padding-top:10px;border-top:1px solid #e8ece9;display:flex;justify-content:space-between;font-size:10px;color:#9ca3af}'
-        // Tighter on paper than on screen, so the whole request fits one A4 sheet.
-        + '@media print{body{background:#fff}.toolbar{display:none}.page{margin:0 auto;box-shadow:none;min-height:auto;padding:0}'
-        + '.parties{margin-top:12px}.lead{margin-top:10px}.req{margin-top:10px;padding:10px 14px}.sec{margin-top:12px}table{margin-top:4px}'
-        + '.bk tbody td,.bk tbody th{padding:4px 12px}.bk small{margin-top:0}.bk tfoot th,.bk tfoot td{padding:7px 12px}';
+        // The letterhead: the company name in words, no logo (see REQUEST_COMPANY).
+        + '.lh{display:flex;align-items:center;justify-content:space-between;gap:18px;padding-bottom:14px;border-bottom:3px solid #1a5c3a;margin-bottom:22px}'
+        + '.lh-name{font-size:20px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#17251d}'
+        + '.lh-doc{text-align:right;flex-shrink:0}.lh-title{font-size:13px;font-weight:700;color:#1a5c3a;text-transform:uppercase;letter-spacing:.05em}';
+    // The company a Project Management Billing Request comes from (owner, 11 Dec 2026):
+    // CV Builders, not DAC'S. So the page carries no DAC'S logo, name or tagline, and
+    // does not use the DAC'S letterhead (dacsPrintHeader) or the Invoice defaults'
+    // Business name (still DAC'S, and still used by the Acknowledgement Receipts).
+    const REQUEST_COMPANY = 'CV Builders';
+    // Tighter on paper than on screen, so the whole request fits one A4 sheet.
+    // Used by Print / Save PDF and, scoped to body.pdf, by Download PDF.
+    const PAPER = '.parties{margin-top:12px}.lead{margin-top:10px}.req{margin-top:10px;padding:10px 14px}.sec{margin-top:12px}table{margin-top:4px}'
+        + '.bk tbody td,.bk tbody th{padding:4px 12px}.bk small{margin-top:0}.bk tfoot th,.bk tfoot td{padding:7px 12px}'
+        + '.spacer{min-height:14px}.line{height:40px}.foot{margin-top:12px}'
+        + '.sigs,.foot,.bk tr{break-inside:avoid}';
+    // The same rules for Download PDF: every selector put under body.pdf.
+    const forPdf = (css) => css.replace(/(^|\})([^{}]+)\{/g,
+        (m, end, sel) => end + sel.split(',').map((s) => 'body.pdf ' + s.trim()).join(',') + '{');
+    // Payment details and the e-signature (owner's layout, 14 Dec 2026) come from
+    // js/billing-receipts.js, shared with Project Control's Billing Request.
+    function pageCSS(manyRows) {
+        // Many payments: one line each, and a smaller card, so the sheet still fits one page.
+        const paper = PAPER + BR().requestExtrasPaperCSS(manyRows) + (manyRows ? '.bk small{display:inline;margin-left:8px}' : '');
+        // On paper the page fills the sheet (A4 less the 10mm margins, 2mm spare so it
+        // never spills onto a blank second page), so the spacer pushes Prepared by and
+        // the footer to the bottom of the paper.
+        return STYLE + BR().requestExtrasCSS + '@media print{body{background:#fff}.toolbar{display:none}.page{margin:0 auto;box-shadow:none;min-height:275mm;padding:0}'
+            + paper + '@page{size:A4 portrait;margin:10mm}}'
+            // Download PDF captures one A4 sheet (794px wide, a hair under one page tall)
+            // with the same 10mm margins, so the file matches the printed page.
+            + 'body.pdf .page{width:794px;max-width:none;min-height:1118px;margin:0;padding:38px;box-shadow:none}' + forPdf(paper);
+    }
 
     function requestPageHTML(state, request) {
         const project = (state && state.project) || {};
@@ -112,34 +145,40 @@
         const ref = project.id ? 'PM-' + String(project.id).replace(/[^A-Za-z0-9]/g, '').slice(0, 6).toUpperCase() : '';
         const clientName = project.client_name || project.client_email || '';
         const clientEmail = project.client_name && project.client_email ? project.client_email : '';
-        const letterhead = typeof root.dacsPrintHeader === 'function' ? root.dacsPrintHeader('Billing Request', 'Payments received · All time')
-            : '<header><strong>DAC\'S BUILDING DESIGN SERVICES</strong></header>';
-        const css = STYLE + (rows.length > 5 ? '.bk small{display:inline;margin-left:8px}' : '')
-            + '.spacer{min-height:14px}.line{height:30px}.foot{margin-top:12px}'
-            + '.sigs,.foot,.bk tr{break-inside:avoid}@page{size:A4 portrait;margin:10mm}}';
+        // Under the client's name: the company typed in the percentage window, else the email.
+        const clientSub = String(request.company == null ? '' : request.company).trim() || clientEmail;
+        const letterhead = '<div class="lh"><div class="lh-name">' + esc(REQUEST_COMPANY) + '</div>'
+            + '<div class="lh-doc"><div class="lh-title">Billing Request</div></div></div>';
+        const payBox = BR().requestPayBoxHTML();
+        const sign = BR().requestSignHTML();
+        // From 4 payments on, one line each (Payment details takes room), so up to 8 still fit one A4 sheet.
+        const css = pageCSS(rows.length > 3);
+        const fileName = ['Billing Request', project.name || ref].filter(Boolean).join(' - ');
         const when = (p) => [BR().formatDate(p.date), p.reference ? 'Ref. ' + p.reference : ''].filter(Boolean).join(' · ');
         const body = rows.length
             ? rows.map((p, i) => '<tr><td class="no">' + String(i + 1).padStart(2, '0') + '</td><th scope="row">Payment received<small>'
                 + esc(when(p)) + '</small></th><td>' + esc(money(p.amount)) + '</td></tr>').join('')
             : '<tr><td colspan="3" class="none">No payments received yet</td></tr>';
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Billing Request</title><style>' + css + '</style></head><body>'
-            + '<div class="toolbar"><button type="button" onclick="window.print()">Print / Save PDF</button></div>'
+            + '<div class="toolbar"><button type="button" id="dlPdf">Download PDF</button>'
+            + '<button type="button" class="ghost" onclick="window.print()">Print / Save PDF</button></div>'
             + '<div class="page">' + letterhead
-            + '<div class="titlebar"><div><h1>Billing Request</h1><div class="sub">Payments received</div></div>'
+            + '<div class="titlebar"><div><h1>Billing Request</h1></div>'
             + '<div class="meta">' + (ref ? '<span>Reference</span><span>' + esc(ref) + '</span>' : '')
             + '<span>Date issued</span><span>' + esc(issued) + '</span></div></div>'
-            + '<div class="parties">' + (clientName ? '<div><div class="eb">Requested from</div><div class="n">' + esc(clientName) + '</div>' + (clientEmail ? '<div class="d">' + esc(clientEmail) + '</div>' : '') + '</div>' : '')
+            + '<div class="parties">' + (clientName ? '<div><div class="eb">Requested to</div><div class="n">' + esc(clientName) + '</div>' + (clientSub ? '<div class="d">' + esc(clientSub) + '</div>' : '') + '</div>' : '')
             + '<div><div class="eb">Project</div><div class="n">' + esc(project.name) + '</div>' + (project.address ? '<div class="d">' + esc(project.address) + '</div>' : '') + '</div></div>'
             + '<p class="lead">Please release the next billing funds to support continued project work. The breakdown below lists each payment received so far.</p>'
             + '<div class="req"><div><div class="eb g">Requested this billing</div><div class="basis">' + esc(request.percent) + '% of Project Budget</div></div><div class="amt">' + esc(money(request.amount)) + '</div></div>'
             + '<div class="sec eb g">Payments received</div>'
-            + '<table class="bk"><thead><tr><th scope="col" class="no">No.</th><th scope="col">Payment</th><th scope="col">Amount</th></tr></thead><tbody>'
+            + '<table class="bk"><thead><tr><th scope="col" class="no">Billing No.</th><th scope="col">Payment</th><th scope="col">Amount</th></tr></thead><tbody>'
             + body
             + '</tbody><tfoot><tr><th scope="row" colspan="2">Total Received</th><td>' + esc(money(total)) + '</td></tr></tfoot></table>'
+            + payBox
             + '<div class="spacer"></div>'
-            + '<div class="sigs"><div><div class="eb">Prepared by</div><div class="line">' + esc(request.preparedBy || '') + '</div><div class="cap"><span>Signature over printed name</span><span>Date</span></div></div></div>'
-            + '<div class="foot"><span>DAC\'S Building Design Services · Billing Request</span><span>Generated ' + esc(now.toLocaleString('en-PH')) + '</span></div>'
-            + '</div></body></html>';
+            + '<div class="sigs"><div><div class="eb">Prepared by</div>' + sign + '<div class="line">' + esc(request.preparedBy || '') + '</div><div class="cap"><span>Signature over printed name</span><span>Date</span></div></div></div>'
+            + '<div class="foot"><span>' + esc(REQUEST_COMPANY) + ' · Billing Request</span><span>Generated ' + esc(now.toLocaleString('en-PH')) + '</span></div>'
+            + '</div>' + BR().downloadPdfScript(fileName) + '</body></html>';
     }
 
     function refusalText(error) {
@@ -226,7 +265,7 @@
     }
 
     // Runs inside the click that confirmed the percentage, so the browser allows the window.
-    async function printRequest(projectId, percent, preparedBy) {
+    async function printRequest(projectId, percent, preparedBy, company) {
         if (!isOwner()) return;
         const popup = root.open('', '_blank');
         if (!popup) { root.alert('Please allow pop-ups to open the billing request.'); return; }
@@ -238,7 +277,7 @@
             const budget = num(fresh && fresh.project && fresh.project.budget);
             if (!(budget > 0)) throw new Error('The project has no Project Budget.');
             if (popup.closed) return;
-            writeDoc(popup, requestPageHTML(fresh, { percent, amount: BR().requestAmount(budget, percent), preparedBy, now: new Date() }));
+            writeDoc(popup, requestPageHTML(fresh, { percent, amount: BR().requestAmount(budget, percent), preparedBy, company, now: new Date() }));
         } catch (error) {
             popup.close();
             root.alert(NOT_PREPARED);
@@ -258,7 +297,9 @@
         BR().askRequestPercent({
             projectName: project.name || '', contract: budget, allocated: num(state.total_received),
             contractLabel: 'Project Budget', allocatedLabel: 'Total received so far', showRemaining: true, warning: requestWarning,
-            onContinue: (percent, preparedBy) => printRequest(projectId, percent, preparedBy),
+            // The client's company, remembered in this browser for this project (never saved on the server).
+            companyKey: COMPANY_KEY_PREFIX + projectId,
+            onContinue: (percent, preparedBy, company) => printRequest(projectId, percent, preparedBy, company),
         });
     }
 

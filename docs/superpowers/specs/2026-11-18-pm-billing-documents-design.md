@@ -146,6 +146,15 @@ name. Received by is offered from the last one typed in **either** system, so it
      Amount; footer **Total Received**.
    - **With no payments yet** (the first request, usually the downpayment) the page still prints, with
      "No payments received yet" and Total Received ₱0.00.
+   - **Owner's layout, 14 Dec 2026** (from the owner's sample PDF for Los Churreros Gateway Mall Cubao):
+     the page is from **CV Builders** (since 11 Dec); nothing under BILLING REQUEST or under the title;
+     **Requested to** (was "Requested from") with the client's company under the name. The company is an
+     optional box in the percentage window, kept in the browser per project and never saved on the server;
+     with none typed, the email shows as before. The first column is **Billing No.** After Total Received,
+     a **Payment details** box: CV Builders' BDO account (the same `PAYMENT` as the quotations, in
+     `js/quotation-print.js`; a test keeps the two the same), the two transfer notes and the InstaPay card.
+     The **e-signature** (`assets/images/E-Sign.jpg`) prints above the Prepared by name. From 4 payments
+     on, each payment takes one line and the card is smaller, so up to 8 payments fit one A4 sheet.
 4. A project with no Project Budget cannot make a request: "This project has no Project Budget yet, so a
    percentage cannot be worked out."
 5. Nothing is saved. The page is built from fresh reads each time; any failed read closes the window with

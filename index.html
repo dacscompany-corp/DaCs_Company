@@ -1,499 +1,347 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>DAC's Building Design Services</title>
-    <meta name="description" content="Design & build in Quezon City — architectural, interior and engineering design, renovation and construction. Book a free consultation.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,500&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAC's Building Design Services</title>
+<meta name="description" content="Design & build in Quezon City — architectural, interior and engineering design, renovation and construction. Book a free consultation.">
+<script>
+document.documentElement.classList.add('js');
+if (!matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('motion', 'is-loading');
+// never leave a visitor behind the loading screen, whatever happens to the page's script or a slow photo
+setTimeout(function () { document.documentElement.classList.remove('is-loading'); }, 9000);
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=IBM+Plex+Mono:wght@500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/home.css">
 </head>
 <body>
-    <a class="skip-link" href="#main">Skip to content</a>
+<a class="skip" href="#story">Skip to the content</a>
 
-    <header class="hdr" id="hdr">
-        <div class="hdr-in">
-            <a class="hdr-brand" href="#/home" aria-label="DAC's Building Design Services — Home">
-                <img src="assets/images/DACS-TRANSPARENT.png" alt="" class="hdr-logo">
-                <span class="hdr-name">
-                    <span class="hdr-name-main">DAC'S</span>
-                    <span class="hdr-name-sub">BUILDING DESIGN SERVICES</span>
-                </span>
-            </a>
-            <nav class="hdr-nav" aria-label="Main">
-                <a class="hdr-link" href="#/home" data-nav="home">Home<span class="hdr-line"></span></a>
-                <a class="hdr-link" href="#/services" data-nav="services">Services<span class="hdr-line"></span></a>
-                <a class="hdr-link" href="#/projects" data-nav="projects">Projects<span class="hdr-line"></span></a>
-            </nav>
-            <div class="hdr-actions">
-                <a class="hdr-portal" href="client.html">
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                    Client Portal
-                </a>
-                <a class="hdr-book" href="#/book" data-nav="book" data-magnetic="1">Book a Consultation</a>
-                <button type="button" class="hdr-toggle" id="menuToggle" aria-label="Menu" aria-controls="mmenu" aria-expanded="false">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="8" x2="20" y2="8"></line><line x1="4" y1="16" x2="20" y2="16"></line></svg>
-                </button>
-            </div>
-        </div>
-    </header>
+<div class="loader" id="loader" aria-hidden="true">
+  <div class="ld-logo" id="ldLogo"></div>
+  <p class="cap ld-line">DAC'S Building Design Services, Quezon City</p>
+  <div class="ld-num"><span id="ldNum">0</span><i>%</i></div>
+</div>
 
-    <div class="mmenu" id="mmenu" hidden>
-        <div class="mmenu-top">
-            <button type="button" class="mmenu-close" onclick="document.getElementById('menuToggle').click()" aria-label="Close menu">&times;</button>
-        </div>
-        <nav class="mmenu-nav" aria-label="Mobile">
-            <a class="mmenu-link" href="#/home" data-nav="home" style="animation-delay:80ms"><span class="mmenu-num">01</span><span class="mmenu-label">Home</span></a>
-            <a class="mmenu-link" href="#/services" data-nav="services" style="animation-delay:140ms"><span class="mmenu-num">02</span><span class="mmenu-label">Services</span></a>
-            <a class="mmenu-link" href="#/projects" data-nav="projects" style="animation-delay:200ms"><span class="mmenu-num">03</span><span class="mmenu-label">Projects</span></a>
-            <a class="mmenu-link" href="#/book" data-nav="book" style="animation-delay:260ms"><span class="mmenu-num">04</span><span class="mmenu-label">Book a Consultation</span></a>
-        </nav>
-        <div class="mmenu-foot">
-            <a class="mmenu-portal" href="client.html">Client Portal &rarr;</a>
-            <a href="tel:+639924594334">+63 992 459 4334</a>
-        </div>
+<header class="bar">
+  <a class="brand" href="#top" aria-label="DAC'S Building Design Services, back to the top"><span id="barLogo"></span>DAC'S</a>
+  <nav class="nav" aria-label="Sections">
+    <a href="#story" class="nv-more">Who we are</a><a href="#work">Projects</a><a href="#services">Services</a><a href="#how">How it works</a><a href="#faq">FAQ</a>
+  </nav>
+</header>
+<a class="cta" href="#consult">Book a consultation</a>
+<a class="portal" href="client.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><span>Client Portal</span></a>
+
+<main id="top">
+
+<section class="hero pin" id="hero" aria-labelledby="heroTitle">
+  <div class="stage">
+    <div class="layer sky" id="hSky"><img src="assets/images/home/hero-sky.jpg" alt=""></div>
+    <div class="layer word" id="hWord" aria-hidden="true"><span class="wi" id="hWi"><span class="w" style="--i:0"><b>D</b></span><span class="w" style="--i:1"><b>A</b></span><span class="w" style="--i:2"><b>C</b></span><span class="w" style="--i:3"><b>’</b></span><span class="w" style="--i:4"><b>S</b></span></span></div>
+    <div class="layer bldg" id="hBldg"><img src="assets/images/home/hero-building.webp" alt="AUM Bldg. in Iligan City as DAC'S handed it over: a wood-clad corner tower and the Tom N Toms Coffee frontage" fetchpriority="high"></div>
+    <div class="hero-shade"></div>
+    <div class="hero-copy" id="hCopy">
+      <p class="eyebrow">Design and build, Quezon City</p>
+      <h1 id="heroTitle"><span class="sr">DAC'S Building Design Services. </span>We draw it. <em>Then we build it.</em></h1>
+      <p class="hero-sub">Homes, condos, clinics and buildings, designed and built by one team.</p>
     </div>
+    <p class="cap hero-cap">AUM Bldg., Iligan City. Turnover photo, cut out from its sky.</p>
+    <div class="cue" aria-hidden="true"><i></i>Scroll</div>
+    <div class="hero-veil" id="hVeil"></div>
+  </div>
+</section>
 
-    <div class="curtain" id="curtain" aria-hidden="true"><span>DAC'S</span></div>
+<section class="story" id="story" aria-labelledby="storyTitle">
+  <div class="pend" aria-hidden="true"><span class="glow"></span><img src="assets/images/home/lamp.webp" alt=""></div>
+  <div class="story-in">
+    <h2 class="eyebrow" id="storyTitle">01 &middot; Who we are</h2>
+    <p class="fill" id="fill">We're a team of <span class="k">engineers, architects</span> and <span class="k">finishing experts.</span> We design your project, build it and hand you the keys, so the drawing you approve is the building you get.</p>
+    <dl class="facts" id="facts">
+      <div><dt>Projects completed</dt><dd data-count="10">10+</dd></div>
+      <div><dt>Years of combined experience</dt><dd data-count="10">10+</dd></div>
+      <div><dt>Services, design to build</dt><dd data-count="9">9</dd></div>
+      <div><dt>Cities with finished work</dt><dd data-count="5">5</dd></div>
+    </dl>
+  </div>
+  <div class="floats">
+    <figure class="float f1" data-speed="-0.16" data-rot="2"><img src="assets/images/home/avida.jpg" alt="A finished studio unit at Avida Towers Vita: bed, shelves and a city window" loading="lazy"><figcaption class="cap">Avida Towers Vita, turnover</figcaption></figure>
+    <figure class="float f2" data-speed="0.12" data-rot="-3"><img src="assets/images/home/park-bed.jpg" alt="A finished bedroom at Park Triangle Residences with a lit slatted wall" loading="lazy"><figcaption class="cap">Park Triangle Residences</figcaption></figure>
+  </div>
+</section>
 
-    <main id="main" tabindex="-1">
-        <section class="page" data-page="home" hidden>
-            <section class="hero" aria-label="Featured projects">
-                <div class="hero-par" id="heroParallax"><div class="hero-slides" id="heroSlides"></div></div>
-                <div class="hero-shade1"></div><div class="hero-shade2"></div>
-                <div class="hero-in">
-                    <div class="hero-copy">
-                        <span class="hero-badge" data-reveal="1"><span class="hero-badge-line"></span>Design · Build — Established 2026</span>
-                        <h1 class="hero-title" data-reveal="1" data-delay="100">Dac's Building Design and Services</h1>
-                        <p class="hero-text" data-reveal="1" data-delay="200">A team of engineers, architects, and finishing experts combining strength, utility, and aesthetic appeal</p>
-                        <div class="hero-btns" data-reveal="1" data-delay="300">
-                            <a class="hero-book" data-magnetic="1" href="#/book">Book a Free Consultation
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="5" y1="12" x2="19" y2="12"></line><polyline points="12 5 19 12 12 19"></polyline></svg></a>
-                            <a class="hero-ghost" data-magnetic="1" href="#/projects">Explore Our Projects</a>
-                            <a class="hero-ghost" href="tel:+639924594334">Call +63 992 459 4334</a>
-                        </div>
-                    </div>
-                    <div class="hero-foot">
-                        <div class="hero-meta">
-                            <span class="hero-num" id="heroNum">01</span>
-                            <span class="hero-of">/ 07</span>
-                            <span class="hero-cap"><span class="hero-cap-t" id="heroTitle"></span><span class="hero-cap-l" id="heroLoc"></span></span>
-                        </div>
-                        <div class="hero-ctrl">
-                            <div class="hero-bars" id="heroBars"></div>
-                            <button type="button" class="hero-arrow" id="heroPrev" aria-label="Previous project"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 18 9 12 15 6"></polyline></svg></button>
-                            <button type="button" class="hero-arrow" id="heroNext" aria-label="Next project"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 18 15 12 9 6"></polyline></svg></button>
-                        </div>
-                    </div>
-                </div>
-            </section>
+<section class="inside pin" id="inside" aria-labelledby="insideTitle">
+  <div class="stage">
+    <svg class="win" id="win" aria-hidden="true" focusable="false">
+      <defs>
+        <mask id="winMask" maskUnits="userSpaceOnUse" x="-50000" y="-50000" width="100000" height="100000">
+          <rect id="winFill" x="-50000" y="-50000" width="100000" height="100000" fill="#fff" opacity="0"/>
+          <g id="winG"><text id="winText" fill="#fff" text-anchor="middle">INSIDE</text></g>
+        </mask>
+      </defs>
+      <g mask="url(#winMask)"><g id="winImgG"><image id="winImg" href="assets/images/home/park-top.jpg" preserveAspectRatio="xMidYMid slice"/></g></g>
+    </svg>
+    <p class="eyebrow in-top">02 &middot; Interiors</p>
+    <p class="cap in-hint" id="inHint">Keep scrolling to step inside</p>
+    <div class="in-shade" id="inShade"></div>
+    <div class="in-copy" id="inCopy">
+      <p class="eyebrow">Park Triangle Residences, Taguig</p>
+      <h2 id="insideTitle">Inside, finished <em>to the last light.</em></h2>
+      <p>A bare unit turned into a finished home: kitchen, dining and living, lit and handed over. Turnover photo.</p>
+    </div>
+  </div>
+</section>
 
-            <section class="stats">
-                <div class="stats-in">
-                    <div class="stats-item" data-reveal="1"><span class="stats-n" data-count="10" data-suffix="+">10+</span><span class="stats-l">Projects Completed</span></div>
-                    <div class="stats-item" data-reveal="1" data-delay="100"><span class="stats-n" data-count="10" data-suffix="+">10+</span><span class="stats-l">Years Combined Experience</span></div>
-                    <div class="stats-item" data-reveal="1" data-delay="200"><span class="stats-n" data-count="9" data-suffix="">9</span><span class="stats-l">Services Offered</span></div>
-                    <div class="stats-item" data-reveal="1" data-delay="300"><span class="stats-n" data-count="5" data-suffix="">5</span><span class="stats-l">Cities with completed projects</span></div>
-                </div>
-            </section>
+<section class="drawn pin" id="drawn" aria-labelledby="drawnTitle">
+  <div class="stage">
+    <div class="bp"></div>
+    <p class="ghost" id="drGhost" aria-hidden="true">PROPOSAL &middot; PROPOSAL</p>
+    <div class="render" id="drRender"><div class="bob"><img src="assets/images/home/render-aum.webp" alt="AUM Bldg. proposal render, cut out from its background" loading="lazy"></div></div>
+    <div class="photo" id="drPhoto"><img src="assets/images/home/aum-front.jpg" alt="AUM Bldg. as built: grey and wood panels, black window frames and the Tom N Toms Coffee sign" loading="lazy"></div>
+    <div class="dr-shade" id="drShade"></div>
+    <p class="cap dr-tag" id="drTag">Proposal render</p>
+    <div class="dr-copy a" id="drA">
+      <p class="eyebrow">03 &middot; The proposal</p>
+      <h2 id="drawnTitle">Drawn first, <em>down to the signs.</em></h2>
+      <p>AUM Bldg., Iligan City. The render the client approved before a single column went up.</p>
+    </div>
+    <div class="dr-copy b" id="drB">
+      <p class="eyebrow">03 &middot; The turnover</p>
+      <h2>Then built, <em>as drawn.</em></h2>
+      <p>The same building at turnover. One team from the first sketch to the keys.</p>
+    </div>
+  </div>
+</section>
 
-            <section class="intro">
-                <div class="intro-in">
-                    <div class="intro-copy">
-                        <span class="eyebrow" data-reveal="1">Who We Are</span>
-                        <h2 class="intro-title" data-reveal="1" data-delay="80">Your hard work deserves a home that lasts.</h2>
-                        <p class="intro-lead" data-reveal="1" data-delay="160">We offer expert design-build solutions that take you from <em>'scratch'</em> to <em>'reality,'</em> creating spaces where you can truly enjoy the life you've built.</p>
-                        <p class="intro-sub" data-reveal="1" data-delay="220">We are engaged in architectural design, building architectural interiors, and architectural interior construction.</p>
-                    </div>
-                    <div class="intro-photo" data-reveal="1" data-delay="120">
-                        <div class="intro-par" data-parallax="0.12"><img src="assets/images/portfolio/DaCs_AIRBNB%20PROFILE.pdf%20(12).png" alt="Mallari Bldg. — completed" loading="lazy"></div>
-                        <div class="intro-tag"><span class="intro-tag-k">Turnover</span><span class="intro-tag-t">Mallari Bldg., Valenzuela City</span></div>
-                    </div>
-                </div>
-            </section>
+<section class="work pin" id="work" aria-labelledby="workTitle">
+  <div class="stage">
+    <header class="work-head">
+      <div><p class="eyebrow">04 &middot; Projects</p><h2 id="workTitle">Seven projects, <em>all handed over.</em></h2></div>
+      <p class="cap">Every photo is the finished space at turnover. <span id="peekHint">Point at one to see all of it.</span></p>
+    </header>
+    <div class="reel" id="reel">
+      <article class="pj t" data-d="Completed mixed-use commercial building housing Tom N Toms Coffee &amp; Mayo Diagnostics at Corner Araneta St., Roxas Ave., Iligan City."><div class="pj-ph"><img src="assets/images/home/aum-cafe.jpg" alt="The finished café terrace of AUM Bldg. with red umbrellas" loading="lazy"><span class="pj-tag">Turnover</span></div><h3>AUM Bldg.</h3><p>Iligan City, mixed-use building</p></article>
+      <article class="pj w" data-d="Full luxury interior fit-out completed at 32nd St. corner 11th Ave., Fort Bonifacio, Taguig, Metro Manila."><div class="pj-ph"><img src="assets/images/home/park-top.jpg" alt="Living, dining and kitchen at Park Triangle Residences under pendant lights" loading="lazy"><span class="pj-tag">Turnover</span></div><h3>Park Triangle Residences</h3><p>Taguig, full interior fit-out</p></article>
+      <article class="pj t" data-d="Completed multi-storey residential apartment building at Maya St., Brgy. Ugong, Valenzuela City."><div class="pj-ph"><img src="assets/images/home/mallari-street.jpg" alt="Mallari Bldg., a four-storey apartment building with stone-clad balconies" loading="lazy"><span class="pj-tag">Turnover</span></div><h3>Mallari Bldg.</h3><p>Valenzuela City, apartment building</p></article>
+      <article class="pj w" data-d="Contemporary dark-luxury interior renovation completed at Chino Roces Ave. corner EDSA, Makati, Metro Manila."><div class="pj-ph"><img src="assets/images/home/sanlo-tv.jpg" alt="A finished living room at San Lorenzo Place with a stone TV wall" loading="lazy"><span class="pj-tag">Turnover</span></div><h3>San Lorenzo Place</h3><p>Makati, condo interior</p></article>
+      <article class="pj t" data-d="Completed dental clinic interior construction at 2F Waltermart The Junction Place, Quezon City, with pink fluted walls and marble accents."><div class="pj-ph"><img src="assets/images/home/hw-glass.jpg" alt="The glass frontage of the Health Works clinic with a pink fluted wall" loading="lazy"><span class="pj-tag">Turnover</span></div><h3>Health Works</h3><p>Quezon City, dental clinic</p></article>
+      <article class="pj w" data-d="Completed studio unit interior design &amp; construction at Vertis North, Bagong Pag-asa, Quezon City, Metro Manila."><div class="pj-ph"><img src="assets/images/home/avida.jpg" alt="A finished studio unit at Avida Towers Vita" loading="lazy"><span class="pj-tag">Turnover</span></div><h3>Avida Towers Vita</h3><p>Quezon City, studio unit</p></article>
+      <article class="pj t" data-d="Cozy modern interior design and furnishing at Grass Residences, Nueva Viscaya, Bago Bantay, Quezon City."><div class="pj-ph"><img src="assets/images/home/grass.jpg" alt="A finished condo interior at SMDC Grass Residence" loading="lazy"><span class="pj-tag">Turnover</span></div><h3>SMDC Grass Residence</h3><p>Quezon City, condo interior</p></article>
+      <div class="pj pj-end"><h3>Your project <em>could be next.</em></h3><a class="pill" href="#consult">Book a free consultation</a></div>
+    </div>
+    <div class="reel-bar" aria-hidden="true"><i id="reelBar"></i></div>
+  </div>
+</section>
 
-            <section class="featured">
-                <div class="featured-in">
-                    <div class="sec-center">
-                        <h2 class="featured-title" data-reveal="1">Featured Projects</h2>
-                        <p class="featured-sub" data-reveal="1" data-delay="80">From initial proposal to final turnover — real projects, real results.</p>
-                    </div>
-                    <div class="car" data-reveal="1" data-delay="120"><div class="car-track" id="carTrack"></div></div>
-                    <div class="featured-cta"><a class="btn-green" data-magnetic="1" href="#/book">Start Your Project</a></div>
-                </div>
-            </section>
+<section class="svc" id="services" aria-labelledby="svcTitle">
+  <div class="svc-head">
+    <div><p class="eyebrow">05 &middot; Services</p><h2 class="sr" id="svcTitle">Services</h2></div>
+    <p>Design, engineering, construction and interiors under one roof, so nothing gets lost between teams. <span class="svc-tip">Tap a service to see everything it includes, or its photo to see all of it.</span></p>
+  </div>
+  <ul class="words" id="words">
+    <li class="wd" data-g="design"><button type="button" class="wd-btn" aria-expanded="false" aria-controls="wdm-design"><span>Design</span><span class="wd-p" data-n="San Lorenzo Place" data-m="Makati, proposal render"><img src="assets/images/home/sanlo-proposal.jpg" alt="" loading="lazy"></span><span class="wd-n">Floor plans, elevations and permit-ready drawings for homes and businesses.</span><span class="plus wd-x" aria-hidden="true"></span></button><div class="wd-more" id="wdm-design" role="region" aria-label="Design: what's included" inert><div class="wd-in"><div class="wd-body"></div></div></div></li>
+    <li class="wd" data-g="engineer"><button type="button" class="wd-btn" aria-expanded="false" aria-controls="wdm-engineer"><span>Engineer</span><span class="wd-p" data-n="Mallari Bldg." data-m="Valenzuela City, turnover photo"><img src="assets/images/home/mallari-street.jpg" alt="" loading="lazy"></span><span class="wd-n">Structural, electrical and mechanical design that is safe and code-compliant.</span><span class="plus wd-x" aria-hidden="true"></span></button><div class="wd-more" id="wdm-engineer" role="region" aria-label="Engineer: what's included" inert><div class="wd-in"><div class="wd-body"></div></div></div></li>
+    <li class="wd" data-g="build"><button type="button" class="wd-btn" aria-expanded="false" aria-controls="wdm-build"><span>Build</span><span class="wd-p" data-n="AUM Bldg." data-m="Iligan City, turnover photo"><img src="assets/images/home/aum-corner.jpg" alt="" loading="lazy"></span><span class="wd-n">Multi-storey buildings, homes and ground-up projects, plus electrical and plumbing works.</span><span class="plus wd-x" aria-hidden="true"></span></button><div class="wd-more" id="wdm-build" role="region" aria-label="Build: what's included" inert><div class="wd-in"><div class="wd-body"></div></div></div></li>
+    <li class="wd" data-g="interiors"><button type="button" class="wd-btn" aria-expanded="false" aria-controls="wdm-interiors"><span>Interiors</span><span class="wd-p" data-n="Park Triangle Residences" data-m="Taguig, turnover photo"><img src="assets/images/home/park-bed.jpg" alt="" loading="lazy"></span><span class="wd-n">Layouts, materials, furniture and lighting, from concept to turnover.</span><span class="plus wd-x" aria-hidden="true"></span></button><div class="wd-more" id="wdm-interiors" role="region" aria-label="Interiors: what's included" inert><div class="wd-in"><div class="wd-body"></div></div></div></li>
+    <li class="wd" data-g="renovate"><button type="button" class="wd-btn" aria-expanded="false" aria-controls="wdm-renovate"><span>Renovate</span><span class="wd-p" data-n="Health Works" data-m="Quezon City, turnover photo"><img src="assets/images/home/hw-glass.jpg" alt="" loading="lazy"></span><span class="wd-n">Condo units, clinics, offices and shops, from demolition to finishing.</span><span class="plus wd-x" aria-hidden="true"></span></button><div class="wd-more" id="wdm-renovate" role="region" aria-label="Renovate: what's included" inert><div class="wd-in"><div class="wd-body"></div></div></div></li>
+  </ul>
+</section>
 
-            <section class="feat">
-                <div class="feat-in">
-                    <div class="feat-top">
-                        <div class="feat-head">
-                            <span class="eyebrow" data-reveal="1">Proposal to Turnover</span>
-                            <h2 class="feat-title" data-reveal="1" data-delay="80">Drag to see the transformation</h2>
-                        </div>
-                        <div class="feat-tabs" id="featTabs" data-reveal="1" data-delay="160"></div>
-                    </div>
-                    <div class="ba feat-ba" id="featBA" data-reveal="1" data-delay="120" role="slider" tabindex="0" aria-label="Before and after comparison" aria-valuemin="0" aria-valuemax="100">
-                        <img id="featBefore" src="" alt="" draggable="false">
-                        <img class="ba-top" id="featAfter" src="" alt="" draggable="false">
-                        <span class="ba-label ba-label-l" id="featBeforeLabel"></span>
-                        <span class="ba-label ba-label-r" id="featAfterLabel"></span>
-                        <div class="ba-handle"><span class="ba-knob"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 3 12 9 18"></polyline><polyline points="15 6 21 12 15 18"></polyline></svg></span></div>
-                    </div>
-                    <div class="feat-foot">
-                        <p class="feat-desc" id="featDesc"></p>
-                        <a class="link-line" href="#/projects">See all projects →</a>
-                    </div>
-                </div>
-            </section>
+<section class="book pin" id="book" aria-labelledby="bookTitle">
+  <div class="stage">
+    <p class="big" id="bkBig" aria-hidden="true">YOURS</p>
+    <div class="mb" id="bkBldg"><img src="assets/images/home/render-mallari.webp" alt="Mallari Bldg. proposal render, cut out from its background" loading="lazy"></div>
+    <div class="bk-shade"></div>
+    <div class="bk-copy" id="bkCopy">
+      <p class="eyebrow">06 &middot; Contact</p>
+      <h2 id="bookTitle">Let's build <em>yours next.</em></h2>
+      <p>The first consultation costs nothing. Tell us what you're planning, Monday to Saturday.</p>
+      <div class="links">
+        <a class="pill" href="#consult">Book a free consultation</a>
+        <a class="pill ghosty" href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer">Messenger</a>
+        <a class="pill ghosty" href="tel:+639924594334">Call us</a>
+      </div>
+      <p class="cap bk-cap">Pictured: Mallari Bldg., Valenzuela City. Proposal render.</p>
+    </div>
+  </div>
+</section>
 
-            <section class="proc">
-                <div class="proc-in">
-                    <div class="proc-copy">
-                        <span class="eyebrow eyebrow-mint" data-reveal="1">Simple Process</span>
-                        <h2 class="proc-title" data-reveal="1" data-delay="80">How It Works</h2>
-                        <p class="proc-text" data-reveal="1" data-delay="160">Getting your dream space is easier than you think. Here's how we make it happen.</p>
-                        <a class="proc-btn" data-reveal="1" data-delay="220" data-magnetic="1" href="#/book">Start Your Project Today</a>
-                    </div>
-                    <div class="proc-tl" id="procLine">
-                        <div class="proc-track"></div>
-                        <div class="proc-fill" id="procFill"></div>
-                        <div class="proc-step" data-reveal="1">
-                            <span class="proc-node" data-tl-node="1">01</span>
-                            <span class="proc-ico"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg></span>
-                            <h3>Book a Free Consultation</h3>
-                            <p>Fill out our appointment form or call us. We'll schedule a no-obligation consultation to discuss your project needs and goals.</p>
-                        </div>
-                        <div class="proc-step" data-reveal="1">
-                            <span class="proc-node" data-tl-node="1">02</span>
-                            <span class="proc-ico"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 20h20"></path><path d="m4 20 4-8 4 4 4-6 4 10"></path><circle cx="4" cy="4" r="2"></circle><path d="M4 6v6"></path></svg></span>
-                            <h3>Get Your Design Plan</h3>
-                            <p>Our architects and engineers craft a detailed design plan tailored to your vision, budget, and timeline — before any construction begins.</p>
-                        </div>
-                        <div class="proc-step" data-reveal="1">
-                            <span class="proc-node" data-tl-node="1">03</span>
-                            <span class="proc-ico"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg></span>
-                            <h3>We Build It — On Time</h3>
-                            <p>Our expert construction team brings the plan to life with quality craftsmanship, regular progress updates, and on-time delivery.</p>
-                        </div>
-                    </div>
-                </div>
-            </section>
+<section class="consult" id="consult" aria-labelledby="consultTitle">
+  <div class="cs-head">
+    <div class="cs-rise">
+      <p class="eyebrow">07 &middot; Book a consultation</p>
+      <h2 id="consultTitle">Ready to start <em>your project?</em></h2>
+    </div>
+    <p class="cs-lede cs-rise" style="--d:120">Four short steps, about two minutes. We'll reply within 24 hours, and the first consultation is free.</p>
+  </div>
+  <div class="how-wrap cs-rise" id="how" style="--d:160">
+    <p class="eyebrow how-h">How it works</p>
+    <ol class="how">
+      <li style="--i:0"><span class="how-n">01</span><b>Book a free consultation</b><p>Fill in the form below or call us. We'll talk through your project, with no obligation.</p></li>
+      <li style="--i:1"><span class="how-n">02</span><b>Get your design plan</b><p>Our architects and engineers plan it around your vision, budget and timeline, before any building starts.</p></li>
+      <li style="--i:2"><span class="how-n">03</span><b>We build it, on time</b><p>Our team builds the plan with quality work, regular progress updates and on-time delivery.</p></li>
+    </ol>
+  </div>
+  <div class="cs-grid">
+    <form class="bk cs-rise" id="bk" style="--d:220" novalidate aria-label="Book a consultation">
+      <ol class="bk-rail" id="bkRail">
+        <li><button type="button" data-go="1"><i><b>1</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span>Meeting</span></button></li>
+        <li><button type="button" data-go="2"><i><b>2</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span>Project</span></button></li>
+        <li><button type="button" data-go="3"><i><b>3</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span>Schedule</span></button></li>
+        <li><button type="button" data-go="4"><i><b>4</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></i><span>Contact</span></button></li>
+      </ol>
 
-            <section class="testi">
-                <div class="testi-in">
-                    <div class="testi-head">
-                        <span class="eyebrow" data-reveal="1">Stories</span>
-                        <h2 class="testi-title" data-reveal="1" data-delay="80">What Our Clients Say</h2>
-                        <p class="testi-sub" data-reveal="1" data-delay="140">Real experiences from clients who trusted us with their projects.</p>
-                    </div>
-                    <div id="testimonialsGrid" class="testi-grid"><p class="testi-empty">Loading testimonials…</p></div>
-                </div>
-            </section>
-
-            <section class="faq">
-                <div class="faq-in">
-                    <div class="faq-head">
-                        <span class="eyebrow" data-reveal="1">Got Questions?</span>
-                        <h2 class="faq-title" data-reveal="1" data-delay="80">Frequently Asked Questions</h2>
-                        <p class="faq-sub" data-reveal="1" data-delay="140">Everything you need to know before getting started.</p>
-                    </div>
-                    <div class="faq-list" id="faqList"></div>
-                </div>
-            </section>
-        </section>
-        <section class="page" data-page="services" hidden>
-          <div class="svc-head"><div class="svc-head-in">
-            <div class="svc-head-l">
-              <span class="svc-kicker" data-reveal>Our Services</span>
-              <h1 data-reveal data-delay="80">Professional Design &amp; Build Services</h1>
-            </div>
-            <p data-reveal data-delay="160">Delivering comprehensive design and construction services tailored to your vision — from the first sketch to the final turnover.</p>
+      <div class="bk-view" id="bkView">
+        <div class="bk-step" data-step="1">
+          <h3 class="sr step-t" tabindex="-1">Step 1 of 4: how to meet, and what you need</h3>
+          <div class="q" data-q="meeting" role="group" aria-labelledby="qMeet"><div class="q-in">
+            <p class="q-t" id="qMeet">How would you like to <em>meet?</em></p>
+            <div class="opts meets" id="bkMeets"></div>
           </div></div>
-          <div class="svc-index-bar"><nav class="svc-index" id="svcIndex" aria-label="Services"></nav></div>
-          <div id="svcPanels"></div>
-          <div class="area"><div class="area-in">
-            <div class="area-text">
-              <span class="area-kicker" data-reveal>Service Areas</span>
-              <h2 data-reveal data-delay="80">Based in Quezon City, building across the Philippines</h2>
-              <p data-reveal data-delay="140">We are based in Quezon City and primarily serve Metro Manila and nearby provinces. We have also completed projects in other regions — contact us to discuss your location.</p>
-              <div class="area-list" id="areaList" data-reveal data-delay="200"></div>
-            </div>
-            <div class="area-map" data-reveal data-delay="120"><iframe id="areaMap" title="Service area map" loading="lazy"></iframe></div>
+          <div class="q" data-q="service" data-after="meeting" role="group" aria-labelledby="qSvc"><div class="q-in">
+            <p class="q-t" id="qSvc">What do you need <em>help with?</em></p>
+            <p class="q-h">Pick the closest one. Not sure? Choose General Consultation.</p>
+            <div class="svc-groups" id="bkSvcs"></div>
+            <p class="svc-desc" id="bkSvcDesc" hidden></p>
           </div></div>
-        </section>
-        <section class="page" data-page="projects" hidden>
-          <div class="prj-head"><div class="prj-head-in">
-            <div class="prj-head-row">
-              <div class="prj-head-l">
-                <span class="prj-kicker" data-reveal>Portfolio</span>
-                <h1 data-reveal data-delay="80">Featured Projects</h1>
-              </div>
-              <p data-reveal data-delay="160">From initial proposal to final turnover — real projects, real results.</p>
-            </div>
-            <div class="prj-filters" id="prjFilters" data-reveal data-delay="200" role="group" aria-label="Filter projects"></div>
-          </div></div>
-          <div class="prj-wrap"><div class="prj-grid" id="prjGrid"></div></div>
-        </section>
-        <section class="page" data-page="book" hidden>
-          <div class="bk-bg"><div class="bk-in">
-            <div class="bk-head">
-              <div class="bk-head-l">
-                <span class="bk-kicker" data-reveal>Appointment</span>
-                <h1 data-reveal data-delay="80">Ready to Start Your Project?</h1>
-              </div>
-              <p data-reveal data-delay="140">Fill out the form and we'll get back to you within 24 hours to discuss your architectural needs. Your first consultation is free.</p>
-            </div>
-            <div class="bk-grid">
-              <div class="bk-card" id="bookWizard">
-                <div class="bk-flow">
-                  <div class="bk-prog">
-                    <div class="bk-prog-row"><span class="bk-prog-n" id="bkStepNum">Step 1 of 4</span><span class="bk-prog-t" id="bkStepTitle" tabindex="-1">Consultation</span></div>
-                    <div class="bk-bar"><div id="bkProgress" class="bk-bar-fill" role="progressbar" aria-label="Booking progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="25"></div></div>
-                  </div>
-                  <div class="bk-body">
-                    <div class="bk-pane" id="bkS1">
-                      <div class="bk-grp"><h3 class="bk-h3 bk-h3-lg">How would you like to meet?</h3><div class="bk-meets" id="bkMeetings"></div></div>
-                      <div class="bk-grp"><h3 class="bk-h3">Service Required *</h3><div class="bk-chips" id="bkServices"></div></div>
-                    </div>
-                    <div class="bk-pane" id="bkS2" hidden>
-                      <div class="bk-grp"><h3 class="bk-h3">Property type *</h3><div class="bk-chips" id="bkProperties"></div></div>
-                      <div class="bk-grp"><h3 class="bk-h3">Estimated budget *</h3><div class="bk-budgets" id="bkBudgets"></div></div>
-                      <div class="bk-grp bk-grp-sm">
-                        <label class="bk-lbl-serif">Property location *
-                          <input type="text" id="bkLocation" class="bk-in-text" placeholder="City / barangay, e.g. Quezon City" autocomplete="address-level2">
-                        </label>
-                        <div class="bk-chips bk-chips-sm" id="bkLocChips"></div>
-                      </div>
-                      <label class="bk-lbl-serif">Project Details (Optional)
-                        <textarea id="bkDetails" class="bk-in-text" rows="4" placeholder="Tell us about your project..."></textarea>
-                      </label>
-                      <p class="bk-note">Have photos or plans? <a href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer">Send them to us on Messenger</a> after booking.</p>
-                    </div>
-                    <div class="bk-pane bk-pane-cal" id="bkS3" hidden>
-                      <div class="bk-cal">
-                        <div class="bk-cal-top">
-                          <h3 class="bk-h3" id="bkCalTitle"></h3>
-                          <div class="bk-cal-nav">
-                            <button type="button" class="bk-cal-btn" id="bkCalPrev" aria-label="Previous month">‹</button>
-                            <button type="button" class="bk-cal-btn" id="bkCalNext" aria-label="Next month">›</button>
-                          </div>
-                        </div>
-                        <div class="bk-cal-grid" id="bkCalGrid" role="grid" aria-label="Preferred date">
-                          <span class="bk-dow">Mon</span><span class="bk-dow">Tue</span><span class="bk-dow">Wed</span><span class="bk-dow">Thu</span><span class="bk-dow">Fri</span><span class="bk-dow">Sat</span><span class="bk-dow">Sun</span>
-                        </div>
-                        <span class="bk-small">Monday to Saturday. Sundays unavailable.</span>
-                      </div>
-                      <div class="bk-times-col">
-                        <h3 class="bk-h3">Preferred time</h3>
-                        <span class="bk-date-long" id="bkDateLong">Select a date first</span>
-                        <div class="bk-times" id="bkTimes"></div>
-                      </div>
-                    </div>
-                    <div class="bk-pane" id="bkS4" hidden>
-                      <h3 class="bk-h3 bk-h3-lg">How can we reach you?</h3>
-                      <label class="bk-lbl">Full Name *
-                        <input type="text" id="bkName" class="bk-in-text" placeholder="Enter your full name" autocomplete="name">
-                      </label>
-                      <div class="bk-two">
-                        <label class="bk-lbl">Email Address *
-                          <input type="email" id="bkEmail" class="bk-in-text" placeholder="your.email@example.com" autocomplete="email">
-                        </label>
-                        <label class="bk-lbl">Contact Number *
-                          <input type="tel" id="bkPhone" class="bk-in-text" placeholder="+63 XXX XXX XXXX" autocomplete="tel">
-                        </label>
-                      </div>
-                      <span class="bk-small">By submitting, you agree to be contacted by DAC's Building Design Services about this request.</span>
-                    </div>
-                    <span class="bk-error" id="bkError" role="alert" hidden></span>
-                    <div class="bk-actions">
-                      <button type="button" class="bk-back" id="bkBack" hidden>← Back</button>
-                      <span class="bk-spacer"></span>
-                      <button type="button" class="bk-next" id="bkNext" data-magnetic="1">Continue →</button>
-                    </div>
-                  </div>
-                </div>
-                <div class="bk-done" id="bkDone" hidden>
-                  <span class="bk-done-tick"><svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="20 6 9 17 4 12"></polyline></svg></span>
-                  <div class="bk-done-txt">
-                    <span class="bk-done-ref" id="bkRef"></span>
-                    <h3 id="bkThanks" tabindex="-1"></h3>
-                    <p id="bkDoneMsg"></p>
-                  </div>
-                  <div class="bk-done-sum" id="bkDoneSummary"></div>
-                  <div class="bk-done-btns">
-                    <a class="bk-msgr" href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer">Message us on Messenger</a>
-                    <button type="button" class="bk-another" id="bkAnother">Book another</button>
-                  </div>
-                </div>
-              </div>
-              <aside class="bk-aside">
-                <div class="bk-sum">
-                  <span class="bk-sum-t">Your request</span>
-                  <div id="bkSummary"></div>
-                </div>
-                <div class="bk-talk">
-                  <span class="bk-talk-t">Prefer to talk now?</span>
-                  <a class="bk-link" href="tel:+639924594334">
-                    <span class="bk-link-ic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"></path></svg></span>
-                    <span class="bk-link-tx"><span>Call us</span><strong>+63 992 459 4334</strong></span>
-                  </a>
-                  <a class="bk-link" href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer">
-                    <span class="bk-link-ic"><svg width="18" height="18" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true"><path d="M18 2C9.163 2 2 8.710 2 17c0 4.556 2.013 8.641 5.218 11.487V33l4.868-2.676A17.232 17.232 0 0018 32c8.837 0 16-6.710 16-15S26.837 2 18 2zm1.662 20.188l-4.115-4.386-8.028 4.386 8.831-9.374 4.218 4.386 7.977-4.386-8.883 9.374z"></path></svg></span>
-                    <span class="bk-link-tx"><span>Chat on Messenger</span><strong>Usually replies within the day</strong></span>
-                  </a>
-                  <a class="bk-mail" href="mailto:dacsdesignservices@gmail.com">dacsdesignservices@gmail.com</a>
-                </div>
-              </aside>
-            </div>
-          </div></div>
-        </section>
-
-        <section class="cta" id="ctaBand">
-            <div class="cta-bg" data-parallax="0.18"><img src="assets/images/portfolio/DaCs_AIRBNB PROFILE.pdf (14).png" alt="" loading="lazy"></div>
-            <div class="cta-in">
-                <h2 class="cta-title" data-reveal="1">Ready to Start Your Project?</h2>
-                <p class="cta-text" data-reveal="1" data-delay="100">Your first consultation with us is completely free and no-obligation.</p>
-                <div class="cta-btns" data-reveal="1" data-delay="180">
-                    <a class="cta-book" href="#/book" data-magnetic="1">Book a Free Consultation</a>
-                    <a class="cta-call" href="tel:+639924594334" data-magnetic="1">Call +63 992 459 4334</a>
-                </div>
-            </div>
-        </section>
-    </main>
-
-    <footer class="ftr">
-        <div class="ftr-in">
-            <div class="ftr-grid">
-                <div class="ftr-col ftr-about">
-                    <div class="ftr-brand">
-                        <img src="assets/images/DACS-TRANSPARENT.png" alt="DAC's logo" class="ftr-logo" loading="lazy">
-                        <span class="hdr-name"><span class="hdr-name-main">DAC'S</span><span class="hdr-name-sub ftr-sub">BUILDING DESIGN SERVICES</span></span>
-                    </div>
-                    <p class="ftr-blurb">A team of engineers, architects, and finishing experts combining strength, utility, and aesthetic appeal.</p>
-                </div>
-                <div class="ftr-col">
-                    <span class="ftr-h">Quick Links</span>
-                    <a class="ftr-link" href="#/home">Home</a>
-                    <a class="ftr-link" href="#/services">Services</a>
-                    <a class="ftr-link" href="#/projects">Projects</a>
-                    <a class="ftr-link" href="#/book">Book a Consultation</a>
-                </div>
-                <div class="ftr-col">
-                    <span class="ftr-h">Services</span>
-                    <a class="ftr-link" href="#/services">Vertical Construction</a>
-                    <a class="ftr-link" href="#/services">Interior Design</a>
-                    <a class="ftr-link" href="#/services">Architectural Design</a>
-                    <a class="ftr-link" href="#/services">Engineering Design</a>
-                </div>
-                <div class="ftr-col">
-                    <span class="ftr-h">Contact</span>
-                    <span class="ftr-text">Quezon City, National Capital Region, PH</span>
-                    <a class="ftr-link" href="tel:+639924594334">+63 992 459 4334</a>
-                    <a class="ftr-link ftr-mail" href="mailto:dacsdesignservices@gmail.com">dacsdesignservices@gmail.com</a>
-                    <div class="ftr-social">
-                        <a class="ftr-ico" href="https://www.facebook.com/profile.php?id=61557923249219" target="_blank" rel="noopener noreferrer" title="Facebook" aria-label="Facebook"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"></path></svg></a>
-                    </div>
-                </div>
-            </div>
-            <div class="ftr-bottom">
-                <span>&copy; 2026 DAC's Building Design Services. All rights reserved.</span>
-                <a class="ftr-top" href="#main" onclick="window.scrollTo({top:0,behavior:'smooth'});return false;">Back to top &uarr;</a>
-            </div>
         </div>
-    </footer>
 
-    <div class="case" id="caseView" role="dialog" aria-modal="true" aria-labelledby="caseTitle" hidden>
-      <div class="case-bar"><div class="case-bar-in">
-        <button type="button" class="case-close" id="caseClose">← All projects</button>
-        <span class="case-num" id="caseNum"></span>
-        <div class="case-nav">
-          <button type="button" id="casePrev" aria-label="Previous project">‹</button>
-          <button type="button" id="caseNext" aria-label="Next project">›</button>
+        <div class="bk-step" data-step="2" hidden>
+          <h3 class="sr step-t" tabindex="-1">Step 2 of 4: your project</h3>
+          <div class="q" data-q="property" role="group" aria-labelledby="qProp"><div class="q-in">
+            <p class="q-t" id="qProp">What kind of <em>property?</em></p>
+            <div class="opts props" id="bkProps"></div>
+          </div></div>
+          <div class="q" data-q="budget" data-after="property" role="group" aria-labelledby="qBudget"><div class="q-in">
+            <p class="q-t" id="qBudget">What's your rough <em>budget?</em></p>
+            <p class="q-h">A rough range is fine. It helps us prepare for the meeting.</p>
+            <div class="opts budgets" id="bkBudgets"></div>
+          </div></div>
+          <div class="q" data-q="location" data-after="budget"><div class="q-in">
+            <label class="q-t" for="bkLoc" style="display:block">Where is the <em>property?</em></label>
+            <div class="loc"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 6.5-8 12-8 12s-8-5.5-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/></svg><input class="inp" id="bkLoc" type="text" autocomplete="address-level2" placeholder="City or barangay, e.g. Quezon City"></div>
+            <div class="chips sm" id="bkLocs" role="group" aria-label="Common places"></div>
+          </div></div>
+          <div class="q" data-q="details" data-after="location"><div class="q-in">
+            <button type="button" class="note-btn" id="bkNoteBtn" aria-expanded="false" aria-controls="bkNoteWrap"><i aria-hidden="true">+</i>Add a note about your project (optional)</button>
+            <div class="note-wrap" id="bkNoteWrap"><div><label class="sr" for="bkNote">A note about your project</label><textarea class="inp" id="bkNote" rows="4" placeholder="For example: a 2-bedroom condo, we'd like a new kitchen and built-in cabinets."></textarea></div></div>
+            <p class="q-small">Have photos or plans? <a href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer">Send them on Messenger</a> after booking.</p>
+          </div></div>
         </div>
-      </div></div>
-      <div class="case-body">
-        <div class="case-top">
-          <div class="case-title">
-            <span class="case-eyebrow" id="caseEyebrow"></span>
-            <h2 id="caseTitle"></h2>
+
+        <div class="bk-step" data-step="3" hidden>
+          <h3 class="sr step-t" tabindex="-1">Step 3 of 4: schedule</h3>
+          <div class="rise">
+            <p class="q-t">When works <em>for you?</em></p>
+            <p class="when"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg><span id="bkWhereT"></span></p>
           </div>
-          <div class="case-facts">
-            <span><span class="case-fact-k">Location</span><span class="case-fact-v" id="caseCity"></span></span>
-            <span><span class="case-fact-k">Type</span><span class="case-fact-v" id="caseType"></span></span>
-            <span><span class="case-fact-k">Scope</span><span class="case-fact-v" id="caseScope"></span></span>
+          <div class="sched rise">
+            <div class="cal" data-q="date" role="group" aria-labelledby="calTitle">
+              <div class="cal-top"><p class="cal-h" id="calTitle"></p><div class="cal-nav"><button type="button" id="calPrev" aria-label="Previous month">&lsaquo;</button><button type="button" id="calNext" aria-label="Next month">&rsaquo;</button></div></div>
+              <div class="dow" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+              <div class="days" id="calDays"></div>
+              <p class="cal-note">Monday to Saturday. Sundays closed.</p>
+            </div>
+            <div class="times-col" id="bkTimesCol" data-q="time" role="group" aria-labelledby="timesH">
+              <p class="cal-h" id="timesH">Pick a time</p>
+              <p class="times-d" id="bkDateLong">Pick a date first</p>
+              <div class="times is-off" id="bkTimes"></div>
+            </div>
           </div>
         </div>
-        <div class="ba case-ba" id="caseBA" role="slider" tabindex="0" aria-label="Before and after comparison" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50">
-          <img id="caseA" src="" alt="" draggable="false">
-          <img class="ba-top" id="caseB" src="" alt="" draggable="false">
-          <span class="ba-label ba-label-l" id="caseALabel"></span>
-          <span class="ba-label ba-label-r" id="caseBLabel"></span>
-          <div class="ba-handle"><span class="ba-knob"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 3 12 9 18"></polyline><polyline points="15 6 21 12 15 18"></polyline></svg></span></div>
+
+        <div class="bk-step" data-step="4" hidden>
+          <h3 class="sr step-t" tabindex="-1">Step 4 of 4: contact details</h3>
+          <div class="rise">
+            <p class="q-t">How can we <em>reach you?</em></p>
+            <p class="q-h">We only use these to confirm your consultation.</p>
+          </div>
+          <div class="flds rise">
+            <div class="fld" data-q="name"><input class="inp" id="bkName" type="text" autocomplete="name" placeholder=" "><label for="bkName">Full name</label><svg class="fld-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1"/></svg><p class="fld-err" id="bkNameE">Please add your full name.</p></div>
+            <div class="two">
+              <div class="fld" data-q="email"><input class="inp" id="bkEmail" type="email" inputmode="email" autocomplete="email" placeholder=" "><label for="bkEmail">Email address</label><svg class="fld-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1"/></svg><p class="fld-err" id="bkEmailE">Add an email we can reach, like name@gmail.com.</p></div>
+              <div class="fld" data-q="phone"><input class="inp" id="bkPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder=" "><label for="bkPhone">Mobile number</label><svg class="fld-ok" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength="1"/></svg><p class="fld-err" id="bkPhoneE">Add a number we can call or text.</p></div>
+            </div>
+          </div>
+          <p class="recap rise"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"/><path d="M12 7v5l3 2"/></svg><span id="bkRecap"></span></p>
+          <p class="consent rise">By sending, you agree to be contacted by DAC'S Building Design Services about this request.</p>
         </div>
-        <div class="case-caps">
-          <div class="case-cap"><span class="case-cap-label"></span><p id="caseADesc"></p></div>
-          <div class="case-cap case-cap-after"><span class="case-cap-label"></span><p id="caseBDesc"></p></div>
-        </div>
-        <div class="case-cta">
-          <span>Planning something similar?</span>
-          <button type="button" class="case-book" id="caseBook" data-magnetic>Start a similar project →</button>
+
+        <div class="bk-step bk-done" data-step="5" hidden>
+          <div class="done-mark" aria-hidden="true"><i></i><i></i><svg viewBox="0 0 80 80"><circle cx="40" cy="40" r="34" pathLength="1"/><path d="M26 41l10 10 19-21" pathLength="1"/></svg></div>
+          <p class="done-ref rise" id="bkRef"></p>
+          <h3 class="step-t rise" id="bkThanks" tabindex="-1">Thank you, <span id="bkThanksName"></span>. <em>That's everything we need.</em></h3>
+          <p class="rise" id="bkDoneMsg"></p>
+          <div class="done-acts rise"><a class="pill" href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer">Send photos or plans on Messenger</a><button type="button" class="pill ghost-d" id="bkAgain">Start a new request</button></div>
         </div>
       </div>
+
+      <p class="bk-err" id="bkErr" role="alert" tabindex="-1" hidden></p>
+      <div class="bk-foot">
+        <button type="button" class="bk-back" id="bkBack" hidden>&larr; Back</button>
+        <button type="submit" class="bk-next" id="bkNext"><span id="bkNextLbl">Choose how to meet</span><span class="arr" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></span></button>
+      </div>
+    </form>
+
+    <aside class="cs-side cs-rise" style="--d:320" aria-label="Your request so far">
+      <div class="tk">
+        <div class="tk-top"><p class="eyebrow" id="tkTitle">Your request</p><div class="tk-ring" aria-hidden="true"><svg viewBox="0 0 40 40"><circle class="bg" cx="20" cy="20" r="16"/><circle id="tkRing" cx="20" cy="20" r="16" pathLength="1" stroke-dasharray="1" stroke-dashoffset="1" transform="rotate(-90 20 20)"/></svg><span id="tkNum">0/6</span></div></div>
+        <button type="button" class="tk-row" data-row="meeting" data-go="1"><span class="tk-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="tk-k">Meeting</span><span class="tk-v"><span class="tk-in is-static">&mdash;</span></span></button>
+        <button type="button" class="tk-row" data-row="service" data-go="1"><span class="tk-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="tk-k">Service</span><span class="tk-v"><span class="tk-in is-static">&mdash;</span></span></button>
+        <button type="button" class="tk-row" data-row="property" data-go="2"><span class="tk-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="tk-k">Property</span><span class="tk-v"><span class="tk-in is-static">&mdash;</span></span></button>
+        <button type="button" class="tk-row" data-row="budget" data-go="2"><span class="tk-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="tk-k">Budget</span><span class="tk-v"><span class="tk-in is-static">&mdash;</span></span></button>
+        <button type="button" class="tk-row" data-row="location" data-go="2"><span class="tk-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="tk-k">Location</span><span class="tk-v"><span class="tk-in is-static">&mdash;</span></span></button>
+        <button type="button" class="tk-row" data-row="schedule" data-go="3"><span class="tk-dot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="tk-k">Schedule</span><span class="tk-v"><span class="tk-in is-static">&mdash;</span></span></button>
+        <p class="tk-hint">Tap a line to change that answer.</p>
+      </div>
+      <div class="talk">
+        <h3>Prefer to talk now?</h3>
+        <a class="row" href="tel:+639924594334"><span class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg></span><span><small>Call us</small><strong>+63 992 459 4334</strong></span></a>
+        <a class="row" href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer"><span class="ci"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5.2A8.4 8.4 0 0 1 12 3a8.4 8.4 0 0 1 9 8.5z"/></svg></span><span><small>Chat on Messenger</small><strong>Usually replies within the day</strong></span></a>
+        <a class="mail" href="mailto:dacsdesignservices@gmail.com">dacsdesignservices@gmail.com</a>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<section class="faq" id="faq" aria-labelledby="faqTitle">
+  <div class="faq-in">
+    <div class="faq-head">
+      <p class="eyebrow">08 &middot; Questions</p>
+      <h2 id="faqTitle">Good to <em>know.</em></h2>
+      <p>Still wondering about something? <a href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer">Ask us on Messenger</a>.</p>
     </div>
+    <div class="faq-list" id="faqList"></div>
+  </div>
+</section>
 
-    <div id="feedbackModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="feedbackModalTitle">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h3 id="feedbackModalTitle">Share Your Feedback</h3>
-                <button type="button" class="modal-close" onclick="closeFeedbackModal()" aria-label="Close feedback modal">&times;</button>
-            </div>
-            <form id="feedbackForm" class="modal-body">
-                <div class="fb-group">
-                    <label>Rating *</label>
-                    <div class="star-rating" id="starRating">
-                        <button type="button" class="star" data-rating="1" aria-label="1 star" aria-pressed="false">&#9733;</button>
-                        <button type="button" class="star" data-rating="2" aria-label="2 stars" aria-pressed="false">&#9733;</button>
-                        <button type="button" class="star" data-rating="3" aria-label="3 stars" aria-pressed="false">&#9733;</button>
-                        <button type="button" class="star" data-rating="4" aria-label="4 stars" aria-pressed="false">&#9733;</button>
-                        <button type="button" class="star" data-rating="5" aria-label="5 stars" aria-pressed="false">&#9733;</button>
-                    </div>
-                    <input type="hidden" id="feedbackRating">
-                </div>
-                <div class="fb-group">
-                    <label for="feedbackName">Your Name *</label>
-                    <input type="text" id="feedbackName" required placeholder="Enter your name">
-                </div>
-                <div class="fb-group">
-                    <label for="feedbackLocation">Location *</label>
-                    <input type="text" id="feedbackLocation" required placeholder="e.g., Quezon City">
-                </div>
-                <div class="fb-group">
-                    <label for="feedbackMessage">Your Feedback *</label>
-                    <textarea id="feedbackMessage" rows="4" required placeholder="Share your experience with us..."></textarea>
-                </div>
-                <div id="feedbackFormMessage" class="form-message" style="display:none" role="status"></div>
-                <div class="modal-footer">
-                    <button type="button" class="btn-secondary" onclick="closeFeedbackModal()">Cancel</button>
-                    <button type="submit" class="btn-primary">Submit Feedback</button>
-                </div>
-            </form>
-        </div>
-    </div>
+</main>
 
-    <a href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer" class="float-btn float-messenger" id="messengerBtn" title="Chat with us on Messenger" data-magnetic="1">
-        <svg width="26" height="26" viewBox="0 0 36 36" fill="currentColor" aria-hidden="true"><path d="M18 2C9.163 2 2 8.710 2 17c0 4.556 2.013 8.641 5.218 11.487V33l4.868-2.676A17.232 17.232 0 0018 32c8.837 0 16-6.710 16-15S26.837 2 18 2zm1.662 20.188l-4.115-4.386-8.028 4.386 8.831-9.374 4.218 4.386 7.977-4.386-8.883 9.374z"/></svg>
-    </a>
-    <button type="button" class="float-btn float-feedback" id="feedbackBtn" title="Share your feedback" aria-label="Share your feedback">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-    </button>
-    <button type="button" class="float-btn float-top" id="toTop" aria-label="Back to top">↑</button>
+<footer class="foot" id="foot">
+  <div class="foot-logo" id="footLogo" role="img" aria-label="DAC'S logo"></div>
+  <p class="foot-tag">Design and build, Quezon City</p>
+  <p class="foot-area">Based in Quezon City. We work across Metro Manila and nearby provinces, with projects as far as Iligan City.</p>
+  <div class="foot-grid">
+    <div><h3>Call</h3><a href="tel:+639924594334">+63 992 459 4334</a></div>
+    <div><h3>Message</h3><a href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer">Messenger</a></div>
+    <div><h3>Email</h3><a href="mailto:dacsdesignservices@gmail.com">dacsdesignservices@gmail.com</a></div>
+    <div><h3>Office</h3><span>Quezon City, Monday to Saturday</span></div>
+  </div>
+  <p class="foot-small">&copy; 2026 DAC'S Building Design Services. Every picture is a DAC'S project; proposal renders are labelled.</p>
+</footer>
 
-    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-    <script src="js/supabase-config.js"></script>
-    <script src="js/script.js"></script>
-    <script src="js/booking.js"></script>
-    <script src="js/site-widgets.js"></script>
+<div class="peek" id="peek" aria-hidden="true">
+  <div class="peek-card"><img alt=""><div class="peek-cap"><b></b><span></span><em hidden></em></div><button class="peek-x" type="button" aria-label="Close the photo">&times;</button></div>
+</div>
+
+<a class="msgr" id="msgr" href="https://m.me/61557923249219" target="_blank" rel="noopener noreferrer" aria-label="Chat with us on Messenger"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M18 2C9.163 2 2 8.710 2 17c0 4.556 2.013 8.641 5.218 11.487V33l4.868-2.676A17.232 17.232 0 0018 32c8.837 0 16-6.710 16-15S26.837 2 18 2zm1.662 20.188l-4.115-4.386-8.028 4.386 8.831-9.374 4.218 4.386 7.977-4.386-8.883 9.374z"/></svg></a>
+
+<div class="grain" aria-hidden="true"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/booking.js"></script>
+<script src="js/home.js"></script>
 </body>
 </html>

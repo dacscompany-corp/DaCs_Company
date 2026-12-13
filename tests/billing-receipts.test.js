@@ -150,6 +150,8 @@ test('Download PDF saves the page as a file, and printing leaves no browser head
     assert(html.includes('id="dlPdf"') && html.includes('Download PDF'), 'the button');
     assert(html.includes('html2pdf.bundle.min.js') && html.includes('html2pdf(page,'), 'saves through html2pdf (its one-call form downloads the file)');
     assert(/@page\{size:A4 portrait;margin:0\}/.test(html), 'a zero page margin leaves the browser no room for its date, title and address');
+    assert(html.includes("filename:(document.title||'Acknowledgement Receipt')+'.pdf'"), 'the receipt file is still named after its window title');
+    assert(html.includes('scrollX:0,scrollY:0'), 'a scrolled window does not shift the picture down');
   }
 });
 test('the print button never prints', () => {
