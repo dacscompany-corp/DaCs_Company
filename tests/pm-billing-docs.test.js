@@ -318,14 +318,23 @@ test('the PM window shows received and remaining with their share of the Project
   assert.strictEqual(BR.percentPreviewText(o, 10),
     'Requested amount: ₱77,800.00. Remaining after this request: ₱311,200.00 (40% of Project Budget)');
 });
-test("Project Control's percentage window is unchanged", () => {
+test("Project Control's percentage window: allocated share and Contract less allocated funds, never \"Remaining\" (owner, 14 Dec 2026)", () => {
   const BR = harness().win.BillingReceipts;
-  const o = { contract: 6600000, allocated: 5940000 };
+  // Without the options the window still reads as it did: the two figures, no shares.
+  const plain = BR.percentWindowTop({ contract: 6600000, allocated: 5940000 }).replace(/<[^>]+>/g, '');
+  assert(plain.includes('Project Budget (contract): ₱6,600,000.00') && plain.includes('Total Allocated so far: ₱5,940,000.00'));
+  assert(!plain.includes('Remaining') && !plain.includes('%'));
+  // What Project Control passes: contract − Fund Allocated under its money-rules name.
+  const o = { contract: 6600000, allocated: 5940000, showRemaining: true, remainingLabel: 'Contract less allocated funds', shareLabel: 'the contract' };
   const top = BR.percentWindowTop(o).replace(/<[^>]+>/g, '');
-  assert(top.includes('Project Budget (contract): ₱6,600,000.00') && top.includes('Total Allocated so far: ₱5,940,000.00'));
-  assert(!top.includes('Remaining') && !top.includes('%'));
-  assert.strictEqual(BR.percentPreviewText(o, 10), 'Requested amount: ₱660,000.00');
-  assert(!/showRemaining/.test(read('js/portal-app.compiled.js')), 'Project Control never asks for the remaining lines');
+  for (const s of ['Project Budget (contract): ₱6,600,000.00', 'Total Allocated so far: ₱5,940,000.00 (90% of the contract)',
+                   'Contract less allocated funds: ₱660,000.00 (10% of the contract)']) assert(top.includes(s), 'missing: ' + s + ' in ' + top);
+  assert(!/\bRemaining\b/.test(top), 'Project Control never says "Remaining": ' + top);
+  assert.strictEqual(BR.percentPreviewText(o, 5),
+    'Requested amount: ₱330,000.00. Contract less allocated funds after this request: ₱330,000.00 (5% of the contract)');
+  assert(!/\bRemaining\b/.test(BR.percentPreviewText(o, 5)));
+  assert(/showRemaining: true, remainingLabel: PF_LABELS\.contractLessAllocated, shareLabel: "the contract"/.test(read('js/portal-app.compiled.js')),
+    'Project Control asks for the shares under its own name');
 });
 test('the percentage window says Project Budget and Total received so far', async () => {
   const h = harness();

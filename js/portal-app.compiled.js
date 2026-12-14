@@ -1397,16 +1397,17 @@ function _pcFinance(project, opts) {
 // pcAllocationStatus() — this only renames them for the reader, it never recomputes.
 const PC_ALLOC_TONE = { healthy: "ok", advisory: "warn", high: "over", over: "over", unbudgeted: "none", empty: "none" };
 const PC_ALLOC_SAYS = { healthy: "On track", advisory: "Getting close", high: "Almost used up", over: "Over budget", unbudgeted: "No budget set yet", empty: "No budget set yet" };
-// The billing-period card keeps its own shouted vocabulary, but the BANDS behind
-// it come from pcAllocationStatus() like everywhere else — a second hardcoded
-// threshold table here is exactly how the dashboard drifts from the reports.
+// The billing-period card's status words — plain words since the 14 Dec 2026
+// redesign, the same ones the rollup above uses — but the BANDS behind them come
+// from pcAllocationStatus() like everywhere else: a second hardcoded threshold
+// table here is exactly how the dashboard drifts from the reports.
 const PC_PERIOD_BANDS = {
-  healthy:    { label: "HEALTHY",   cls: "pc-fld-health-healthy",  color: "#1A5C3A" },
-  advisory:   { label: "WARNING",   cls: "pc-fld-health-warning",  color: "#A86B00" },
-  high:       { label: "WARNING",   cls: "pc-fld-health-warning",  color: "#A86B00" },
-  over:       { label: "OVER",      cls: "pc-fld-health-critical", color: "#c0392b" },
-  unbudgeted: { label: "NO BUDGET", cls: "pc-fld-health-warning",  color: "#A86B00" },
-  empty:      { label: "EMPTY",     cls: "pc-fld-health-healthy",  color: "#E5E5E5" }
+  healthy:    { label: "On track",          cls: "pc-fld-health-healthy",  color: "#1A5C3A" },
+  advisory:   { label: "Getting close",     cls: "pc-fld-health-warning",  color: "#A86B00" },
+  high:       { label: "Almost used up",    cls: "pc-fld-health-warning",  color: "#A86B00" },
+  over:       { label: "Over budget",       cls: "pc-fld-health-critical", color: "#c0392b" },
+  unbudgeted: { label: "No budget set",     cls: "pc-fld-health-warning",  color: "#A86B00" },
+  empty:      { label: "Nothing spent yet", cls: "pc-fld-health-neutral",  color: "#D5DDD7" }
 };
 // ── Cost and budget ──────────────────────────────────────────────────
 // One card: the three cost rows and the envelopes that watch them. The cost
@@ -1968,6 +1969,9 @@ async function _pcStartBillingRequest(project, totalAllocated) {
     return;
   }
   window.BillingReceipts.askRequestPercent({ projectName: project.name, contract, allocated: totalAllocated,
+    // What is left of the contract and each figure's share of it (owner, 14 Dec 2026),
+    // under Project Control's name for contract − Fund Allocated — never "Remaining".
+    showRemaining: true, remainingLabel: PF_LABELS.contractLessAllocated, shareLabel: "the contract",
     // The client's company (owner, 14 Dec 2026), remembered in this browser for this project, never saved.
     companyKey: "dacs.billingRequest.company.pc." + project.id,
     onContinue: (percent, preparedBy, company) => _pcPrintBillingRequest(project, percent, preparedBy, company) });
@@ -1982,9 +1986,16 @@ function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, ov
   // office to renumber, never renumbered here. Cards stay matched by period id.
   const duplicates = pfDuplicateBillingNumbers(childMonths);
   const [historyId, setHistoryId] = React.useState(null);
+  // Redesign 14 Dec 2026: which billings show (all / client / Cover) and the
+  // colour guide. Screen state only — nothing here is saved or computed.
+  const [kindFilter, setKindFilter] = React.useState("all");
+  const [guideOpen, setGuideOpen] = React.useState(false);
   const openCreate = _pcMoneyAction(() => window.openCreateMonthModal && window.openCreateMonthModal(project.id));
   const openEdit = _pcMoneyAction(id => window.openEditProjectModal && window.openEditProjectModal(id));
   const openDelete = id => window.confirmDeleteProject && window.confirmDeleteProject(id);
+  // Newest billing first, by the year and month it was raised, then its number.
+  // (Sorting the labels as text put April after February.)
+  const monthIndex = m => ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"].indexOf((m || {}).month);
   const cards = childMonths.map(m => {
     const actual = _pcActualsForPeriod(m, payrollRaw, expensesRaw, overheadRaw);
     const cover = m.fundingType === "president";
@@ -2006,10 +2017,12 @@ function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, ov
     return { id: m.id, label: _pcBillingWhen(m) || _pcBillingName(m), fundingLabel: _pcBillingName(m),
       cover, budget, mat, lab, ovh, totalCost, remain, noBudget, spentPct,
       healthCls: band.cls, healthLabel: band.label, barClr: band.color,
+      tileTop: monthIndex(m) >= 0 ? String(m.month).slice(0, 3).toUpperCase() : null, tileBottom: m.year ? String(m.year) : "",
+      sortKey: (Number(m.year) || 0) * 100 + monthIndex(m) + 1, billingNumber: Number(m.billingNumber) || 0,
       view: owner && !cover ? pcPeriodAllocationView(budget, (allocationMap || {})[m.id], actual.directActual, actual.indirectActual) : null,
       expCount: expensesRaw.filter(e => e.projectId === m.id).length,
       payCount: payrollRaw.filter(p => p.projectId === m.id).length };
-  }).sort((a, b) => b.label.localeCompare(a.label));
+  }).sort((a, b) => b.sortKey - a.sortKey || b.billingNumber - a.billingNumber || b.label.localeCompare(a.label));
   const totalAllocated = cards.reduce((sum, c) => sum + c.budget, 0);
   // A purchase on a project with NO billing period (0096) belongs to no card,
   // but it is spent: it counts in Total Spent and is named below the cards.
@@ -2030,71 +2043,145 @@ function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, ov
   const projectRemainingCents = finance && finance.remaining && finance.remaining.totalCents != null
     ? finance.remaining.totalCents : ownRemainingCents;
   const awAdjustCents = projectRemainingCents - ownRemainingCents;
-  // Two DIFFERENT styles: .drill-stat is the big header block, .pc-period-stat the
-  // compact in-card row. Using the card class in the header kills .drill-stat's type scale.
-  // A string value is already formatted (the Financial MVP figures carry
-  // centavos, like the hero); a number keeps the screen's whole-peso style.
-  const headStat = (label, value, raw) => h("div", { className: "drill-stat", key: label },
+  // ── Layout: compact redesign, 14 Dec 2026 (owner-approved canvas "Billing
+  // Periods redesign"; styles in css/billing-periods.css) ─────────────────────
+  // Words and layout only: every figure is the one computed above, formatted the
+  // way it always was (the header's Financial MVP figures carry centavos; the
+  // in-card figures keep the screen's whole-peso style). The tests read
+  // .drill-stat (label first, value second) and .pc-period-card, so both stay.
+  // Cover money is a SUBSET of Total Spent: it is named, never added on top.
+  const clientCount = cards.filter(c => !c.cover).length;
+  const coverCount = cards.length - clientCount;
+  const filter = kindFilter || "all";
+  const shown = cards.filter(c => filter === "all" || (filter === "cover") === c.cover);
+  // How much of the client billings is used — All Time only (the costs follow a
+  // date filter, the funds do not), and not while Additional Works shift the total.
+  const usedPct = allTime && awAdjustCents === 0 && totalAllocated > 0 ? totalSpent / totalAllocated * 100 : null;
+  const svg = paths => h("svg", { width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
+    paths.map((d, i) => h("path", { key: i, d })));
+  const icInfo = svg(["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M12 16v-4", "M12 8h.01"]);
+  const icHelp = svg(["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 2.5-3 4", "M12 17h.01"]);
+  const icPrint = svg(["M6 9V2h12v7", "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2", "M6 14h12v8H6z"]);
+  const icHistory = svg(["M3 3v5h5", "M3.05 13A9 9 0 1 0 6 5.3L3 8", "M12 7v5l4 2"]);
+  const icWarn = svg(["M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z", "M12 9v4", "M12 17h.01"]);
+  // A note above the cards: "info" explains a figure, "warn" asks for a check.
+  const note = (tone, key, content, extra) => h("div", { key, className: "pc-bp-note" + (extra ? " " + extra : ""), "data-tone": tone, role: "note" },
+    tone === "warn" ? icWarn : icInfo, h("span", null, ...[].concat(content)));
+  // A summary box. Its value is a ready string.
+  const tile = (label, value, tone, note, extra) => h("div", { className: "drill-stat", key: label, "data-tone": tone },
     h("div", { className: "lbl" }, label),
-    h("div", { className: "val" + (raw === "accent" ? " total" : "") }, raw === true || typeof value === "string" ? value : ["₱ ", peso(value)]));
-  const stat = (label, value, cls) => h("div", { className: "pc-period-stat", key: label },
-    h("span", { className: "lbl" }, label),
-    h("span", { className: "val" + (cls ? " " + cls : "") }, value === null
-      ? h("em", { style: { color: "var(--text-light)", fontStyle: "normal", fontSize: 12 } }, "Not set")
-      : typeof value === "string" ? value : ["₱ ", peso(value)]));
-  return h("section", { className: "drill" },
+    h("div", { className: "val" }, value),
+    extra || null,
+    note ? h("div", { className: "pc-bp-tile-note" }, note) : null);
+  const chip = (label, value) => h("div", { className: "pc-bp-chip", key: label },
+    h("span", { className: "lbl" }, label), h("span", { className: "val" }, "₱ ", peso(value)));
+  const swatch = kind => h("span", { className: "pc-bp-swatch pc-bp-swatch-" + kind, "aria-hidden": "true" });
+  const tab = (key, label, count) => h("button", { type: "button", key, className: "pc-bp-tab" + (filter === key ? " is-on" : ""),
+    "aria-pressed": filter === key ? "true" : "false", onClick: () => setKindFilter(key) },
+    key === "all" ? null : swatch(key), label, h("span", { className: "pc-bp-count" }, String(count)));
+  // The card's headline figure: the billing's Fund balance, or for a Cover
+  // billing the money the company paid.
+  const lead = c => {
+    if (c.cover) return h("div", { className: "pc-bp-lead" },
+      h("div", { className: "pc-bp-lbl" }, "Cover Expenses"),
+      h("div", { className: "pc-bp-big pc-bp-big-cover" }, "₱ ", peso(c.totalCost)),
+      h("div", { className: "pc-bp-lead-note" }, "Paid by the company · counted in Total Spent"));
+    if (c.noBudget) return h("div", { className: "pc-bp-lead" },
+      h("div", { className: "pc-bp-lbl" }, "Period Budget"),
+      h("div", { className: "pc-bp-big pc-bp-big-muted" }, "Not set"),
+      h("div", { className: "pc-bp-lead-note" }, c.totalCost > 0 ? "No budget · these costs still count in Total Spent" : "Nothing spent yet"));
+    return h("div", { className: "pc-bp-lead" },
+      h("div", { className: "pc-bp-lead-row" },
+        h("div", { className: "pc-bp-lead-main" },
+          h("div", { className: "pc-bp-lbl" }, PF_LABELS.fundBalance),
+          h("div", { className: "pc-bp-big" + (allTime && c.remain < 0 ? " pc-bp-big-neg" : "") },
+            allTime ? pfPeso(pfCents(c.budget) - pfCents(c.totalCost)) : PF_LABELS.allTimeOnly,
+            h("span", { className: "pc-bp-of" }, "of " + pfPeso(pfCents(c.budget))))),
+        h("div", { className: "pc-bp-pct" }, c.spentPct.toFixed(1) + "% used")),
+      h("div", { className: "pc-fld-card-progress" },
+        h("div", { className: "pc-fld-card-progress-fill", style: { width: Math.min(c.spentPct, 100) + "%", background: c.barClr } })));
+  };
+  const allocation = c => c.view ? h(AllocationBands, { view: c.view })
+    : h("div", { className: "pc-allocation-legacy" },
+      h("p", { className: "pc-bp-alloc-text" }, icInfo, h("span", null, h("strong", null, "Allocation not configured."),
+        " Apply Policy to split this billing's fund — by default 70% Direct, 20% Indirect and 10% Target Margin Reserve.")),
+      h("button", { type: "button", className: "pc-btn-ghost", onClick: () => { if (window.currentUserRole === "owner") openEdit(c.id); } }, Ico.plus, " Apply Policy"));
+  const card = c => h("article", { key: c.id, className: "pc-period-card", "data-kind": c.cover ? "cover" : "client" },
+    h("div", { className: "pc-period-head" },
+      h("div", { className: "pc-bp-tile", "aria-hidden": "true" },
+        c.tileTop ? [h("span", { key: "m" }, c.tileTop), h("small", { key: "y" }, c.tileBottom)] : Ico.calendar),
+      h("div", { className: "pc-period-title" }, h("h3", { className: "pc-period-name" }, c.label),
+        h("div", { className: "pc-period-funding" }, c.cover ? "Company-paid (Cover)" : c.fundingLabel)),
+      owner && !c.cover && h("span", { className: "pc-bp-pill " + c.healthCls }, h("span", { className: "pc-bp-dot", style: { background: c.barClr } }), c.healthLabel),
+      h("div", { className: "pc-period-actions" },
+        !_staff() && h("button", { className: "pc-row-icon", title: "Edit period", "aria-label": "Edit " + c.label, onClick: () => openEdit(c.id) }, Ico.pencil),
+        h("button", { className: "pc-row-icon pc-row-icon-danger", title: "Delete period", "aria-label": "Delete " + c.label, onClick: () => openDelete(c.id) }, Ico.trash))),
+    owner && h("div", { className: "pc-bp-body" },
+      lead(c),
+      h("div", { className: "pc-bp-chips" },
+        !c.cover && chip("Spent", c.totalCost),
+        chip("Materials", c.mat),
+        chip("Labor", c.lab),
+        c.ovh > 0 && chip("Overhead", c.ovh)),
+      !c.cover && allocation(c)),
+    h("div", { className: "pc-bp-foot" },
+      h("span", { className: "pc-period-meta" }, c.expCount + " expense" + (c.expCount !== 1 ? "s" : "") + " · " + c.payCount + " payroll entr" + (c.payCount !== 1 ? "ies" : "y")),
+      owner && !c.cover && h("div", { className: "pc-bp-actions" },
+        h("button", { type: "button", className: "pc-btn-ghost", onClick: () => window.BillingReceipts && window.BillingReceipts.openReceipt(project, c.id) }, Ico.doc, "Acknowledgement Receipt"),
+        h("button", { type: "button", className: "pc-btn-ghost pc-allocation-history-button", onClick: () => { if (window.currentUserRole === "owner") setHistoryId(c.id); } }, icHistory, "Allocation History"))));
+  return h("section", { className: "drill pc-bp" },
     h("button", { className: "back-btn", onClick: onBack }, Ico.arrowL, " Back to Project Control"),
     h("div", { className: "drill-head" },
-      h("div", null,
-        h("div", { className: "eyebrow", style: { marginBottom: 8 } }, "Billing Periods · Fund Allocated per billing"),
-        h("h2", null, "Billing Periods"),
-        h("div", { className: "sub" }, project.name, project.code ? " · " + project.code : ""),
-        h("p", { className: "sub" }, "Project costs follow the selected date range. Billing Requests use all-time client billing periods only.")),
-      !_staff() && h("button", { className: "btn-primary", onClick: openCreate }, Ico.plus, " New Billing Period")),
-    owner && h("div", { className: "drill-stats" },
-      headStat("Periods", cards.length, true),
-      headStat("Total Allocated", pfPeso(pfCents(totalAllocated))),
-      headStat("Total Spent", pfPeso(pfCents(totalSpent))),
-      allTime ? headStat(PF_LABELS.totalRemaining, pfPeso(projectRemainingCents), projectRemainingCents >= 0 ? "accent" : "")
-        : headStat(PF_LABELS.totalRemaining, PF_LABELS.allTimeOnly, true)),
-    owner && cards.some(c => !c.cover) && h("div", { style: { display: "flex", gap: 8, flexWrap: "wrap" } },
-      h("button", { type: "button", className: "pc-btn-ghost", onClick: () => window.BillingReceipts && window.BillingReceipts.openOverall(project) }, "Overall Billing Acknowledgement"),
-      h("button", { type: "button", className: "pc-btn-ghost", onClick: () => _pcStartBillingRequest(project, totalAllocated) }, "Billing Request")),
-    owner && unassignedOverhead > 0 && h("p", { className: "sub" }, "Project overhead without a billing period is included in Total Spent; it is outside the Billing Request summary."),
-    owner && allTime && awAdjustCents !== 0 && h("p", { className: "sub" },
-      "Total Allocation Remaining includes this project's Additional Works, whose billings and costs are not listed here: ", pfPeso(awAdjustCents), "."),
-    noPeriodSpent > 0 && h("div", { className: "pc-feed-empty", role: "note" }, owner
-      ? ["₱ ", peso(noPeriodSpent), " of Cover material has no billing period yet — it counts in Total Spent", noPeriodReview ? "; office review needed." : "."]
-      : "Some Cover material has no billing period yet" + (noPeriodReview ? " — office review needed." : ".")),
-    duplicates.map((g) => h("div", { key: "dup-" + g.number, className: "pc-feed-empty pc-period-duplicate", role: "note" }, "⚠ " + pfDuplicateText(g))),
+      h("div", { className: "pc-bp-titles" },
+        h("div", { className: "pc-bp-eyebrow" }, project.name, project.code ? " · " + project.code : ""),
+        h("h2", null, "Billing Periods")),
+      h("div", { className: "pc-bp-head-actions" },
+        owner && clientCount > 0 && h("button", { type: "button", className: "pc-btn-ghost", onClick: () => window.BillingReceipts && window.BillingReceipts.openOverall(project) }, Ico.doc, "Overall Billing Acknowledgement"),
+        owner && clientCount > 0 && h("button", { type: "button", className: "pc-btn-ghost", onClick: () => _pcStartBillingRequest(project, totalAllocated) }, icPrint, "Billing Request"),
+        !_staff() && h("button", { className: "btn-primary", onClick: openCreate }, Ico.plus, " New Billing Period"))),
+    owner && h("div", { className: "pc-bp-stats" },
+      allTime
+        ? tile(PF_LABELS.totalRemaining, pfPeso(projectRemainingCents), projectRemainingCents >= 0 ? "accent" : "warn",
+          (projectRemainingCents >= 0 ? "Money left from client billings" : "More spent than the client billings")
+            + (usedPct == null ? "" : " · " + usedPct.toFixed(1) + "% used"),
+          usedPct == null ? null : h("div", { className: "pc-bp-bar" }, h("div", { style: { width: Math.min(Math.max(usedPct, 0), 100) + "%" } })))
+        : tile(PF_LABELS.totalRemaining, PF_LABELS.allTimeOnly, "plain", "A running total — pick All Time to see it"),
+      tile("Total Allocated", pfPeso(pfCents(totalAllocated)), "plain", clientCount + " client billing" + (clientCount === 1 ? "" : "s")),
+      tile("Total Spent", pfPeso(pfCents(totalSpent)), "plain", coverCount > 0 ? "Includes company-paid (Cover) costs" : "Materials, labor and overhead"),
+      tile("Billing periods", String(cards.length), "plain", clientCount + " client · " + coverCount + " company-paid")),
+    h("p", { className: "pc-bp-range" },
+      h("span", { className: "pc-bp-range-chip" }, Ico.calendar, "Date range: " + (allTime ? "All Time" : period)),
+      owner ? "Costs follow the date range picked in Project Control. Billing Requests always use every client billing."
+        : "The counts follow the date range picked in Project Control."),
+    // Spending that sits in no card is named here with its amount, so the
+    // cards' Fund balances and the Total Allocation Remaining above can be
+    // squared by eye. Display only: both amounts are already in Total Spent.
+    (() => {
+      const notes = [
+        owner && unassignedOverhead > 0 && note("info", "ovh",
+          ["₱ ", peso(unassignedOverhead), " of project overhead has no billing period. It counts in Total Spent, but not in any card below or in the Billing Request."]),
+        owner && allTime && awAdjustCents !== 0 && note("info", "aw",
+          ["Total Allocation Remaining includes this project's Additional Works, whose billings and costs are not listed here: ", pfPeso(awAdjustCents), "."]),
+        noPeriodSpent > 0 && note(noPeriodReview ? "warn" : "info", "cover", owner
+          ? ["₱ ", peso(noPeriodSpent), " of Cover material has no billing period yet — it counts in Total Spent", noPeriodReview ? "; office review needed." : "."]
+          : "Some Cover material has no billing period yet" + (noPeriodReview ? " — office review needed." : ".")),
+        ...duplicates.map((g) => note("warn", "dup-" + g.number, pfDuplicateText(g), "pc-period-duplicate"))
+      ].filter(Boolean);
+      return notes.length > 0 && h("div", { className: "pc-bp-notes" }, notes);
+    })(),
+    cards.length > 0 && h("div", { className: "pc-bp-toolbar" },
+      clientCount > 0 && coverCount > 0
+        ? h("div", { className: "pc-bp-tabs", role: "group", "aria-label": "Show billing periods" },
+          tab("all", "All", cards.length), tab("client", "Client billings", clientCount), tab("cover", "Company-paid (Cover)", coverCount))
+        : h("span", { className: "pc-bp-order" }, "Newest first"),
+      h("button", { type: "button", className: "pc-bp-guide-btn", "aria-expanded": guideOpen ? "true" : "false", onClick: () => setGuideOpen(o => !o) },
+        icHelp, guideOpen ? "Hide color guide" : "What do the colors mean?")),
+    guideOpen && h("div", { className: "pc-bp-guide", role: "note" },
+      h("p", null, swatch("client"), h("span", null, h("strong", null, "Client billing"), " — money the client paid for this billing. It is the budget its costs are spent from.")),
+      h("p", null, swatch("cover"), h("span", null, h("strong", null, "Company-paid (Cover)"), " — the company paid because the client's money ran out. These costs still count in Total Spent.")),
+      owner && h("p", null, swatch("fund"), h("span", null, h("strong", null, PF_LABELS.fundBalance), " — the billing's budget minus everything spent from it: materials, labor and overhead."))),
     !cards.length ? h("div", { className: "pc-feed-empty" }, "No billing periods yet.")
-      : h("div", { className: "pc-period-grid" }, cards.map(c => h("div", { key: c.id, className: "pc-period-card" },
-        h("div", { className: "pc-period-head" },
-          h("div", { className: "pc-period-title" }, h("h3", { className: "pc-period-name" }, c.label), h("div", { className: "pc-period-funding" }, c.fundingLabel)),
-          h("div", { className: "pc-period-actions" },
-            !_staff() && h("button", { className: "pc-row-icon", title: "Edit period", "aria-label": "Edit " + c.label, onClick: () => openEdit(c.id) }, Ico.pencil),
-            h("button", { className: "pc-row-icon pc-row-icon-danger", title: "Delete period", "aria-label": "Delete " + c.label, onClick: () => openDelete(c.id) }, Ico.trash))),
-        owner && h("div", { className: "pc-period-stats" },
-          !c.cover && stat("Period Budget", c.noBudget ? null : c.budget),
-          stat("Materials", c.mat),
-          stat("Labor", c.lab),
-          c.ovh > 0 && stat("Overhead", c.ovh),
-          stat(c.cover ? "Cover Expenses" : "Spent", c.totalCost, "pc-fld-stat-accent"),
-          !c.cover && !c.noBudget && (allTime
-            ? stat(PF_LABELS.fundBalance, pfPeso(pfCents(c.budget) - pfCents(c.totalCost)), c.remain >= 0 ? "pc-fld-stat-accent" : "pc-fld-stat-warn")
-            : h("div", { className: "pc-period-stat", key: "fund" }, h("span", { className: "lbl" }, PF_LABELS.fundBalance),
-              h("span", { className: "val" }, PF_LABELS.allTimeOnly)))),
-        owner && h("div", { className: "pc-fld-card-health" },
-          h("span", { className: "pc-fld-health-badge " + c.healthCls }, c.healthLabel),
-          h("span", { className: "pc-fld-card-pct" }, c.noBudget ? (c.totalCost > 0 ? "No budget" : "Empty") : c.spentPct.toFixed(1) + "% used")),
-        owner && h("div", { className: "pc-fld-card-progress" },
-          h("div", { className: "pc-fld-card-progress-fill", style: { width: Math.min(c.spentPct, 100) + "%", background: c.barClr } })),
-        owner && !c.cover && (c.view ? h(AllocationBands, { view: c.view })
-          : h("div", { className: "pc-allocation-legacy" }, h("span", null, "Allocation not configured"),
-            h("button", { type: "button", className: "pc-btn-ghost", onClick: () => { if (window.currentUserRole === "owner") openEdit(c.id); } }, Ico.plus, " Apply Policy"))),
-        owner && !c.cover && h("button", { type: "button", className: "pc-btn-ghost", onClick: () => window.BillingReceipts && window.BillingReceipts.openReceipt(project, c.id) }, "Acknowledgement Receipt"),
-        owner && !c.cover && h("button", { type: "button", className: "pc-btn-ghost pc-allocation-history-button", onClick: () => { if (window.currentUserRole === "owner") setHistoryId(c.id); } }, Ico.calendar, " Allocation History"),
-        h("div", { className: "pc-period-meta" }, c.expCount, " expense", c.expCount !== 1 ? "s" : "", " · ", c.payCount, " payroll entr", c.payCount !== 1 ? "ies" : "y")))),
+      : h("div", { className: "pc-period-grid" }, shown.map(card)),
     historyPeriod && h(AllocationHistory, { key: historyPeriod.id, periodId: historyPeriod.id, periodLabel: historyPeriod.label, adjustments: allocationAdjustments, onClose: () => setHistoryId(null) }));
 }
 function RecentEntries({ onOpen, laborTx, materialTx }) {

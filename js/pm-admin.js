@@ -2157,11 +2157,18 @@ function _pmRenderProjectCards(projects) {
     }
 }
 
+// Fresh Daily Expenses draft for a newly opened project. Shared by opening a
+// project from the grid and by the header's project switcher, so a new piece
+// of per-project draft state only has to be reset here.
+function _pmResetWeekDraft() {
+    _pmWeekDate = null; _pmWeekBills = []; _pmWeekEntries = []; _pmWeekEditingId = null; _pmWeekCat = 'labor'; _pmWeekStagedReceipts = []; _pmWeekEditEntryId = null; _pmWeekViewFilter = 'all'; _pmWeekViewDay = null;
+    _pmWeekLoadedSig = null;
+}
+
 window.pmOpenProject = function(p) {
     _pmActiveProject = _pmProjects.find(pr => pr.id === p.id) || p;
     localStorage.setItem('pm_selected_project', p.id);
-    // Fresh "This Week" draft for the newly opened project.
-    _pmWeekDate = null; _pmWeekBills = []; _pmWeekEntries = []; _pmWeekEditingId = null; _pmWeekCat = 'labor'; _pmWeekStagedReceipts = []; _pmWeekEditEntryId = null; _pmWeekViewFilter = 'all'; _pmWeekViewDay = null;
+    _pmResetWeekDraft();
     // Reset workspace to weekly tab
     document.querySelectorAll('.pm-ws-tab').forEach((t,i)  => t.classList.toggle('active', i===0));
     document.querySelectorAll('.pm-ws-panel').forEach((pn,i) => pn.classList.toggle('active', i===0));
@@ -2180,6 +2187,192 @@ window.pmOpenProjectById = async function(id, tab) {
         return true;
     } catch (_) { return false; }
 };
+
+// ── Project switcher (workspace header, 14 Dec 2026) ─────────────────
+// The project name in the workspace header is a dropdown of every Project
+// Management project, grouped like the Projects page (Active / No work in
+// 30 days / Completed) with a search box. Picking one opens that project on
+// the SAME tab and, on Daily Expenses, the same day, so one day's costs can be
+// entered job after job without going back to the grid.
+// DISPLAY AND NAVIGATION ONLY: nothing here writes a project, a bill or
+// anything else. Unsaved Daily Expenses lines are never dropped silently.
+let _pmSwitchQ = '';
+let _pmSwitchDaysRead = false;     // last-work-day read done (grouping), once per page
+let _pmSwitchWired = false;        // outside-click listener added
+
+function _pmSwitchEls() {
+    return {
+        wrap: document.getElementById('pm-ws-switch'),
+        btn:  document.getElementById('pm-ws-switch-btn'),
+        menu: document.getElementById('pm-ws-switch-menu'),
+    };
+}
+
+window.pmWsSwitchToggle = function() {
+    const { menu } = _pmSwitchEls();
+    if (!menu) return;
+    if (menu.hidden) _pmSwitchOpen(); else _pmSwitchClose(true);
+};
+
+async function _pmSwitchOpen() {
+    const { wrap, btn, menu } = _pmSwitchEls();
+    if (!menu) return;
+    if (!_pmSwitchWired) {
+        _pmSwitchWired = true;
+        document.addEventListener('click', ev => {
+            const els = _pmSwitchEls();
+            if (!els.menu || els.menu.hidden) return;
+            if (els.wrap && els.wrap.contains(ev.target)) return;
+            _pmSwitchClose(false);
+        });
+    }
+    _pmSwitchQ = '';
+    menu.innerHTML =
+        '<div class="pm-ws-switch-search"><i data-lucide="search"></i>' +
+        '<input type="search" id="pm-ws-switch-q" placeholder="Search client, project or place…" autocomplete="off" aria-label="Search projects"></div>' +
+        '<div class="pm-ws-switch-list" id="pm-ws-switch-list" role="listbox" aria-label="Projects">' +
+        '<div class="pm-ws-switch-empty">Loading projects…</div></div>';
+    menu.hidden = false;
+    if (wrap) wrap.classList.add('is-open');
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    if (window.lucide) lucide.createIcons();
+
+    const q = document.getElementById('pm-ws-switch-q');
+    const list = document.getElementById('pm-ws-switch-list');
+    q.addEventListener('input', () => { _pmSwitchQ = q.value; _pmSwitchRender(); });
+    menu.onkeydown = _pmSwitchKey;
+    list.onclick = ev => {
+        const b = ev.target.closest && ev.target.closest('.pm-ws-switch-item');
+        if (b) pmWsSwitchTo(b.dataset.id);
+    };
+    // On a phone, focusing the box pops the keyboard over the list.
+    if (window.innerWidth > 700) q.focus();
+
+    await _pmLoadProjects();
+    // The grouping needs each project's last work day. The grid reads it; when
+    // the page was opened straight into a project, read it once here.
+    if (!_pmSwitchDaysRead && !Object.keys(_pmLastBillDays || {}).length) {
+        _pmLastBillDays = await _pmLastWorkDays();   // never rejects ({} on failure)
+    }
+    _pmSwitchDaysRead = true;
+    if (!menu.hidden) _pmSwitchRender();
+}
+
+function _pmSwitchClose(refocus) {
+    const { wrap, btn, menu } = _pmSwitchEls();
+    if (!menu || menu.hidden) return;
+    menu.hidden = true;
+    menu.innerHTML = '';
+    if (wrap) wrap.classList.remove('is-open');
+    if (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+        if (refocus) btn.focus();
+    }
+}
+
+function _pmSwitchRender() {
+    const list = document.getElementById('pm-ws-switch-list');
+    if (!list) return;
+    const curId = _pmActiveProject ? _pmActiveProject.id : null;
+    const g = _pmGroupProjects(_pmProjects, _pmDayKey(Date.now()), _pmLastBillDays);
+    const q = _pmSwitchQ.trim().toLowerCase();
+    const hit = p => !q || [p.clientName, p.projectName, p.address]
+        .some(s => String(s || '').toLowerCase().includes(q));
+    const groups = [
+        ['Active', g.active],
+        [`No work in ${PM_IDLE_DAYS} days`, g.idle],
+        ['Completed', g.done],
+    ].map(([label, ps]) => [label, ps.filter(hit)]).filter(([, ps]) => ps.length);
+
+    if (!groups.length) {
+        list.innerHTML = `<div class="pm-ws-switch-empty">${q
+            ? `No project matches “${_esc(_pmSwitchQ.trim())}”.`
+            : 'No projects yet.'}</div>`;
+        return;
+    }
+    const item = p => {
+        const cur = p.id === curId;
+        const sub = [p.projectName, p.address].map(s => String(s || '').trim()).filter(Boolean).join(' · ');
+        return `<button type="button" class="pm-ws-switch-item${cur ? ' is-current' : ''}" role="option" aria-selected="${cur}" data-id="${_esc(p.id)}">` +
+            `<span class="pm-ws-switch-text"><span class="pm-ws-switch-name">${_esc(p.clientName || p.projectName || 'Untitled project')}</span>` +
+            (sub ? `<span class="pm-ws-switch-sub">${_esc(sub)}</span>` : '') + '</span>' +
+            (cur ? '<i data-lucide="check" class="pm-ws-switch-check"></i>' : '') +
+            '</button>';
+    };
+    list.innerHTML = groups.map(([label, ps]) =>
+        `<div class="pm-ws-switch-group" role="presentation"><span>${_esc(label)}</span><span>${ps.length}</span></div>` +
+        ps.map(item).join('')
+    ).join('');
+    if (window.lucide) lucide.createIcons();
+}
+
+// Esc closes; in the search box ↑ / ↓ move through the list and Enter opens
+// the highlighted project (the first one when nothing is highlighted).
+function _pmSwitchKey(ev) {
+    if (ev.key === 'Escape') { ev.preventDefault(); _pmSwitchClose(true); return; }
+    if (!ev.target || ev.target.id !== 'pm-ws-switch-q') return;
+    const items = [...document.querySelectorAll('#pm-ws-switch-list .pm-ws-switch-item')];
+    if (!items.length) return;
+    let i = items.findIndex(b => b.classList.contains('is-hl'));
+    if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        i = ev.key === 'ArrowDown' ? Math.min(items.length - 1, i + 1) : Math.max(0, i - 1);
+        items.forEach((b, k) => b.classList.toggle('is-hl', k === i));
+        items[i].scrollIntoView({ block: 'nearest' });
+    } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        pmWsSwitchTo((items[i] || items[0]).dataset.id);
+    }
+}
+
+window.pmWsSwitchTo = function(id) {
+    const next = (_pmProjects || []).find(p => p.id === id);
+    if (!next) return;
+    if (_pmActiveProject && next.id === _pmActiveProject.id) { _pmSwitchClose(true); return; }
+    if (_pmWeekHasUnsaved()) {
+        const name = next.clientName || next.projectName || 'the other project';
+        const ok = confirm(`This project has Daily Expenses entries for ${_pmFriLabel(_pmWeekDate)} that are not saved yet.\n\n` +
+                           `Switch to ${name} anyway? The unsaved entries will be lost.`);
+        if (!ok) return;
+    }
+    _pmSwitchClose(false);
+    // Stay on the open tab (the data sub-page belongs to Overview).
+    const activeTab = document.querySelector('.pm-ws-tab.active');
+    const tab = activeTab ? activeTab.id.replace('pm-ws-tab-', '') : 'overview';
+    const keepDay = _pmWeekDate;
+    pmWeekCancelEdit();                       // clears a half-typed line and its receipt
+    const mc = document.getElementById('pm-week-matcat'); if (mc) mc.value = '';
+    _pmActiveProject = next;
+    localStorage.setItem('pm_selected_project', next.id);
+    _pmResetWeekDraft();
+    _pmWeekDate = keepDay;                    // same day on the next project
+    document.querySelectorAll('.pm-ws-tab, .pm-mnav-item').forEach(t =>
+        t.classList.toggle('active', t.id === 'pm-ws-tab-' + tab || t.id === 'pm-mnav-' + tab));
+    document.querySelectorAll('.pm-ws-panel').forEach(pn =>
+        pn.classList.toggle('active', pn.id === 'ws-panel-' + tab));
+    switchView('pmWorkspace');                // same path as opening it from the grid
+};
+
+// True when the Daily Expenses builder holds lines (or a half-typed line) that
+// differ from the saved bill for the selected day.
+let _pmWeekLoadedSig = null;
+function _pmWeekSig(entries) {
+    return JSON.stringify((entries || []).map(e => [
+        e.type, e.details || '', Number(e.amount) || 0, Number(e.days) || 0, Number(e.qty) || 0,
+        e.unit || '', e.category || '', e.contractId || '', (e.receipts || []).length,
+    ]));
+}
+function _pmWeekHasUnsaved() {
+    const panel = document.getElementById('ws-panel-week');
+    // (A past bill opened read-only keeps the draft underneath, so it counts too.)
+    if (!panel || !panel.classList.contains('active')) return false;
+    const typed = ['pm-week-details', 'pm-week-amount'].some(id => {
+        const el = document.getElementById(id);
+        return el && String(el.value || '').trim() !== '';
+    });
+    if (typed || _pmWeekStagedReceipts.length) return true;
+    return _pmWeekLoadedSig !== null && _pmWeekSig(_pmWeekEntries) !== _pmWeekLoadedSig;
+}
 
 // ── Terms & Conditions PDF (per-project) ─────────────────────────
 // Reflect the current PDF state (newly picked / existing / none) in the modal.
@@ -2877,6 +3070,7 @@ function _pmWeekSyncDraft() {
         _pmWeekEditingId = null;
         _pmWeekEntries = [];
     }
+    _pmWeekLoadedSig = _pmWeekSig(_pmWeekEntries);   // "unsaved" = differs from this
     _pmSet('pm-week-date', _pmFriLabel(_pmWeekDate));
     const saveBtn = document.getElementById('pm-week-save-btn');
     if (saveBtn) saveBtn.textContent = _pmWeekEditingId ? 'Update daily bill' : 'Save & send to client →';

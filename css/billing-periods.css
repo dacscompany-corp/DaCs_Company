@@ -1,0 +1,458 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   Billing Periods (Project Control › Manage Periods) — compact redesign,
+   14 Dec 2026, from the owner-approved canvas "Billing Periods redesign".
+
+   Layout and look ONLY. The figures, who sees them and every label the tests
+   read live in BillingPeriodsDrill() in js/portal-app.compiled.js. Every rule
+   here sits under .drill.pc-bp, so the other drill-downs (Labor, Materials,
+   Overhead, Additional Works) keep their own look. Loaded after
+   admin-mobile.css in admin.html, so it also wins the phone rules it means to.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+.dacs-portal-scope .drill.pc-bp {
+  --bp-ink: #15231B;
+  --bp-ink-2: #3B4A41;
+  --bp-muted: #56655C;
+  --bp-line: #E0E6E1;
+  --bp-soft: #F5F7F5;
+  --bp-green: #1A5C3A;
+  --bp-green-soft: #E7F2EB;
+  --bp-blue: #1F4E8C;
+  --bp-blue-soft: #EAF1FB;
+  --bp-orange: #7A4106;
+  --bp-orange-soft: #FCF1E3;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 28px 32px;
+  background: #F3F5F2;
+  border-color: var(--bp-line);
+  font-family: 'Inter', var(--sans);
+  color: var(--bp-ink);
+  font-variant-numeric: tabular-nums;
+}
+.dacs-portal-scope .drill.pc-bp .back-btn { align-self: flex-start; margin-bottom: 0; }
+
+/* ── Header ─────────────────────────────────────────────────────────── */
+.dacs-portal-scope .drill.pc-bp .drill-head { margin-bottom: 0; align-items: flex-end; gap: 14px 20px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-titles { flex: 1 1 280px; min-width: 0; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-eyebrow { font-size: 13.5px; font-weight: 600; color: var(--bp-muted); overflow-wrap: anywhere; }
+.dacs-portal-scope .drill.pc-bp .drill-head h2 {
+  margin: 4px 0 0;
+  font-family: 'Inter', var(--sans);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  color: var(--bp-ink);
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dacs-portal-scope .drill.pc-bp .pc-btn-ghost {
+  min-height: 40px;
+  padding: 0 14px;
+  gap: 7px;
+  border-radius: 10px;
+  border: 1px solid #D3DCD5;
+  background: #fff;
+  font-family: 'Inter', var(--sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--bp-ink);
+  white-space: nowrap;
+}
+.dacs-portal-scope .drill.pc-bp .pc-btn-ghost:hover { background: #F0F4F1; border-color: #B9C6BD; }
+.dacs-portal-scope .drill.pc-bp .btn-primary { min-height: 40px; border-radius: 10px; font-family: 'Inter', var(--sans); font-size: 13.5px; }
+
+/* ── Summary: four boxes in one row ────────────────────────────────── */
+.dacs-portal-scope .drill.pc-bp .pc-bp-stats { display: flex; flex-wrap: wrap; gap: 12px; }
+.dacs-portal-scope .drill.pc-bp .drill-stat {
+  flex: 1 1 200px;
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--bp-line);
+  background: #fff;
+}
+.dacs-portal-scope .drill.pc-bp .drill-stat[data-tone="accent"] { flex: 1.4 1 260px; background: var(--bp-green-soft); border-color: #CFE5D7; }
+.dacs-portal-scope .drill.pc-bp .drill-stat[data-tone="warn"] { flex: 1.4 1 260px; background: #FBE9E7; border-color: #F2C9C3; }
+.dacs-portal-scope .drill.pc-bp .drill-stat .lbl {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--bp-ink-2);
+}
+.dacs-portal-scope .drill.pc-bp .drill-stat .val {
+  margin-top: 4px;
+  font-family: 'Inter', var(--sans);
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--bp-ink);
+  overflow-wrap: anywhere;
+}
+.dacs-portal-scope .drill.pc-bp .drill-stat[data-tone="accent"] .val { font-size: 26px; color: var(--bp-green); }
+.dacs-portal-scope .drill.pc-bp .drill-stat[data-tone="warn"] .val { font-size: 26px; color: #B42318; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-tile-note { margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: var(--bp-muted); }
+.dacs-portal-scope .drill.pc-bp .drill-stat[data-tone="accent"] .pc-bp-tile-note { color: #2A4A39; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-bar { height: 8px; margin-top: 10px; border-radius: 999px; background: #fff; overflow: hidden; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-bar > div { height: 100%; border-radius: 999px; background: var(--bp-green); }
+
+/* ── Date range line and notes ─────────────────────────────────────── */
+.dacs-portal-scope .drill.pc-bp .pc-bp-range { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 13px; line-height: 1.45; color: var(--bp-ink-2); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-range-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #D3DCD5;
+  background: #fff;
+  font-weight: 600;
+  color: var(--bp-ink);
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-range-chip svg { width: 14px; height: 14px; }
+.dacs-portal-scope .drill.pc-bp > .pc-feed-empty { padding: 28px 16px; border-radius: 14px; border: 1px dashed #C9D4CC; background: #fff; font-size: 13.5px; }
+
+/* Notes about figures (info) and things to check (warn): one tidy stack,
+   left-aligned, instead of loose centred lines. */
+.dacs-portal-scope .drill.pc-bp .pc-bp-notes { display: flex; flex-direction: column; gap: 8px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-note {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px 14px;
+  border-radius: 12px;
+  border: 1px solid #D6E2F2;
+  background: var(--bp-blue-soft);
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: #1E3550;
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-note svg { flex: none; margin-top: 2px; color: var(--bp-blue); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-note[data-tone="warn"] { border-color: #F0D9A8; background: #FFF6E0; color: #5C3D00; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-note[data-tone="warn"] svg { color: #A86B00; }
+
+/* ── Filter tabs and colour guide ──────────────────────────────────── */
+.dacs-portal-scope .drill.pc-bp .pc-bp-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 7px 0 14px;
+  border-radius: 999px;
+  border: 1px solid #D3DCD5;
+  background: #fff;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--bp-ink-2);
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-tab:hover { background: #F0F4F1; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-tab.is-on { background: var(--bp-ink); border-color: var(--bp-ink); color: #fff; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-count {
+  min-width: 26px;
+  height: 26px;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: #EBF0EC;
+  font-size: 12.5px;
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-tab.is-on .pc-bp-count { background: rgba(255, 255, 255, .2); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-swatch { flex: none; width: 10px; height: 10px; border-radius: 50%; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-swatch-client { background: #2F6DB5; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-swatch-cover { background: #C26A12; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-swatch-fund { background: var(--bp-green); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-order { font-size: 13px; color: var(--bp-muted); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-guide-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--bp-green);
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-guide-btn:hover { background: var(--bp-green-soft); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-guide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--bp-line);
+  background: #fff;
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-guide p { flex: 1 1 260px; display: flex; gap: 10px; align-items: flex-start; font-size: 13.5px; line-height: 1.45; color: var(--bp-ink-2); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-guide .pc-bp-swatch { margin-top: 4px; width: 12px; height: 12px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-guide strong { color: var(--bp-ink); }
+
+/* ── Cards: two columns on a laptop, one on a phone ───────────────── */
+.dacs-portal-scope .drill.pc-bp .pc-period-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr));
+  gap: 14px;
+  align-items: stretch;
+}
+.dacs-portal-scope .drill.pc-bp .pc-period-card {
+  padding: 0;
+  gap: 0;
+  border-radius: 16px;
+  border: 1px solid var(--bp-line);
+  background: #fff;
+  overflow: hidden;
+}
+.dacs-portal-scope .drill.pc-bp .pc-period-card:hover { transform: none; border-color: #C5D2C9; box-shadow: 0 2px 10px rgba(21, 35, 27, .06); }
+.dacs-portal-scope .drill.pc-bp .pc-period-head { align-items: center; gap: 12px; padding: 14px 10px 10px 16px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-tile {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: var(--bp-blue-soft);
+  color: var(--bp-blue);
+  line-height: 1.05;
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-tile span { font-size: 12.5px; font-weight: 700; letter-spacing: .04em; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-tile small { font-size: 10px; font-weight: 600; opacity: .85; }
+.dacs-portal-scope .drill.pc-bp .pc-period-card[data-kind="cover"] .pc-bp-tile { background: var(--bp-orange-soft); color: var(--bp-orange); }
+.dacs-portal-scope .drill.pc-bp .pc-period-name { font-family: 'Inter', var(--sans); font-size: 17px; font-weight: 700; letter-spacing: -0.01em; color: var(--bp-ink); }
+.dacs-portal-scope .drill.pc-bp .pc-period-funding {
+  margin-top: 1px;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--bp-blue);
+}
+.dacs-portal-scope .drill.pc-bp .pc-period-card[data-kind="cover"] .pc-period-funding { color: var(--bp-orange); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-dot { width: 7px; height: 7px; border-radius: 50%; }
+.dacs-portal-scope .drill.pc-bp .pc-period-actions { gap: 2px; }
+.dacs-portal-scope .drill.pc-bp .pc-row-icon {
+  width: 36px;
+  height: 36px;
+  margin: 0;
+  border-color: transparent;
+  background: transparent;
+  border-radius: 10px;
+  color: var(--bp-muted);
+}
+.dacs-portal-scope .drill.pc-bp .pc-row-icon:hover { background: #EBF0EC; border-color: transparent; color: var(--bp-ink); }
+.dacs-portal-scope .drill.pc-bp .pc-row-icon.pc-row-icon-danger:hover { background: #FDECEC; border-color: transparent; color: #B42318; }
+
+/* Card body: the headline figure, its bar, the cost boxes, the allocation. */
+.dacs-portal-scope .drill.pc-bp .pc-bp-body { display: flex; flex-direction: column; gap: 12px; padding: 0 16px 14px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-lead-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 4px 12px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-lead-main { min-width: 0; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-lbl { font-size: 12.5px; font-weight: 600; color: var(--bp-ink-2); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-big { margin-top: 2px; font-size: 24px; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; color: var(--bp-green); overflow-wrap: anywhere; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-big-neg { color: #B42318; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-big-cover { color: var(--bp-orange); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-big-muted { font-size: 20px; color: var(--bp-muted); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-of { display: inline-block; margin-left: 6px; font-size: 13px; font-weight: 500; letter-spacing: 0; color: var(--bp-muted); white-space: nowrap; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-pct { font-size: 13px; font-weight: 600; color: var(--bp-ink-2); white-space: nowrap; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-lead-note { margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--bp-muted); }
+.dacs-portal-scope .drill.pc-bp .pc-fld-card-progress { height: 8px; margin-top: 8px; background: #E3EAE5; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-chips { display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 8px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-chip { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 10px; border-radius: 10px; background: var(--bp-soft); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-chip .lbl { font-size: 11.5px; color: var(--bp-muted); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-chip .val { font-size: 13.5px; font-weight: 700; color: var(--bp-ink); overflow-wrap: anywhere; }
+.dacs-portal-scope .drill.pc-bp .pc-allocation-legacy {
+  margin: 0;
+  padding: 10px 12px;
+  gap: 8px 12px;
+  border: 1px solid var(--bp-line);
+  border-radius: 12px;
+  background: #F8FAF8;
+  font-size: 13px;
+}
+.dacs-portal-scope .drill.pc-bp .pc-bp-alloc-text { flex: 1 1 240px; display: flex; gap: 8px; align-items: flex-start; line-height: 1.45; color: var(--bp-ink-2); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-alloc-text svg { flex: none; margin-top: 2px; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-alloc-text strong { color: var(--bp-ink); }
+.dacs-portal-scope .drill.pc-bp .pc-allocation-bands { margin-top: 0; }
+
+/* Card footer: counts on the left, the two documents on the right. */
+.dacs-portal-scope .drill.pc-bp .pc-bp-foot {
+  margin-top: auto; /* cards in a row are the same height; the footers line up */
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--bp-line);
+  background: #F7F9F7;
+}
+.dacs-portal-scope .drill.pc-bp .pc-period-meta { font-size: 12.5px; color: var(--bp-muted); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dacs-portal-scope .drill.pc-bp .pc-allocation-history-button { margin-top: 0; }
+
+/* Keyboard focus is always visible. */
+.dacs-portal-scope .drill.pc-bp button:focus-visible { outline: 3px solid #86C2A2; outline-offset: 2px; }
+
+/* ── Phones ─────────────────────────────────────────────────────────── */
+@media (max-width: 640px) {
+  .dacs-portal-scope .drill.pc-bp { padding: 18px 14px 24px; }
+  .dacs-portal-scope .drill.pc-bp .drill-head h2 { font-size: 26px; }
+  .dacs-portal-scope .drill.pc-bp .pc-bp-head-actions > * { flex: 1 1 auto; justify-content: center; }
+  /* admin-mobile.css stretches every period action; these are two icons. */
+  .dacs-portal-scope .drill.pc-bp .pc-period-actions { flex-wrap: nowrap !important; }
+  .dacs-portal-scope .drill.pc-bp .pc-period-actions > * { flex: 0 0 auto !important; }
+  /* Month, title and the two icons stay on the first line; the status badge
+     drops to its own line under the title instead of squeezing it. */
+  .dacs-portal-scope .drill.pc-bp .pc-period-head { flex-wrap: wrap; row-gap: 6px; }
+  .dacs-portal-scope .drill.pc-bp .pc-period-title { flex: 1 1 100px; }
+  .dacs-portal-scope .drill.pc-bp .pc-period-name { font-size: 15.5px; }
+  .dacs-portal-scope .drill.pc-bp .pc-bp-pill { order: 3; margin-left: 56px; }
+  .dacs-portal-scope .drill.pc-bp .pc-bp-actions > * { flex: 1 1 auto; justify-content: center; }
+}
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Billing pop-ups — every overlay() of js/billing-receipts.js carries the
+   br-dlg class: Billing Request, Acknowledgement Receipt (issue, issued,
+   Void and Re-issue), Overall Billing Acknowledgement and their messages,
+   for Project Control and Project Management alike. Same look as the
+   screen above. Other lcm- pop-ups (labor contracts) are untouched.
+   admin-renovation.css forces Playfair onto every .lcm-card child with
+   !important; the more specific rule below wins these cards back to Inter.
+   ═══════════════════════════════════════════════════════════════════════ */
+body .lcm-card.br-dlg,
+body .lcm-card.br-dlg * { font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif !important; }
+.lcm-card.br-dlg { border-radius: 18px; color: #15231B; font-variant-numeric: tabular-nums; }
+.lcm-card.br-dlg [hidden] { display: none !important; }
+.lcm-card.br-dlg .lcm-head { padding: 20px 22px 14px; border-bottom: 0; }
+.lcm-card.br-dlg .lcm-title { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; color: #15231B; }
+.lcm-card.br-dlg .lcm-sub { margin-top: 2px; font-size: 13.5px; font-weight: 500; color: #56655C; }
+.lcm-card.br-dlg .lcm-x { width: 36px; height: 36px; border-radius: 10px; background: #F0F4F1; color: #3B4A41; font-size: 20px; }
+.lcm-card.br-dlg .lcm-x:hover { background: #E3EAE5; color: #15231B; }
+.lcm-card.br-dlg .lcm-body { padding: 2px 22px 20px; }
+.lcm-card.br-dlg .lcm-foot { flex-wrap: wrap; padding: 14px 22px; border-top: 1px solid #E0E6E1; background: #F7F9F7; }
+.lcm-card.br-dlg .lcm-btn {
+  min-height: 42px;
+  padding: 0 18px;
+  justify-content: center;
+  border: 1px solid #D3DCD5;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  color: #15231B;
+}
+.lcm-card.br-dlg .lcm-btn:hover { background: #F0F4F1; border-color: #B9C6BD; }
+.lcm-card.br-dlg .lcm-btn.primary { background: #1A5C3A; border-color: #1A5C3A; color: #fff; }
+.lcm-card.br-dlg .lcm-btn.primary:hover { background: #134428; border-color: #134428; }
+.lcm-card.br-dlg .lcm-btn:disabled { opacity: .6; cursor: default; }
+.lcm-card.br-dlg button:focus-visible { outline: 3px solid #86C2A2; outline-offset: 2px; }
+
+/* The figures: a soft box, label on the left, amount on the right. */
+.br-dlg .br-figs { padding: 2px 14px; border: 1px solid #E0E6E1; border-radius: 14px; background: #F3F6F4; }
+.br-dlg .br-fig { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 10px 0; font-size: 13.5px; color: #3B4A41; }
+.br-dlg .br-fig + .br-fig { border-top: 1px solid #E3E9E5; }
+.br-dlg .br-colon { display: none; }
+.br-dlg .br-fig-v { text-align: right; }
+.br-dlg .br-fig-v b { font-size: 15.5px; font-weight: 700; color: #15231B; }
+.br-dlg .br-fig-v small { display: block; margin-top: 1px; font-size: 12px; color: #56655C; }
+.br-dlg .br-fig-total .br-fig-l { font-weight: 600; color: #15231B; }
+
+/* Labels, boxes and words shared by every billing pop-up. */
+.br-dlg .br-label { display: block; margin: 14px 0 6px; font-size: 13.5px; font-weight: 600; color: #15231B; }
+.br-dlg .br-figs + .br-label { margin-top: 18px; }
+.br-dlg .br-opt { font-weight: 500; color: #56655C; }
+.br-dlg .br-req { font-weight: 500; color: #B42318; }
+.br-dlg .br-text { font-size: 14px; line-height: 1.5; color: #3B4A41; }
+.br-dlg .br-muted { color: #56655C; }
+.br-dlg .br-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
+.br-dlg .br-row2 > div { min-width: 0; }
+.br-dlg .br-textarea { height: auto; min-height: 66px; padding: 10px 12px; line-height: 1.45; resize: vertical; }
+.br-dlg .br-note { margin-top: 14px; padding: 10px 12px; border: 1px solid #D6E2F2; border-radius: 12px; background: #EAF1FB; font-size: 13px; line-height: 1.45; color: #1E3550; }
+.br-dlg .br-note b { color: #15231B; }
+
+/* The amount a receipt is for: one large figure. */
+.br-dlg .br-amount { padding: 12px 14px; border: 1px solid #CFE5D7; border-radius: 14px; background: #E7F2EB; }
+.br-dlg .br-amount-l { font-size: 12.5px; font-weight: 600; color: #2A4A39; }
+.br-dlg .br-amount-v { margin-top: 2px; font-size: 26px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; color: #1A5C3A; }
+.br-dlg .br-amount-stale { border-color: #E0E6E1; background: #F3F6F4; }
+.br-dlg .br-amount-stale .br-amount-l { color: #56655C; }
+.br-dlg .br-amount-stale .br-amount-v { color: #3B4A41; }
+
+/* An issued receipt: its number, date and who paid; then any voided ones. */
+.br-dlg .br-receipt { margin-bottom: 12px; }
+.br-dlg .br-receipt-no { font-size: 18px; font-weight: 700; letter-spacing: .01em; color: #15231B; }
+.br-dlg .br-receipt-meta { margin-top: 2px; font-size: 13px; color: #56655C; }
+.br-dlg .br-voided { margin-top: 16px; }
+.br-dlg .br-section-h { margin-bottom: 2px; font-size: 12.5px; font-weight: 600; color: #56655C; }
+.br-dlg .br-voided-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid #E3E9E5; font-size: 13px; line-height: 1.4; color: #3B4A41; }
+.br-dlg .br-voided-row .lcm-btn { flex: none; min-height: 34px; padding: 0 12px; font-size: 13px; }
+
+/* The percentage: one big box with its % sign. */
+.br-dlg .br-pct { position: relative; }
+.br-dlg .br-pct input {
+  width: 100%;
+  height: 54px;
+  box-sizing: border-box;
+  padding: 0 46px 0 14px;
+  border: 1.5px solid #C9D4CC;
+  border-radius: 12px;
+  background: #fff;
+  font-size: 22px;
+  font-weight: 700;
+  color: #15231B;
+}
+.br-dlg .br-pct input::placeholder { font-size: 15px; font-weight: 500; color: #8A968F; }
+.br-dlg .br-pct-sign { position: absolute; top: 50%; right: 16px; transform: translateY(-50%); font-size: 20px; font-weight: 700; color: #56655C; pointer-events: none; }
+.br-dlg input:focus { outline: none; border-color: #1A5C3A; box-shadow: 0 0 0 3px rgba(26, 92, 58, .15); }
+.br-dlg .br-hint { margin-top: 6px; font-size: 12.5px; color: #56655C; }
+
+/* The answer, shown while a valid percentage is typed. */
+.br-dlg .br-result { margin-top: 12px; padding: 12px 14px; border: 1px solid #CFE5D7; border-radius: 12px; background: #E7F2EB; }
+.br-dlg .br-result-l { font-size: 12.5px; font-weight: 600; color: #2A4A39; }
+.br-dlg .br-result-v { margin-top: 2px; font-size: 28px; font-weight: 700; line-height: 1.15; letter-spacing: -0.01em; color: #1A5C3A; }
+.br-dlg .br-result-n { margin-top: 3px; font-size: 12.5px; line-height: 1.4; color: #2A4A39; }
+.br-dlg .br-warn { margin-top: 10px; padding: 10px 12px; border: 1px solid #F0D9A8; border-radius: 12px; background: #FFF6E0; font-size: 13px; line-height: 1.45; color: #5C3D00; }
+
+/* What else prints on the page. */
+.br-dlg .br-optional { margin-top: 18px; padding-top: 14px; border-top: 1px solid #E0E6E1; }
+.br-dlg .br-optional-h { font-size: 12.5px; font-weight: 600; color: #56655C; }
+.br-dlg .br-optional-h span { font-weight: 500; }
+.br-dlg .br-optional .br-label { margin-top: 10px; }
+.br-dlg .br-input {
+  width: 100%;
+  height: 44px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 1.5px solid #D3DCD5;
+  border-radius: 10px;
+  background: #fff;
+  font-size: 14px;
+  color: #15231B;
+}
+.br-dlg .br-input::placeholder { color: #8A968F; }
+@media (max-width: 520px) {
+  .br-dlg .br-row2 { grid-template-columns: 1fr; }
+  .lcm-card.br-dlg .lcm-head { padding: 18px 18px 12px; }
+  .lcm-card.br-dlg .lcm-body { padding: 2px 18px 18px; }
+  .lcm-card.br-dlg .lcm-foot { padding: 12px 18px; }
+}
+.br-dlg .br-err { margin-top: 10px; padding: 10px 12px; border: 1px solid #F2C9C3; border-radius: 12px; background: #FBE9E7; font-size: 13px; font-weight: 600; color: #B42318; }

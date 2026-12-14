@@ -478,13 +478,11 @@
         },
     };
 
-    // ── Dialogs (the app's small overlay, in the lcm- style) ──
+    // ── Dialogs (the app's small lcm- overlay, in the br-dlg look of the Billing Periods
+    // screen since 14 Dec 2026: every rule is in css/billing-periods.css) ──
 
     const OVERLAY_ID = 'brReceiptOverlay';
-    const LABEL_STYLE = 'display:block;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#A1A1A6;margin:14px 0 6px;';
-    const INPUT_STYLE = 'width:100%;box-sizing:border-box;border:1.5px solid #D1D5DB;border-radius:10px;padding:10px 12px;font:inherit;font-size:14px;';
-    const TEXT_STYLE = 'font-size:13px;line-height:1.6;color:#3A3A3C;';
-    const errorLine = '<div data-br-err style="display:none;margin-top:10px;font-size:12.5px;font-weight:600;color:#B4453A;"></div>';
+    const errorLine = '<div data-br-err class="br-err" role="alert" style="display:none;"></div>';
 
     function notify(message, kind) {
         if (typeof root.showExpNotif === 'function') root.showExpNotif(message, kind);
@@ -496,7 +494,7 @@
         const ov = document.createElement('div');
         ov.id = OVERLAY_ID;
         ov.className = 'lcm-ov';
-        ov.innerHTML = '<div class="lcm-card" style="max-width:480px;">'
+        ov.innerHTML = '<div class="lcm-card br-dlg" style="max-width:480px;">'
             + '<div class="lcm-head"><div><h3 class="lcm-title">' + esc(title) + '</h3>'
             + (sub ? '<div class="lcm-sub">' + esc(sub) + '</div>' : '') + '</div>'
             + '<button type="button" class="lcm-x" data-br-close aria-label="Close">&times;</button></div>'
@@ -512,17 +510,22 @@
         const el = ov.querySelector('[data-br-err]');
         if (el) { el.textContent = message; el.style.display = ''; }
     }
-    const nameField = (id, label, value, placeholder) => '<label for="' + id + '" style="' + LABEL_STYLE + '">' + esc(label) + '</label>'
-        + '<input id="' + id + '" type="text" maxlength="200" value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" style="' + INPUT_STYLE + '">';
-    const nameFields = (state) => nameField('brFrom', 'Received from', state.received_from, 'Client or company name')
-        + nameField('brBy', 'Received by', state.received_by, 'Name of the person receiving');
+    const nameField = (id, label, value, placeholder) => '<div><label for="' + id + '" class="br-label">' + esc(label) + '</label>'
+        + '<input id="' + id + '" type="text" maxlength="200" value="' + esc(value) + '" placeholder="' + esc(placeholder) + '" class="br-input"></div>';
+    // Received from / Received by side by side (one under the other on a phone).
+    const nameFields = (state) => '<div class="br-row2">' + nameField('brFrom', 'Received from', state.received_from, 'Client or company name')
+        + nameField('brBy', 'Received by', state.received_by, 'Name of the person receiving') + '</div>';
     const paymentNote = (state) => {
         const summary = paymentSummary(state.payment_details);
-        return '<div style="' + TEXT_STYLE + 'margin-top:14px;">' + (summary
+        return '<div class="br-note">' + (summary
             ? 'Payment details on the page: <b>' + esc(summary) + '</b>. Change them in Acknowledgement Settings.'
             : 'No payment details are saved in Acknowledgement Settings, so none will print.') + '</div>';
     };
-    const amountLine = (label, amount) => '<div style="' + TEXT_STYLE + '">' + esc(label) + ': <b style="font-size:16px;">' + esc(money(amount)) + '</b></div>';
+    // The amount a receipt is for, as one large figure. The colon stays in the text
+    // (copy-paste) but is hidden on screen.
+    // stale: the receipt's amount no longer matches, so it is shown grey, not green.
+    const amountLine = (label, amount, stale) => '<div class="br-amount' + (stale ? ' br-amount-stale' : '') + '"><div class="br-amount-l">' + esc(label) + '<span class="br-colon">:</span></div> '
+        + '<div class="br-amount-v">' + esc(money(amount)) + '</div></div>';
     // The payment date (required, never after today) and reference (optional, up to 100 characters).
     function checkPayment(paidOn, reference, today) {
         const date = String(paidOn == null ? '' : paidOn).trim();
@@ -532,11 +535,11 @@
         if (ref.length > 100) return { error: MESSAGES.REFERENCE_TOO_LONG };
         return { paidOn: date, reference: ref };
     }
-    const paymentFieldsHTML = (paidOn, reference, today) =>
-        '<label for="brPaidOn" style="' + LABEL_STYLE + '">Payment date</label>'
-        + '<input id="brPaidOn" type="date" value="' + esc(paidOn) + '" max="' + esc(today) + '" style="' + INPUT_STYLE + '">'
-        + '<label for="brRef" style="' + LABEL_STYLE + '">Reference no. <span style="font-weight:500;text-transform:none;letter-spacing:0;">(optional)</span></label>'
-        + '<input id="brRef" type="text" maxlength="100" value="' + esc(reference) + '" placeholder="GCash / bank reference" style="' + INPUT_STYLE + '">';
+    const paymentFieldsHTML = (paidOn, reference, today) => '<div class="br-row2">'
+        + '<div><label for="brPaidOn" class="br-label">Payment date</label>'
+        + '<input id="brPaidOn" type="date" value="' + esc(paidOn) + '" max="' + esc(today) + '" class="br-input"></div>'
+        + '<div><label for="brRef" class="br-label">Reference no. <span class="br-opt">(optional)</span></label>'
+        + '<input id="brRef" type="text" maxlength="100" value="' + esc(reference) + '" placeholder="GCash / bank reference" class="br-input"></div></div>';
     // ops.askPayment (Project Control): the dialog asks for both; otherwise null.
     function readPayment(ov, ops) {
         if (!ops.askPayment) return { skip: true };
@@ -558,8 +561,8 @@
         return { description: v };
     }
     const descriptionFieldHTML = (value) =>
-        '<label for="brDesc" style="' + LABEL_STYLE + '">Description <span style="font-weight:500;text-transform:none;letter-spacing:0;">(prints on the receipt)</span></label>'
-        + '<textarea id="brDesc" rows="2" maxlength="200" style="' + INPUT_STYLE + '">' + esc(value) + '</textarea>';
+        '<label for="brDesc" class="br-label">Description <span class="br-opt">(prints on the receipt)</span></label>'
+        + '<textarea id="brDesc" rows="2" maxlength="200" class="br-input br-textarea">' + esc(value) + '</textarea>';
     // While the box still holds the automatic line, it follows the payment date and reference.
     function bindAutoLine(ov, plan, ops, startAuto) {
         const box = ov.querySelector('#brDesc');
@@ -585,10 +588,10 @@
     }
     function voidedList(voided) {
         if (!voided || !voided.length) return '';
-        return '<div style="' + LABEL_STYLE + '">Voided receipts</div>' + voided.map((r) =>
-            '<div style="' + TEXT_STYLE + 'display:flex;justify-content:space-between;gap:10px;align-items:center;padding:4px 0;">'
-            + '<span><b>' + esc(r.receipt_no) + '</b> · ' + esc(money(r.amount)) + '<br><span style="color:#6E6E73;">' + esc(r.void_reason) + '</span></span>'
-            + '<button type="button" class="lcm-btn" data-br-open="' + esc(r.id) + '">Open</button></div>').join('');
+        return '<div class="br-voided"><div class="br-section-h">Voided receipts</div>' + voided.map((r) =>
+            '<div class="br-voided-row">'
+            + '<span><b>' + esc(r.receipt_no) + '</b> · ' + esc(money(r.amount)) + '<br><span class="br-muted">' + esc(r.void_reason) + '</span></span>'
+            + '<button type="button" class="lcm-btn" data-br-open="' + esc(r.id) + '">Open</button></div>').join('') + '</div>';
     }
     // Opens the window inside the click, then runs the work; the dialog stays
     // open with the reason if the server refuses.
@@ -610,7 +613,7 @@
         }));
     }
     function messageDialog(title, sub, text) {
-        overlay(title, sub, '<div style="' + TEXT_STYLE + '">' + esc(text) + '</div>', '<button type="button" class="lcm-btn" data-br-close>Close</button>');
+        overlay(title, sub, '<div class="br-text">' + esc(text) + '</div>', '<button type="button" class="lcm-btn" data-br-close>Close</button>');
     }
 
     // ops: who issues and re-issues (Project Control: bar_*; Project Management: js/pm-billing-docs.js)
@@ -645,12 +648,13 @@
         const changed = plan.kind === 'changed';
         const canReissue = cents(plan.amount) > 0;
         const note = changed
-            ? '<div style="' + TEXT_STYLE + 'margin-top:12px;color:#8A5A00;font-weight:600;">This receipt says ' + esc(money(plan.live.amount)) + ', but ' + esc(ops.amountLabel) + ' is now ' + esc(money(plan.amount)) + '. '
+            ? '<div class="br-warn">This receipt says ' + esc(money(plan.live.amount)) + ', but ' + esc(ops.amountLabel) + ' is now ' + esc(money(plan.amount)) + '. '
               + (canReissue ? 'Void it and issue a new one to match.' : esc(ops.noAmountText)) + '</div>'
             : '';
         const { ov, close } = overlay('Acknowledgement Receipt', plan.period.label,
-            '<div style="' + TEXT_STYLE + '"><b>' + esc(plan.live.receipt_no) + '</b> · ' + esc(formatDate(plan.live.issued_on)) + '<br>Received from ' + esc(plan.live.received_from) + '</div>'
-            + '<div style="margin-top:10px;">' + amountLine('Amount', plan.live.amount) + '</div>' + note + voidedList(plan.voided) + errorLine,
+            '<div class="br-receipt"><div class="br-receipt-no">' + esc(plan.live.receipt_no) + '</div>'
+            + '<div class="br-receipt-meta">' + esc(formatDate(plan.live.issued_on)) + ' · Received from ' + esc(plan.live.received_from) + '</div></div>'
+            + amountLine('Amount', plan.live.amount, changed) + note + voidedList(plan.voided) + errorLine,
             (canReissue ? '<button type="button" class="lcm-btn' + (changed ? ' primary' : '') + '" id="brReissue">Void and Re-issue</button>' : '')
             + '<button type="button" class="lcm-btn' + (changed ? '' : ' primary') + '" id="brOpen">' + (changed ? 'Open Old Receipt' : 'Open Receipt') + '</button>');
         bindVoided(ov, plan.voided);
@@ -672,13 +676,13 @@
         const auto = ops.autoLine(plan, oldPaidOn, oldRef);
         const { ov, close } = overlay('Void and Re-issue', plan.live.receipt_no + ' · ' + plan.period.label,
             amountLine('New receipt amount (' + ops.amountLabel + ')', plan.amount)
-            + '<label for="brReason" style="' + LABEL_STYLE + '">Reason <span style="color:#B4453A;">(required)</span></label>'
-            + '<textarea id="brReason" rows="2" maxlength="500" placeholder="Why is this receipt being replaced?" style="' + INPUT_STYLE + '"></textarea>'
+            + '<label for="brReason" class="br-label">Reason <span class="br-req">(required)</span></label>'
+            + '<textarea id="brReason" rows="2" maxlength="500" placeholder="Why is this receipt being replaced?" class="br-input br-textarea"></textarea>'
             + nameFields({ received_from: plan.live.received_from, received_by: plan.live.received_by })
             // Pre-filled from the old receipt; one issued before 0117 has neither, so today and blank.
             + (ops.askPayment ? paymentFieldsHTML(oldPaidOn, oldRef, todayKey()) : '')
             + descriptionFieldHTML(plan.live.billing_label || auto)
-            + '<div style="' + TEXT_STYLE + 'margin-top:14px;">The old receipt stays on record, marked void. The new one gets a new number.</div>' + errorLine,
+            + '<div class="br-note">The old receipt stays on record, marked void. The new one gets a new number.</div>' + errorLine,
             '<button type="button" class="lcm-btn" data-br-close>Cancel</button>'
             + '<button type="button" class="lcm-btn primary" id="brGo">Void and Issue New Receipt</button>');
         bindAutoLine(ov, plan, ops, auto);
@@ -769,59 +773,101 @@
         return { receivedPct: shareOf(allocated, contract), remaining: remaining / 100, remainingPct: shareOf(remaining / 100, contract),
                  amount, after: after / 100, afterPct: shareOf(after / 100, contract) };
     }
-    const amountNote = (label, amount, note) => '<div style="' + TEXT_STYLE + '">' + esc(label) + ': <b style="font-size:16px;">' + esc(money(amount)) + '</b>'
-        + (note ? ' <span style="color:#6E6E73;">(' + esc(note) + ')</span>' : '') + '</div>';
-    // The figures above the percentage box. Without o.showRemaining (Project Control) they read exactly as before.
+    // ── The Billing Request window: restyled 14 Dec 2026 to match the Billing Periods
+    // screen (class br-dlg; styles in css/billing-periods.css). Same words and figures
+    // as before; only the layout changed. ──
+    // One figure row. The colon stays in the text (copy-paste, the tests' reading) but
+    // is hidden on screen, where the label and the amount sit apart.
+    const figRow = (label, amount, note, extra) => '<div class="br-fig' + (extra ? ' ' + extra : '') + '"><span class="br-fig-l">' + esc(label)
+        + '<span class="br-colon">:</span></span> <span class="br-fig-v"><b>' + esc(money(amount)) + '</b>'
+        + (note ? ' <small>(' + esc(note) + ')</small>' : '') + '</span></div>';
+    // The figures above the percentage box. o.showRemaining adds each figure's share of
+    // the budget and what is left of it: Project Management's window ("Remaining", share
+    // of the Project Budget), and Project Control's since 14 Dec 2026 (owner), named by
+    // the money rules: contract − Fund Allocated is "Contract less allocated funds"
+    // (o.remainingLabel), never "Remaining"; o.shareLabel words the share ("the contract").
     function percentWindowTop(o) {
         const contractLabel = o.contractLabel || 'Project Budget (contract)';
         const allocatedLabel = o.allocatedLabel || 'Total Allocated so far';
         if (!o.showRemaining) {
-            return amountLine(contractLabel, o.contract) + '<div style="margin-top:6px;">' + amountLine(allocatedLabel, o.allocated) + '</div>';
+            return '<div class="br-figs">' + figRow(contractLabel, o.contract) + figRow(allocatedLabel, o.allocated) + '</div>';
         }
         const s = requestSummary(o.contract, o.allocated, 0);
-        const of = (pct) => (pct ? pct + ' of ' + contractLabel : '');
-        return amountLine(contractLabel, o.contract)
-            + '<div style="margin-top:6px;">' + amountNote(allocatedLabel, o.allocated, of(s.receivedPct)) + '</div>'
-            + '<div style="margin-top:6px;">' + amountNote('Remaining', s.remaining, of(s.remainingPct)) + '</div>';
+        const of = (pct) => (pct ? pct + ' of ' + (o.shareLabel || contractLabel) : '');
+        return '<div class="br-figs">' + figRow(contractLabel, o.contract)
+            + figRow(allocatedLabel, o.allocated, of(s.receivedPct))
+            + figRow(o.remainingLabel || 'Remaining', s.remaining, of(s.remainingPct), 'br-fig-total') + '</div>';
+    }
+    // What the answer box says once a valid percentage is typed: the amount, the sum
+    // behind it, and (Project Management) what is left after it. percentPreviewText is
+    // the same words as one line.
+    function previewParts(o, percent) {
+        if (!percent) return null;
+        const s = requestSummary(o.contract, o.allocated, percent);
+        const shareLabel = o.shareLabel || o.contractLabel || 'Project Budget (contract)';
+        return {
+            amount: money(s.amount),
+            sum: percent + '% of ' + money(o.contract),
+            after: o.showRemaining
+                ? (o.remainingLabel || 'Remaining') + ' after this request: ' + money(s.after) + (s.afterPct ? ' (' + s.afterPct + ' of ' + shareLabel + ')' : '')
+                : '',
+        };
     }
     function percentPreviewText(o, percent) {
-        if (!percent) return '';
-        const s = requestSummary(o.contract, o.allocated, percent);
-        let text = 'Requested amount: ' + money(s.amount);
-        if (o.showRemaining) {
-            text += '. Remaining after this request: ' + money(s.after)
-                + (s.afterPct ? ' (' + s.afterPct + ' of ' + (o.contractLabel || 'Project Budget (contract)') + ')' : '');
-        }
-        return text;
+        const p = previewParts(o, percent);
+        return p ? 'Requested amount: ' + p.amount + (p.after ? '. ' + p.after : '') : '';
+    }
+    function percentPreviewHTML(o, percent) {
+        const p = previewParts(o, percent);
+        if (!p) return '';
+        return '<div class="br-result-l">Requested amount</div><div class="br-result-v">' + esc(p.amount) + '</div>'
+            + '<div class="br-result-n">' + esc(p.sum) + '</div>'
+            + (p.after ? '<div class="br-result-n">' + esc(p.after) + '</div>' : '');
     }
 
     // Billing Request: set the percentage first. onContinue runs inside the click,
     // so the browser allows the page to open.
     function askRequestPercent(o) {
+        const contractLabel = o.contractLabel || 'Project Budget (contract)';
         const { ov, close } = overlay('Billing Request', o.projectName,
             percentWindowTop(o)
-            + '<label for="brPct" style="' + LABEL_STYLE + '">Percentage to request</label>'
-            + '<input id="brPct" type="text" inputmode="decimal" placeholder="For example 10" style="' + INPUT_STYLE + '">'
-            + '<div data-br-preview style="' + TEXT_STYLE + 'margin-top:12px;font-weight:600;"></div>'
-            + '<div data-br-warn style="' + TEXT_STYLE + 'margin-top:8px;color:#8A5A00;font-weight:600;"></div>'
-            // Project Management only: printed under the client's name in "Requested to".
-            + (o.companyKey ? '<label for="brCompany" style="' + LABEL_STYLE + '">Client\'s company <span style="font-weight:500;text-transform:none;letter-spacing:0;">(optional)</span></label>'
-                + '<input id="brCompany" type="text" maxlength="200" value="' + esc(loadKept(o.companyKey)) + '" placeholder="Printed under the client\'s name" style="' + INPUT_STYLE + '">' : '')
-            + '<label for="brPreparedBy" style="' + LABEL_STYLE + '">Prepared by <span style="font-weight:500;text-transform:none;letter-spacing:0;">(optional)</span></label>'
-            + '<input id="brPreparedBy" type="text" maxlength="200" value="' + esc(loadPreparedBy()) + '" placeholder="Name to print on the signature line" style="' + INPUT_STYLE + '">'
-            + errorLine,
+            + '<label for="brPct" class="br-label">Percentage to request</label>'
+            + '<div class="br-pct"><input id="brPct" type="text" inputmode="decimal" autocomplete="off" placeholder="For example 10">'
+            + '<span class="br-pct-sign" aria-hidden="true">%</span></div>'
+            + '<div class="br-hint">Of the ' + esc(contractLabel) + ', from 0.01 to 100.</div>'
+            // The window's one check is the percentage, so its message sits right under the box.
+            + errorLine
+            + '<div data-br-preview class="br-result" aria-live="polite" hidden></div>'
+            + '<div data-br-warn class="br-warn" role="status" hidden></div>'
+            + '<div class="br-optional"><div class="br-optional-h">Printed on the page <span>(optional)</span></div>'
+            // Printed under the client's name in "Requested to" (Project Management; Project Control since 14 Dec 2026).
+            + (o.companyKey ? '<label for="brCompany" class="br-label">Client\'s company</label>'
+                + '<input id="brCompany" class="br-input" type="text" maxlength="200" value="' + esc(loadKept(o.companyKey)) + '" placeholder="Printed under the client\'s name">' : '')
+            + '<label for="brPreparedBy" class="br-label">Prepared by</label>'
+            + '<input id="brPreparedBy" class="br-input" type="text" maxlength="200" value="' + esc(loadPreparedBy()) + '" placeholder="Name to print on the signature line">'
+            + '</div>',
             '<button type="button" class="lcm-btn" data-br-close>Cancel</button>'
             + '<button type="button" class="lcm-btn primary" id="brGo">Open Billing Request</button>');
         const input = ov.querySelector('#brPct');
         const preview = ov.querySelector('[data-br-preview]');
         const warn = ov.querySelector('[data-br-warn]');
+        const err = ov.querySelector('[data-br-err]');
+        const go = ov.querySelector('#brGo');
         input.addEventListener('input', () => {
             const percent = validPercent(input.value);
             const amount = percent ? requestAmount(o.contract, percent) : 0;
-            preview.textContent = percentPreviewText(o, percent);
-            warn.textContent = percent ? (o.warning || requestWarning)(o.contract, o.allocated, amount) : '';
+            preview.innerHTML = percentPreviewHTML(o, percent);
+            preview.hidden = !percent;
+            const warning = percent ? (o.warning || requestWarning)(o.contract, o.allocated, amount) : '';
+            warn.textContent = warning;
+            warn.hidden = !warning;
+            err.style.display = 'none';
         });
-        ov.querySelector('#brGo').addEventListener('click', () => {
+        // Enter in any box does what the button does.
+        ov.querySelectorAll('input').forEach((box) => box.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') { e.preventDefault(); go.click(); }
+        }));
+        go.addEventListener('click', () => {
             const percent = validPercent(input.value);
             if (!percent) { showErr(ov, 'Enter a percentage from 0.01 to 100, with up to 2 decimals.'); return; }
             const preparedBy = String(ov.querySelector('#brPreparedBy').value || '').trim();
@@ -837,7 +883,7 @@
 
     root.BillingReceipts = { receiptHTML, overallHTML, planFor, refusalText, formatDate, paymentLines, actions, openReceipt, openOverall,
         requestAmount, validPercent, requestWarning, askRequestPercent, loadPreparedBy, savePreparedBy,
-        openReceiptDialog, messageDialog, requestSummary, percentWindowTop, percentPreviewText, checkPayment, paymentFieldsHTML,
+        openReceiptDialog, messageDialog, requestSummary, percentWindowTop, percentPreviewText, percentPreviewHTML, checkPayment, paymentFieldsHTML,
         paymentLine, checkDescription, descriptionFieldHTML, pesoWords, splitLine, downloadPdfScript: downloadScript,
         requestExtrasCSS: REQUEST_EXTRAS_CSS, requestExtrasPaperCSS, requestPayBoxHTML, requestSignHTML };
 })(typeof window !== 'undefined' ? window : globalThis);

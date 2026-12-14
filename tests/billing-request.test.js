@@ -205,7 +205,7 @@ async function testSettingThePercentage() {
   async function start(options = {}) {
     const asked = [], printed = [], alerts = [];
     let reads = 0;
-    const env = { console: { error() {} }, PC_EXPENSE_IMAGE_FIELDS: [],
+    const env = { console: { error() {} }, PC_EXPENSE_IMAGE_FIELDS: [], PF_LABELS: require('../js/project-finance.js').PF_LABELS,
       window: { currentUserRole: options.role || 'owner', alert: message => alerts.push(message), BillingReceipts: { askRequestPercent: o => asked.push(o) } },
       db: { collection(name) { return { doc() { return { async get() {
         assert.equal(name, 'folderBudgets');
@@ -227,6 +227,10 @@ async function testSettingThePercentage() {
   assert.equal(ok.asked[0].allocated, 5940000);
   assert.equal(ok.asked[0].projectName, 'Sample Residence');
   assert.equal(ok.asked[0].companyKey, 'dacs.billingRequest.company.pc.f', 'the window asks for the company, kept per project');
+  // The shares and what is left of the contract (owner, 14 Dec 2026), under the money rules' name.
+  assert.equal(ok.asked[0].showRemaining, true);
+  assert.equal(ok.asked[0].remainingLabel, 'Contract less allocated funds', 'never "Remaining" in Project Control');
+  assert.equal(ok.asked[0].shareLabel, 'the contract');
   ok.asked[0].onContinue(10, 'Ana Cruz', 'Matt19 Food and Beverage House');
   assert.deepEqual(ok.printed, [['f', 10, 'Ana Cruz', 'Matt19 Food and Beverage House']], 'the page opens with the percentage, name and company set');
   const staff = await start({ role: 'staff', contract: 6600000 });
