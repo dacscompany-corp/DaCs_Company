@@ -421,8 +421,15 @@ acceptance facts (§8), and the internal-allocation label. The only controls are
 ### 7.8 Print / PDF and CSV
 
 - Both are built from the **same result object** as the screen.
-- Header: filters, basis line, as-of date and time, and the internal-allocation label. The
-  needs-review (Not counted yet) section is included and marked. Status cells use the §7.4 words.
+- Header: filters and as-of date and time. The needs-review (Not counted yet) section is included
+  and marked. Status cells use the §7.4 words.
+- **Removed from Print and Download PDF (owner, 20 Dec 2026):** the "% of client payments · N
+  projects" line, the status and Basis notes under the totals, and the footer (title, as-of time and
+  the internal-allocation label). A PDF of two pages or more keeps only "Page 1 of 2". The label
+  stays on screen and in the CSV.
+- **Label (owner, 20 Dec 2026):** Print and Download PDF call the paid figure **"Project Contract"**
+  (totals row: "Total contract"). The figure itself is unchanged - what the client has paid - so it
+  equals the contract only when the project is fully paid. The screen keeps "Client paid", the CSV "Collected".
 - CSV: one row per project, a totals row, and a short header with the same information.
   **Formula protection applies to text cells only** (a text cell starting with `= + - @`, tab or
   CR is prefixed with `'`). **Monetary cells stay real numbers**, so negative values are kept

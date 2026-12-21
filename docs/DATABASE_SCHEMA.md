@@ -100,7 +100,8 @@ Hierarchy: **`folders` → `projects` (a month) → `expenses` / `payroll`**. Mo
 | `folderId` | string\|null | parent |
 | `month`, `year` | string/number | |
 | `fundingType` | string | `progress` \| `president` (president = "cover/overflow" pool, hidden from clients) |
-| `billingNumber?` | number | only for `progress` periods |
+| `billingNumber?` | number | only for `progress` periods. A second or later downpayment is named Partial Downpayment 1, 2, … by its date order, worked out on screen (`pfNumberDownpayments`) and for receipts (`bar_period_name`, 0144/0145), never stored |
+| `downpaymentFirstAt?` → `downpayment_first_at` | timestamp \| null | **0145.** When the owner chose this downpayment as the project's Downpayment; the newest choice wins. A name only: never edit `createdAt` for this, it is part of the purchase funding order (0096) |
 | `createdAt` | ts | |
 
 ### `folderBudgets/{folderId}` 🔒 — **confidential contract value**
@@ -111,7 +112,11 @@ Hierarchy: **`folders` → `projects` (a month) → `expenses` / `payroll`**. Mo
 ### `projectBudgets/{projectId}` 🔒 — **confidential fund allocated**
 | `userId` | string |
 | `monthlyBudget` | number |
-**Rules:** owner-only + assigned client.
+| `paymentMethod` → `payment_method` | text \| null | **0142, list changed by 0143.** How the client paid this billing: `bank_transfer` / `gcash` / `cash` / `cheque` (check constraint), null = not recorded. A label, outside the money model |
+| `paymentBank` → `payment_bank` | text \| null | **0143.** The bank of a bank transfer (BDO, BPI, Metrobank or a typed name, 1-60 characters); only beside `bank_transfer` (check constraint), so a save that changes it sends both |
+| `paymentReference` → `payment_reference` | text \| null | **0142.** 1-100 characters |
+| `paymentReceiptPath` → `payment_receipt_path` | text \| null | **0142.** Storage path `billingReceipts/<owner>/<yyyy-mm>/<uuid>.jpg` (check constraint: this owner's own). That owner account only can open it |
+**Rules:** owner-only + assigned client (reads its own rows; never the receipt photo).
 
 ### Project Control billing allocations 🔒 — migrations `0073` + `0074`, **owner-only**
 
@@ -574,6 +579,7 @@ Money → Payment holds payments only: `source: 'manual_payment'` (Add Payment, 
 | Field | Type | Notes |
 |---|---|---|
 | `proofUrl` → `proof_url` | text \| null | **0116.** Photo of the client's payment, added by the office on Add Payment or View (payments recorded by hand only). A public-format URL into the private `uploads` bucket, `paymentReceipts/<account>/<yyyy-mm>/<uuid>.jpg`; readable and writable by office accounts (owner / staff) under 0110's general office rule, the same access as the payment rows themselves, so clients and workers never see it. 0116 adds no storage rule. Replaced, never removed. Website payments keep `proofBase64`. |
+| `paymentMethod` → `payment_method` | text \| null | **0141.** How the client paid: `bdo` / `gcash` / `cash` / `cheque` (check constraint), null = not recorded. Chosen (required) on Project Management's **Add payment**; for a payment without one (older, or sent through the client website) the receipt window asks once and saves it (`pmar_issue_method` / `pmar_reissue_method`). Trigger `payreq_method_guard`: once saved it never changes or clears (`PAYMENT_METHOD_LOCKED`; a wrong pick is corrected by hand in the database), and only office accounts set one (`PAYMENT_METHOD_OFFICE_ONLY`, also with no signed-in account). The PM Acknowledgement Receipt prints it (0138's `ar_paid_via` list). A label only: outside the money model. |
 
 ### PM Acknowledgement Receipts — migration `0116`, **owner-only, outside the money model**
 
@@ -584,10 +590,15 @@ Money → Payment holds payments only: `source: 'manual_payment'` (Add Payment, 
 the server (`pmar_paid_amount`: verified → amount_paid, else paid_amount, else total_amount; paid / partial →
 amount_paid). Numbers use 0114's `billing_receipt_counters`: **one AR-YYYYMM-NNN series** across Project Control
 and Project Management, never reused. A row can only be voided once (0114's `billing_receipts_guard`); owner
-accounts of the company read it, and only `pmar_issue` / `pmar_reissue` write it.
+accounts of the company read it, and only the `pmar_issue*` / `pmar_reissue*` functions (0116, 0118's `_described`,
+0138's `_paid_via`) write it.
 `pm_billing_receipt_parties`: Received from / Received by per PM project (no direct access).
 `pmar_state(project)` returns the project, its paid payments oldest first, `total_received`, its receipts and the
-names, for the receipt dialog and the PM **Billing Request** (a printout, never saved). Nothing here feeds Spent /
+names, for the receipt dialog and the PM **Billing Request** (a printout, never saved). Since 0138 the receipt's
+`payment_details` comes from the fixed list in `ar_paid_via` (BDO / GCash / Cash, plus Cheque since 0141), no longer
+Settings' account. Since **0141** it is the **payment's own method** (`payment_requests.payment_method`): the window
+reads it with `pmar_payment_method(payment)` and issues through `pmar_issue_method` / `pmar_reissue_method`, which ask
+for a one-time pick (saved on the payment) only when the payment has none. 0138's `pmar_*_paid_via` stay, unused. Nothing here feeds Spent /
 Earned / Profit, PM profit sharing, the warranty reserve or cash advances. Only `js/pm-billing-docs.js` calls `pmar_*`.
 
 ---
@@ -971,7 +982,7 @@ Stage 1a-1 server (plan `docs/superpowers/plans/2026-10-02-workmate-stage1a1-req
 | `pr_catalog_items` | Official items: `kind` material/tool, `name`, `spec`, `unit`, `category`; one active row per identity; 0090: `aliases` text[] and `brand` (search aids, not identity) |
 | `pr_project_settings` | `allow_requests` per top-level project folder (cascades with the folder) — opens a project to requests even with no geofence yet or when hidden from Time In. Without it, a project is requestable only if it is on today's Attendance picker list (geofence rule met and not hidden); 0090: `allow_history` (Find Previous Item, off by default, independent of allow_requests, survives completion) |
 | `pr_batches` | One per weekly cutoff: **Saturday 12:00 noon Asia/Manila** (`cutoff_at`), default `purchase_on` = Monday, `delivery_on` = Wednesday; editable by the office |
-| `pr_requests` | One destination (`folder_id` = project, `work_folder_id` = project itself for Main Contract or a child Additional Works folder), optional `team_id`, `client_op_id` (unique per requester), server `received_at` |
+| `pr_requests` | One destination (`folder_id` = project, `work_folder_id` = project itself for Main Contract or a child Additional Works folder), optional `team_id`, `client_op_id` (unique per requester), server `received_at`; 0136: `entered_by` = the office account that typed the request in for the worker (null = sent from the phone; set once by `pr_office_submit_request`, never changed) |
 | `pr_lines` | Stable-id items: kind, optional `catalog_item_id`, description/spec/unit/category, optional `intended_member_id` (materials), per-line `urgent` + reason + `needed_by`, `version`, `has_conflict`; 0090: `ref_kind`/`ref_id` = the history entry a Request Again line came from (both or neither) |
 | `pr_line_portions` | A line's quantity by batch. `arranged_at` set by the office; `pending_reduction` = quantity a worker reduced that was already arranged (office to act). **Still needed = Σ(quantity − pending_reduction)** |
 | `pr_line_conflicts` | An edit made against an outdated `version` — both values kept for the office |
@@ -983,7 +994,7 @@ Stage 1a-1 server (plan `docs/superpowers/plans/2026-10-02-workmate-stage1a1-req
 
 Every `pr_*` office policy is tenant-scoped with `can_access` (`pr_ops` via its actor's owner), and worker write RPCs serialise retries of the same operation with an advisory lock.
 
-Worker RPCs: `pr_destinations()`, `pr_my_teams()`, `pr_catalog()`, `pr_submit_request(op, request)`, `pr_change_quantity(op, line, base_version, quantity)`, `pr_cancel_line(op, line)`, `pr_cancel_request(op, request)`, `pr_my_requests(limit)` (since 0106 each line and weekly portion also carries `from_stock`: what the office issued from stock for it — 0 while stock is off), `pr_attach_photo(op, request, line, path)`. Completed projects / Additional Works refuse new requests and quantity increases (decreases, cancels and reading stay). PM projects are never destinations. A worker's cancel of the last open line closes the request (0088); cancelling something already cancelled succeeds without change.
+Worker RPCs: `pr_destinations()`, `pr_my_teams()`, `pr_catalog()` (0140: also `cover_path`, the item's approved cover in `item-gallery`, or null), `pr_submit_request(op, request)`, `pr_change_quantity(op, line, base_version, quantity)`, `pr_cancel_line(op, line)`, `pr_cancel_request(op, request)`, `pr_my_requests(limit)` (since 0106 each line and weekly portion also carries `from_stock`: what the office issued from stock for it — 0 while stock is off), `pr_attach_photo(op, request, line, path)`. Completed projects / Additional Works refuse new requests and quantity increases (decreases, cancels and reading stay). PM projects are never destinations. A worker's cancel of the last open line closes the request (0088); cancelling something already cancelled succeeds without change.
 
 **Legacy `requests` / `request_items`** (Flutter-prototype era) are read-only history since `0085`: owner/staff full access; a worker reads only their own rows and writes nothing.
 
@@ -1023,7 +1034,7 @@ Who sees what is decided in one place, `pr_history_entries(owner, viewer, office
 | `pr_office_photo_queue`, `pr_office_publish_photo`, `pr_office_keep_private` | office | Review private request photos on matched lines; publishing records an already-uploaded COPY after the checklist |
 | `pr_office_add_gallery_photo`, `pr_office_set_cover`, `pr_office_retire_photo` | office | Direct uploads (optionally for a reference), cover, retire with reason (cover passes to the newest approved) |
 
-Storage — `item-gallery`: the office of the company inserts/reads `<owner>/<item>/…`; a worker reads only an approved photo of an item with a visible entry; no update/delete for anyone.
+Storage — `item-gallery`: the office of the company inserts/reads `<owner>/<item>/…`; a worker reads only an approved photo of an item with a visible entry, and (0140) the approved cover of any active item on the official list; no update/delete for anyone.
 
 ## 14. WorkMate My Work (`0093`) — meetings, tasks and work checks
 
@@ -1372,9 +1383,9 @@ Functions: `wr_line_state` / `wr_lines_state` (Can buy now / On hold per line; t
 - Team leader: `wr_team_scopes()` and `wr_team_set_scope(op, folder, sub_item, started, note)` (event and scope `via 'phone'`). A scope is the leader's when a `wr_assignments.team_id` of it is a team they lead now (`pr_is_current_leader`: the leader mark, role `teamLeader` and an account not switched off, a null status counting as active, exactly the office's `leader_problem` reading; on every call); `NOT_TEAM_SCOPE` otherwise, `WR_OFF` when Work Readiness is off for the project.
 - Office: `wr_phone_starts()` (phone events since the caller's Seen: the newest 100, newest first; `phone_unseen` counts them all), `wr_mark_seen(op, upto default null)` (Seen up to `upto`, held at now, never moves back; no mark yet = only the last 14 days of starts), `wr_counts()` now `{needs_scope, phone_unseen}`. Internal: `wr_leader_teams()`.
 
-## Materials Quotation (0127)
+## Materials Quotation (0127, 0139)
 
-Supplier price lists and supplier picks for requested items (spec `docs/superpowers/specs/2026-11-26-materials-quotation-design.md`). **Outside the money model**: nothing here is an expense, purchase, payment or budget; a buy-list amount is an estimate. Separate from the client `quotations` (0045). All four tables: RLS on, no policies, all privileges revoked; reached only through the `mq_*` functions (office accounts, `pr_is_office()`).
+Supplier price lists and supplier picks for requested items (spec `docs/superpowers/specs/2026-11-26-materials-quotation-design.md`). **Outside the money model**: nothing here is an expense, purchase, payment or budget; a buy-list amount is an estimate. Separate from the client `quotations` (0045). All five tables: RLS on, no policies, all privileges revoked; reached only through the `mq_*` functions (office accounts, `pr_is_office()`).
 
 | Table | Columns / rules |
 |---|---|
@@ -1382,10 +1393,13 @@ Supplier price lists and supplier picks for requested items (spec `docs/superpow
 | `mq_prices` | One price line: `price_list_id` -> `mq_price_lists`, `line_no` 1–500 (unique per list), `catalog_item_id` -> `pr_catalog_items` (required), `unit_price` numeric(14,2) > 0 **per the catalogue item's unit**, `supplier_text` (as the supplier wrote it, ≤ 300), `brand` (≤ 80), `note` (≤ 300), status + void fields as above |
 | `mq_picks` | The current supplier pick per request line: `line_id` PK -> `pr_lines`, `supplier_id` -> `suppliers`, `picked_by/at`. Cleared = row removed (history stays in `mq_pick_events`) |
 | `mq_pick_events` | Append-only: `line_id`, `supplier_id` (null = cleared), `actor_id`, `at` |
+| `mq_extras` (0139) | An item picked by hand for a supplier's buy list, linked to no request: `owner_id`, `op_id` + `line_no` (unique together; a retried save replays), `supplier_id` -> `suppliers`, `catalog_item_id` -> `pr_catalog_items`, `unit` (copied from the item when picked), `quantity` numeric(14,3) > 0 and ≤ 1,000,000, `note` (≤ 300, prints on the supplier's PDF), `added_by/at`, `changed_by/at`, `removed_by/at`. The same item may be on a list twice. Never deleted: removed = `removed_at` set |
 
 A supplier's **current price** for an item = from its newest active list (by `price_date`, then `created_at`) that has an active line for the item, the cheapest of that list's lines for it (`mq_current`, internal). Inactive suppliers are left out.
 
 Functions (granted to `authenticated`, each refuses non-office accounts with `OFFICE_ONLY`): `mq_suppliers`, `mq_add_supplier` (add-only; same name + branch returns the existing one), `mq_save_price_list(op, body)`, `mq_void_price`, `mq_void_price_list`, `mq_list(batch, folder)` (open lines with Still to buy > 0, each with its top 3, `more`, pick, `scope` from `wr_line_state`, `in_warehouse`), `mq_item_prices(item)`, `mq_pick(line, supplier)` (null clears; on-hold lines may be picked), `mq_price_lists_page(limit)`, `mq_price_list_lines(list)`, `mq_pick_history(line)` (the line's picks, newest first). Refusals: `NOT_FOUND`, `BAD_SUPPLIER`, `SUPPLIER_INACTIVE`, `BAD_NAME`, `BAD_DATE`, `BAD_SOURCE`, `NO_LINES`, `TOO_MANY_LINES`, `BAD_ITEM`, `BAD_PRICE`, `BAD_FILE`, `BAD_OPERATION`, `REASON_REQUIRED`, `NOT_ALLOWED`, `ALREADY_VOID`, `NO_PRICE`.
+
+Functions of 0139 (same grants and `OFFICE_ONLY` rule): `mq_extras_list()` (every item still on a list, with that supplier's current price or null), `mq_extra_prices(supplier)` (the supplier's current price per item), `mq_extra_add(op, supplier, lines)` (1–100 lines of `{catalog_item_id, quantity, note}`, all or nothing), `mq_extra_change(extra, quantity, note)`, `mq_extra_remove(extra)` (removing twice is fine). Refusals: `BAD_OPERATION`, `BAD_SUPPLIER`, `SUPPLIER_INACTIVE`, `NO_ITEMS`, `TOO_MANY_ITEMS`, `BAD_ITEM`, `BAD_QTY`, `EXTRA_GONE`.
 
 ## Site Daily Reports (0130)
 
@@ -1494,7 +1508,7 @@ Owner-only and **outside the money model**: nothing feeds these tables into Spen
 | `paid_on`, `payment_reference` | **0117.** The date the client paid (never after the day of issue) and its reference (1–100 characters), typed by the owner when issuing. Null on receipts issued before 0117 |
 | `amount` | the period's Fund Allocated when issued. Greater than zero |
 | `received_from`, `received_by` | frozen names |
-| `business`, `payment_details` | jsonb copied from `settings.invoiceDefaults` when issued |
+| `business`, `payment_details` | jsonb copied from `settings.invoiceDefaults` when issued. **Since 0138** `payment_details` is the owner's **Paid via** pick from the fixed server list (`ar_paid_via`: `bdo` → `{method:'bank', bank:'BDO', accountNo:'013570037929', accountName:'CRISTHER DACOME'}`, `gcash` → `{method:'gcash', gcashNumber:'09460074015', gcashName:'Cristher Dacome'}`, `cash` → `{method:'cash'}`), through `bar_issue_paid_via` / `bar_reissue_paid_via`; `business` still comes from Settings. PM receipts work the same way |
 | `created_by`, `created_at` | who issued it |
 | `voided_at`, `voided_by`, `void_reason` | all set together, or all null |
 
@@ -1537,3 +1551,19 @@ A tracking ledger of money advanced to workers on a PM project and the repayment
 | `pm_cash_advance_ops` | One row per submitted write: `op_id` PK (from the browser), `company_owner_id`, `action`, `result` jsonb, `actor_id`, `at`. A repeated `op_id` returns the stored `result` and writes nothing; another action/company -> `OP_CONFLICT` |
 | `pm_ca_projects()` / `pm_ca_list()` | Reads: the company's mapped PM projects; every advance with repayments, events and `project_deleted` |
 | `pm_ca_record_advance` / `pm_ca_edit_advance` / `pm_ca_record_repayment` / `pm_ca_void_repayment` / `pm_ca_void_advance` | Writes, each taking `p_op_id` first. Lock the advance row before any balance check. Refusals: `BAD_AMOUNT`, `BAD_PRECISION` (more than 2 decimals - rejected, never rounded), `BAD_PCT`, `BAD_WORKER`, `BAD_DATE`, `BAD_REF`, `BAD_REASON`, `OVER_BALANCE`, `BELOW_REPAID`, `HAS_REPAYMENTS`, `VOIDED`, `ALREADY_VOIDED`, `NOT_FOUND`, `BAD_OP`, `OP_CONFLICT`. The project is checked only on create or a project change |
+
+## Easy Requests switch (0137)
+
+The main owner gives a worker or team leader a simpler Requests tab in the WorkMate phone app. Spec `docs/superpowers/specs/2026-12-15-workmate-easy-requests-design.md` (§5.1); test `supabase/tests/easy_requests.pglite.mjs`. **Outside the money model.** "Main owner" = role `owner`, `owner_id` null, active (`ojt_is_main_owner()`); **never** `profiles.allowed_modules`. Same pattern as the OJT switch (0129), without an events table.
+
+| Table | Columns / rule |
+|---|---|
+| `req_easy_accounts` | `user_id` (pk, references `auth.users`, cascade), `owner_id`, `set_by`, `set_at`. A row present = the switch is on. RLS on, **no policies**, all privileges revoked: only the `security definer` functions touch it |
+
+| Function | What it does |
+|---|---|
+| `req_easy_me()` | The caller's own switch; false without a sign-in |
+| `req_easy_set(p_user, p_on)` | **Main owner only**; the person must be a worker or teamLeader of their company. Refusals `NOT_MAIN_OWNER`, `USER_NOT_FOUND`, `EASY_ROLE_NOT_ALLOWED`. On is idempotent (one row); off deletes it. Returns `{user_id, easy}` |
+| `req_easy_company_list()` | `uuid[]` (sorted) of the company's switched-on people, owner / staff only, else `NOT_ADMIN` |
+
+All three: `security definer`, `search_path = public`, revoked from `public` and `anon`, granted to `authenticated`.

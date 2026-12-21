@@ -1118,7 +1118,7 @@
             const project = folder?.name || '';
             const amount  = parseFloat(p.monthlyBudget) || 0;
             const desc    = typeof formatFundingType === 'function'
-                ? formatFundingType(p.fundingType, p.billingNumber)
+                ? formatFundingType(p.fundingType, p.billingNumber, p.partialNo)
                 : (p.fundingType || '');
 
             // Check if already has a matching payment request

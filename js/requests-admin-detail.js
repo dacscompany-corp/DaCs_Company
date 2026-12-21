@@ -467,10 +467,12 @@
         const side =
             '<aside class="req-b-side">' + progress +
               (stepHtml || (state === 'arranged' ? '<div class="req-b-ok">Every portion is arranged. Nothing to do on this request.</div>' : '')) +
-              (req.note ? '<div class="req-b-card"><div class="req-b-card-k">Note from ' + esc(req.requester_name || 'the worker') + '</div>' +
+              // 0136: a request the office typed in carries the office's note.
+              (req.note ? '<div class="req-b-card"><div class="req-b-card-k">' + (req.entered_by_name ? 'Note' : 'Note from ' + esc(req.requester_name || 'the worker')) + '</div>' +
                   '<p class="req-b-note">' + esc(req.note) + '</p></div>' : '') +
               '<div class="req-b-card"><div class="req-b-card-k">Details</div>' +
-                detail('Requested by', '<strong>' + esc(req.requester_name) + '</strong>') +
+                detail('Requested by', '<strong>' + esc(req.requester_name) + '</strong>' +
+                    (req.entered_by_name ? ' · entered by ' + esc(req.entered_by_name) + ' (office)' : '')) +
                 detail('Project', esc(req.project_name)) +
                 detail('Work', esc(req.work_name)) +
                 detail('Team', esc(teamLabel)) +

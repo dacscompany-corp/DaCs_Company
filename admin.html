@@ -25,9 +25,9 @@
     <!-- Client Reimbursement Tracker Styles -->
     <link rel="stylesheet" href="css/reimbursement-module.css">
     <link rel="stylesheet" href="css/attendance-admin.css?v=20261116c">
-    <link rel="stylesheet" href="css/requests-admin.css?v=20261210a">
-    <link rel="stylesheet" href="css/purchasing-admin.css?v=20261210j">
-    <link rel="stylesheet" href="css/materials-quotation.css?v=20261210a">
+    <link rel="stylesheet" href="css/requests-admin.css?v=20261215a">
+    <link rel="stylesheet" href="css/purchasing-admin.css?v=20261217a">
+    <link rel="stylesheet" href="css/materials-quotation.css?v=20261219a">
     <link rel="stylesheet" href="css/site-report.css?v=20261209b">
     <link rel="stylesheet" href="css/workplan-admin.css?v=20261116b">
     <!-- Warranty Retention Register + Fund Styles -->
@@ -44,7 +44,7 @@
     <link rel="stylesheet" href="css/payment-requests.css">
     <link rel="stylesheet" href="css/invoice-module.css">
     <!-- Project Management Module Styles -->
-    <link rel="stylesheet" href="css/pm-admin.css?v=20261214a">
+    <link rel="stylesheet" href="css/pm-admin.css?v=20261219c">
     <!-- DAC'S loading screen (WorkMate's "the house builds"), used by Project Management -->
     <link rel="stylesheet" href="css/dacs-loader.css?v=20261211a">
     <!-- Admin PWA manifest (separate from the client-portal manifest.json) -->
@@ -70,7 +70,7 @@
     <!-- Mobile (iOS/Android) responsiveness layer — loads AFTER everything so it overrides module grids at phone widths -->
     <link rel="stylesheet" href="css/admin-mobile.css">
     <!-- Billing Periods screen (compact redesign, 14 Dec 2026): every rule is under .drill.pc-bp. After admin-mobile.css on purpose. -->
-    <link rel="stylesheet" href="css/billing-periods.css?v=20261214d">
+    <link rel="stylesheet" href="css/billing-periods.css?v=20261220a">
 </head>
 <body>
 
@@ -2141,7 +2141,7 @@
             <div id="pm-ov-root"><div class="pm-empty-row" style="color:#9b9a94;padding:40px 0;text-align:center;">Loading…</div></div>
           </div><!-- /ws-panel-overview -->
 
-          <!-- ── Direct-cost data input (sub-page of Overview, opened by the breakdown's "View") ── -->
+          <!-- ── Project costs (sub-page of Overview, opened by the breakdown's "View"; was "Direct-cost data input") ── -->
           <div class="pm-ws-panel" id="ws-panel-dataview">
             <div id="pm-ov-dataview-root"></div>
           </div><!-- /ws-panel-dataview -->
@@ -3820,77 +3820,188 @@
 
 <!-- ══════════ EXPENSES MODALS ══════════ -->
 
-<!-- Create Project -->
-<div id="createProjectModal" class="exp-modal">
-    <div class="exp-modal-box" style="max-width:420px">
-        <div class="exp-modal-header"><h2>📅 Add Month</h2><button class="exp-modal-close" aria-label="Close" onclick="closeExpModal('createProjectModal')">&times;</button></div>
+<!-- Create Project (Add billing period): the same layout as Edit billing period below (owner, 20 Dec 2026).
+     The .epr-* styles sit beside editProjectModal and serve both windows. -->
+<div id="createProjectModal" class="exp-modal epr-scope">
+    <div class="exp-modal-box">
         <form id="createProjectForm" onsubmit="handleCreateProject(event)">
-            <div class="exp-form-group"><div id="createProjectFolderLabel" style="font-size:0.85rem;font-weight:700;color:#059669;margin-bottom:0.25rem;min-height:1.2rem;"></div></div>
-            <!-- Payment Request selector -->
-            <div class="exp-form-group" id="pmPrSelectWrap" style="display:none;">
-                <label style="font-weight:600;">Fill from Payment Request <span style="font-weight:400;color:#9ca3af;">(optional)</span></label>
-                <select id="pmPrSelect" onchange="onFillFromPaymentRequest()" style="width:100%;padding:8px 10px;border:1.5px solid #e5e7eb;border-radius:8px;font-size:13px;">
-                    <option value="">— Select a payment request —</option>
-                </select>
-            </div>
-            <div class="exp-form-row">
-                <div class="exp-form-group">
-                    <label>Month</label>
-                    <select id="projMonth" aria-label="Month" required>
-                        <option value="">Select month…</option>
-                        <option>January</option><option>February</option><option>March</option>
-                        <option>April</option><option>May</option><option>June</option>
-                        <option>July</option><option>August</option><option>September</option>
-                        <option>October</option><option>November</option><option>December</option>
-                    </select>
+            <!-- header -->
+            <div class="epr-hd">
+                <div class="epr-hd-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18M12 13v5M9.5 15.5h5"/></svg></div>
+                <div class="epr-hd-txt">
+                    <div class="epr-title">Add billing period</div>
+                    <div class="epr-hd-proj" id="createProjectFolderLabel"></div>
+                    <div class="epr-hd-sub">Which month, where its money came from, and how much.</div>
                 </div>
-                <div class="exp-form-group"><label>Year</label><input type="number" id="projYear" required min="2020" max="2099" placeholder="e.g. 2026"></div>
+                <button type="button" class="epr-x" aria-label="Close" onclick="closeExpModal('createProjectModal')">&times;</button>
             </div>
-            <!-- Funding Source -->
-            <div class="exp-form-group">
-                <label>Funding Source</label>
-                <div class="exp-funding-options exp-funding-options-grid">
-                    <label class="exp-funding-option">
-                        <input type="radio" name="fundingType" id="fundingMobilization" value="mobilization" checked onchange="onFundingTypeChange()">
-                        <span class="exp-funding-icon">🚧</span>
-                        <span>Mobilization</span>
-                    </label>
-                    <label class="exp-funding-option">
-                        <input type="radio" name="fundingType" id="fundingDownpayment" value="downpayment" onchange="onFundingTypeChange()">
-                        <span class="exp-funding-icon">💰</span>
-                        <span>Downpayment</span>
-                    </label>
-                    <label class="exp-funding-option">
-                        <input type="radio" name="fundingType" id="fundingProgress" value="progress" onchange="onFundingTypeChange()">
-                        <span class="exp-funding-icon">📋</span>
-                        <span>Progress Billing</span>
-                    </label>
-                    <label class="exp-funding-option">
-                        <input type="radio" name="fundingType" id="fundingFinal" value="final" onchange="onFundingTypeChange()">
-                        <span class="exp-funding-icon">🏁</span>
-                        <span>Final Payment</span>
-                    </label>
-                    <label class="exp-funding-option" id="fundingPresidentLabel">
-                        <input type="radio" name="fundingType" id="fundingPresident" value="president" onchange="onFundingTypeChange()">
-                        <span class="exp-funding-icon">🏦</span>
-                        <span>Cover Expenses</span>
-                    </label>
+
+            <!-- body -->
+            <div class="epr-body">
+                <!-- Payment Request selector: shown only when the project has a client account -->
+                <div class="epr-sec" id="pmPrSelectWrap" style="display:none;">
+                    <div class="epr-fg epr-selwrap">
+                        <label class="epr-lbl" for="pmPrSelect">Fill from Payment Request <span class="epr-opt">(optional)</span></label>
+                        <select class="epr-in" id="pmPrSelect" onchange="onFillFromPaymentRequest()">
+                            <option value="">— Select a payment request —</option>
+                        </select>
+                        <svg class="epr-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                    </div>
                 </div>
-                <div id="progressBillingHint" class="exp-progress-hint" style="display:none"></div>
+
+                <!-- 1 · when -->
+                <div class="epr-sec">
+                    <div class="epr-step"><span class="epr-num">1</span><b>Which month is this for?</b></div>
+                    <div class="epr-row">
+                        <div class="epr-fg epr-selwrap">
+                            <label class="epr-lbl" for="projMonth">Month</label>
+                            <select class="epr-in" id="projMonth" required onchange="bpNameDownpayment('createProject')">
+                                <option value="">Select month…</option>
+                                <option>January</option><option>February</option><option>March</option>
+                                <option>April</option><option>May</option><option>June</option>
+                                <option>July</option><option>August</option><option>September</option>
+                                <option>October</option><option>November</option><option>December</option>
+                            </select>
+                            <svg class="epr-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+                        </div>
+                        <div class="epr-fg">
+                            <label class="epr-lbl" for="projYear">Year</label>
+                            <input class="epr-in" type="number" id="projYear" required oninput="bpNameDownpayment('createProject')" min="2020" max="2099" placeholder="e.g. 2026">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 2 · where the money came from -->
+                <div class="epr-sec">
+                    <div class="epr-step"><span class="epr-num">2</span><b>Where did the money come from?</b></div>
+                    <div class="epr-funds">
+                        <label class="epr-fund">
+                            <input type="radio" name="fundingType" id="fundingMobilization" value="mobilization" checked onchange="onFundingTypeChange()">
+                            <span class="epr-fund-ic">🚧</span>
+                            <span class="epr-fund-txt"><span class="epr-fund-t">Mobilization</span><span class="epr-fund-s">Start-up funds</span></span>
+                        </label>
+                        <label class="epr-fund">
+                            <input type="radio" name="fundingType" id="fundingDownpayment" value="downpayment" onchange="onFundingTypeChange()">
+                            <span class="epr-fund-ic">💰</span>
+                            <span class="epr-fund-txt"><span class="epr-fund-t" id="createProjectDownName">Downpayment</span><span class="epr-fund-s" id="createProjectDownSub">Client's first payment</span></span>
+                        </label>
+                        <label class="epr-fund">
+                            <input type="radio" name="fundingType" id="fundingProgress" value="progress" onchange="onFundingTypeChange()">
+                            <span class="epr-fund-ic">📋</span>
+                            <span class="epr-fund-txt"><span class="epr-fund-t">Progress Billing</span><span class="epr-fund-s">Billed as work advances</span></span>
+                        </label>
+                        <label class="epr-fund">
+                            <input type="radio" name="fundingType" id="fundingFinal" value="final" onchange="onFundingTypeChange()">
+                            <span class="epr-fund-ic">🏁</span>
+                            <span class="epr-fund-txt"><span class="epr-fund-t">Final Payment</span><span class="epr-fund-s">Closing payment</span></span>
+                        </label>
+                        <label class="epr-fund epr-fund--cover" id="fundingPresidentLabel">
+                            <input type="radio" name="fundingType" id="fundingPresident" value="president" onchange="onFundingTypeChange()">
+                            <span class="epr-fund-ic">🏦</span>
+                            <span class="epr-fund-txt"><span class="epr-fund-t">Cover Expenses</span><span class="epr-fund-s">The company fronted this month. It still counts as cost, but there is no client allocation to plan.</span></span>
+                        </label>
+                    </div>
+                    <!-- 0145: two downpayments the wrong way round. Shown only on a Partial Downpayment. -->
+                    <label class="epr-first" id="createProjectFirstWrap" hidden>
+                        <input type="checkbox" id="createProjectFirst" onchange="bpNameDownpayment('createProject')">
+                        <span><b>Make this one the Downpayment</b><span id="createProjectFirstNote"></span></span>
+                    </label>
+                    <div id="progressBillingHint" class="epr-hint" role="status" style="display:none"></div>
+                </div>
+
+                <!-- 3 · how much -->
+                <div class="epr-sec" id="projBudgetGroup">
+                    <div class="epr-step"><span class="epr-num">3</span><b>How much came in?</b></div>
+                    <div class="epr-amount">
+                        <label class="epr-amount-lbl" id="projBudgetLabel" for="projBudget">Mobilization amount</label>
+                        <span class="epr-peso">₱</span>
+                        <input class="epr-amount-in" type="text" inputmode="decimal" id="projBudget" placeholder="0.00" oninput="fmtBudgetInput(this);pcRenderBillingPreview('createProject')">
+                    </div>
+                    <!-- 0142: how the client paid. Owner only, optional; saved with the amount, never for Cover. -->
+                    <div class="epr-pay" id="createProjectPay" data-pc-owner-only hidden>
+                        <div>
+                            <div class="epr-pay-hd">
+                                <span class="epr-lbl" id="createProjectPayMethodLabel">Payment method <span class="epr-opt">(optional)</span></span>
+                                <button type="button" class="epr-link" id="createProjectPayMethodClear" hidden onclick="bpPayClearMethod('createProject')">Clear</button>
+                            </div>
+                            <div class="epr-methods" role="radiogroup" aria-labelledby="createProjectPayMethodLabel">
+                                <label class="epr-method" for="createProjectPayMethod-bank_transfer"><input type="radio" name="createProjectPayMethod" id="createProjectPayMethod-bank_transfer" value="bank_transfer" onchange="bpPayMethodChanged('createProject')"><span>Bank Transfer</span></label>
+                                <label class="epr-method" for="createProjectPayMethod-gcash"><input type="radio" name="createProjectPayMethod" id="createProjectPayMethod-gcash" value="gcash" onchange="bpPayMethodChanged('createProject')"><span>GCash</span></label>
+                                <label class="epr-method" for="createProjectPayMethod-cash"><input type="radio" name="createProjectPayMethod" id="createProjectPayMethod-cash" value="cash" onchange="bpPayMethodChanged('createProject')"><span>Cash</span></label>
+                                <label class="epr-method" for="createProjectPayMethod-cheque"><input type="radio" name="createProjectPayMethod" id="createProjectPayMethod-cheque" value="cheque" onchange="bpPayMethodChanged('createProject')"><span>Cheque</span></label>
+                            </div>
+                            <!-- 0143: the same banks as Add Expense's "Which bank?" -->
+                            <div class="epr-bank" id="createProjectPayBankBox" hidden>
+                                <span class="epr-lbl" id="createProjectPayBankLabel">Which bank?</span>
+                                <div class="epr-methods" role="radiogroup" aria-labelledby="createProjectPayBankLabel" aria-describedby="createProjectPayBankErr">
+                                    <label class="epr-method" for="createProjectPayBank-BDO"><input type="radio" name="createProjectPayBank" id="createProjectPayBank-BDO" value="BDO" onchange="bpPayBankChanged('createProject', true)"><span>BDO</span></label>
+                                    <label class="epr-method" for="createProjectPayBank-BPI"><input type="radio" name="createProjectPayBank" id="createProjectPayBank-BPI" value="BPI" onchange="bpPayBankChanged('createProject', true)"><span>BPI</span></label>
+                                    <label class="epr-method" for="createProjectPayBank-Metrobank"><input type="radio" name="createProjectPayBank" id="createProjectPayBank-Metrobank" value="Metrobank" onchange="bpPayBankChanged('createProject', true)"><span>Metrobank</span></label>
+                                    <label class="epr-method" for="createProjectPayBank-other"><input type="radio" name="createProjectPayBank" id="createProjectPayBank-other" value="other" onchange="bpPayBankChanged('createProject', true)"><span>Other bank</span></label>
+                                </div>
+                                <input class="epr-in" type="text" id="createProjectPayBankOther" maxlength="60" autocomplete="off" placeholder="Type the bank's name" aria-label="Bank name" aria-describedby="createProjectPayBankErr" hidden>
+                                <div class="epr-err" id="createProjectPayBankErr" role="alert" hidden></div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="epr-lbl" for="createProjectPayRef">Reference number <span class="epr-opt">(optional)</span></label>
+                            <input class="epr-in" type="text" id="createProjectPayRef" maxlength="100" autocomplete="off" placeholder="Bank or GCash reference, or cheque number">
+                        </div>
+                        <div>
+                            <span class="epr-lbl">Receipt photo <span class="epr-opt">(optional)</span></span>
+                            <input class="epr-file" type="file" id="createProjectPayPhoto" accept="image/*" aria-describedby="createProjectPayErr" onchange="bpPayPhotoChanged('createProject', this)">
+                            <label class="epr-upload" id="createProjectPayUpload" for="createProjectPayPhoto">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/></svg>
+                                <span>Upload receipt</span>
+                            </label>
+                            <div class="epr-receipt" id="createProjectPayReceipt" hidden>
+                                <a id="createProjectPayReceiptLink" target="_blank" rel="noopener" aria-label="Open the receipt photo"><img id="createProjectPayReceiptImg" alt=""></a>
+                                <span class="epr-receipt-name" id="createProjectPayReceiptName"></span>
+                                <label class="epr-link" for="createProjectPayPhoto">Replace</label>
+                                <button type="button" class="epr-link epr-link--danger" onclick="bpPayRemovePhoto('createProject')">Remove</button>
+                            </div>
+                            <div class="epr-err" id="createProjectPayErr" role="alert" hidden></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4 · the project's own split, shown not asked (owner only; hidden for cover periods) -->
+                <section class="epr-sec" id="createProjectAllocationPreview" data-pc-owner-only hidden aria-labelledby="createProjectAllocationPreviewTitle">
+                    <div class="epr-step"><span class="epr-num">4</span><b>How it will be split</b></div>
+                    <div class="epr-alloc">
+                        <div class="epr-alloc-hd"><span class="epr-alloc-t" id="createProjectAllocationPreviewTitle">Billing Allocation</span></div>
+                        <div class="epr-bar" id="createProjectAllocationBar" aria-hidden="true">
+                            <span class="epr-bar-seg epr-bar-seg--direct" style="width:70%"></span>
+                            <span class="epr-bar-seg epr-bar-seg--indirect" style="width:20%"></span>
+                            <span class="epr-bar-seg epr-bar-seg--reserve" style="width:10%"></span>
+                        </div>
+                        <div class="epr-alloc-row">
+                            <i class="pc-allocation-swatch pc-allocation-swatch--direct"></i>
+                            <span class="epr-alloc-name">Direct Cost</span>
+                            <span class="epr-pct-fixed" id="createProjectAllocationDirectPct">70%</span>
+                            <strong class="epr-alloc-amt" id="createProjectAllocationDirectAmount">₱0.00</strong>
+                        </div>
+                        <div class="epr-alloc-row">
+                            <i class="pc-allocation-swatch pc-allocation-swatch--indirect"></i>
+                            <span class="epr-alloc-name">Indirect Cost</span>
+                            <span class="epr-pct-fixed" id="createProjectAllocationIndirectPct">20%</span>
+                            <strong class="epr-alloc-amt" id="createProjectAllocationIndirectAmount">₱0.00</strong>
+                        </div>
+                        <div class="epr-alloc-row">
+                            <i class="pc-allocation-swatch pc-allocation-swatch--reserve"></i>
+                            <span class="epr-alloc-name">Target Margin Reserve</span>
+                            <span class="epr-pct-fixed" id="createProjectAllocationReservePct">10%</span>
+                            <strong class="epr-alloc-amt" id="createProjectAllocationReserveAmount">₱0.00</strong>
+                        </div>
+                        <p class="epr-alloc-note">Planning only, using this project's split. To change it for this month, edit the billing period after adding it.</p>
+                    </div>
+                </section>
             </div>
-            <div class="exp-form-group" id="projBudgetGroup">
-                <label id="projBudgetLabel">Downpayment Amount (₱)</label>
-                <input type="text" inputmode="decimal" id="projBudget" placeholder="e.g. 200000" oninput="fmtBudgetInput(this);pcRenderBillingPreview('createProject')">
-            </div>
-            <section id="createProjectAllocationPreview" class="pc-allocation-preview" data-pc-owner-only hidden aria-labelledby="createProjectAllocationPreviewTitle">
-                <div class="pc-allocation-preview__title" id="createProjectAllocationPreviewTitle">Billing Allocation Preview</div>
-                <div class="pc-allocation-preview__row"><span><i class="pc-allocation-swatch pc-allocation-swatch--direct"></i>Direct Cost</span><strong id="createProjectAllocationDirectAmount">₱0.00</strong></div>
-                <div class="pc-allocation-preview__row"><span><i class="pc-allocation-swatch pc-allocation-swatch--indirect"></i>Indirect Cost</span><strong id="createProjectAllocationIndirectAmount">₱0.00</strong></div>
-                <div class="pc-allocation-preview__row"><span><i class="pc-allocation-swatch pc-allocation-swatch--reserve"></i>Target Margin Reserve</span><strong id="createProjectAllocationReserveAmount">₱0.00</strong></div>
-            </section>
-            <div class="exp-modal-footer">
-                <button type="button" class="exp-btn exp-btn-secondary" onclick="closeExpModal('createProjectModal')">Cancel</button>
-                <button type="submit" id="createProjectBtn" class="exp-btn exp-btn-primary" data-label="Add Month">Add Month</button>
+
+            <!-- footer -->
+            <div class="epr-ft">
+                <button type="button" class="epr-btn-cancel" onclick="closeExpModal('createProjectModal')">Cancel</button>
+                <button type="submit" id="createProjectBtn" class="epr-btn-save" data-label="Add Billing Period">Add Billing Period</button>
             </div>
         </form>
     </div>
@@ -3914,10 +4025,11 @@
     </div>
 </div>
 
-<!-- Edit Project (billing period) — redesigned; scoped .epr-* so the folder modals keep the legacy frame -->
+<!-- Edit Project (billing period) — redesigned; scoped .epr-* so the folder modals keep the legacy frame.
+     Add billing period (createProjectModal, above) uses these styles too. -->
 <style>
-/* ── Edit billing period ─────────────────────────────────────
-   Same design language as the Add Expense modal (.aer-scope):
+/* ── Add / Edit billing period ─────────────────────────────────────
+   Same design language as the old Add Expense modal (.aer-scope, replaced by .aec on 15 Dec 2026):
    Playfair title, Barlow body, #1A5C3A brand green, sticky
    header + footer with only the body scrolling.              */
 .epr-scope .exp-modal-box{width:100% !important;max-width:560px !important;border-radius:20px !important;overflow:hidden !important;background:#fff;color:#1C1C1E;font-family:'Barlow',-apple-system,sans-serif;max-height:92vh;display:flex;flex-direction:column;padding:0 !important;}
@@ -3932,6 +4044,8 @@
 .epr-scope .epr-hd-txt{flex:1;min-width:0;}
 .epr-scope .epr-title{font-family:'Playfair Display',serif;font-size:22px;font-weight:600;line-height:1.1;color:#1C1C1E;}
 .epr-scope .epr-hd-sub{font-size:12.5px;color:#8A8A8E;margin-top:3px;}
+.epr-scope .epr-hd-proj{font-size:13.5px;font-weight:700;color:#1A5C3A;margin-top:4px;overflow-wrap:anywhere;}
+.epr-scope .epr-hd-proj:empty{display:none;}
 .epr-scope .epr-x{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#A1A1A6;font-size:22px;line-height:1;background:#F5F5F5;border:none;cursor:pointer;flex-shrink:0;}
 .epr-scope .epr-x:hover{background:#ECECEC;color:#6C6C70;}
 
@@ -3948,6 +4062,7 @@
 .epr-scope .epr-lbl{display:block;font-family:'Barlow',sans-serif;font-size:13px;font-weight:600;color:#3A3A3C;margin-bottom:7px;letter-spacing:0;text-transform:none;}
 .epr-scope .epr-in{width:100%;padding:12px 14px;border:1.5px solid #E5E5E5;border-radius:11px;font-size:14.5px;color:#1C1C1E;font-family:'Barlow',sans-serif;background:#fff;transition:border-color .15s,box-shadow .15s;}
 .epr-scope .epr-in:focus{border-color:#1A5C3A;box-shadow:0 0 0 3px rgba(26,92,58,.13);outline:none;}
+.epr-scope .epr-opt{font-weight:400;color:#8A8A8E;}
 .epr-scope .epr-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
 .epr-scope .epr-selwrap{position:relative;}
 .epr-scope .epr-selwrap select{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:38px;}
@@ -3971,6 +4086,14 @@
 .epr-scope .epr-fund--cover:has(input:checked) .epr-fund-ic{background:#FEF3C7;}
 .epr-scope .epr-fund--cover:has(input:checked) .epr-fund-t{color:#B45309;}
 
+/* Add: which progress billing this will be */
+.epr-scope .epr-hint{margin-top:10px;padding:9px 13px;border-radius:10px;background:#EAF2EC;font-size:13px;font-weight:600;color:#1A5C3A;}
+.epr-scope .epr-first{display:flex;align-items:flex-start;gap:10px;margin:10px 0 0;padding:11px 13px;border-radius:11px;background:#F4F8F5;cursor:pointer;font-family:'Barlow',sans-serif;}
+.epr-scope .epr-first[hidden]{display:none;}
+.epr-scope .epr-first input{width:18px;height:18px;margin:1px 0 0;flex-shrink:0;accent-color:#1A5C3A;cursor:pointer;}
+.epr-scope .epr-first b{display:block;font-size:13.5px;font-weight:600;color:#1A5C3A;line-height:1.3;}
+.epr-scope .epr-first span span{display:block;font-size:12.5px;color:#5F6368;margin-top:2px;line-height:1.35;}
+
 /* amount */
 .epr-scope .epr-amount{display:flex;align-items:center;gap:10px;padding:14px 18px;background:#EAF2EC;border-radius:14px;}
 .epr-scope .epr-amount-lbl{flex:1;min-width:0;font-family:'Barlow',sans-serif;font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#1A5C3A;margin:0;}
@@ -3978,6 +4101,31 @@
 .epr-scope .epr-amount-in{font-family:'Playfair Display',serif;font-size:28px;font-weight:600;color:#1A5C3A;font-variant-numeric:tabular-nums;border:none;border-bottom:2px solid #b9d6c6;border-radius:0;background:transparent;text-align:right;width:180px;max-width:52%;padding:0 0 2px;}
 .epr-scope .epr-amount-in:focus{border-bottom-color:#1A5C3A;box-shadow:none;outline:none;}
 .epr-scope .epr-amount-in::placeholder{color:#a9c6b6;}
+
+/* how the client paid (0142) */
+.epr-scope .epr-pay{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;margin-top:16px;}
+.epr-scope .epr-pay-hd{display:flex;align-items:baseline;justify-content:space-between;gap:10px;}
+.epr-scope .epr-methods{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;}
+.epr-scope .epr-method{position:relative;display:flex;align-items:center;justify-content:center;min-height:44px;padding:8px 10px;margin:0;border:1.5px solid #E5E5E5;border-radius:11px;background:#fff;font-size:14px;font-weight:600;color:#3A3A3C;cursor:pointer;transition:border-color .12s,background .12s;}
+.epr-scope .epr-method:hover{border-color:#B9CFC1;}
+.epr-scope .epr-method input{position:absolute;opacity:0;width:1px;height:1px;margin:0;}
+.epr-scope .epr-method:has(input:checked){border-color:#1A5C3A;background:#F4F8F5;color:#1A5C3A;}
+.epr-scope .epr-method:has(input:focus-visible){box-shadow:0 0 0 3px rgba(26,92,58,.18);}
+.epr-scope .epr-bank{margin-top:10px;padding:12px 14px 14px;border-radius:11px;background:#F4F8F5;}
+.epr-scope .epr-bank .epr-in{margin-top:8px;}
+.epr-scope .epr-link{margin:0;padding:4px 6px;border:0;border-radius:6px;background:none;font-family:'Barlow',sans-serif;font-size:13px;font-weight:600;color:#1A5C3A;cursor:pointer;}
+.epr-scope .epr-link:hover{background:#EAF2EC;}
+.epr-scope .epr-link--danger{color:#B42318;}
+.epr-scope .epr-link--danger:hover{background:#FBE9E7;}
+.epr-scope .epr-file{position:absolute;opacity:0;width:1px;height:1px;overflow:hidden;}
+.epr-scope .epr-upload{display:flex;align-items:center;justify-content:center;gap:9px;min-height:48px;margin:0;border:1.5px dashed #B9CFC1;border-radius:11px;background:#FBFCFB;font-size:14px;font-weight:600;color:#1A5C3A;cursor:pointer;}
+.epr-scope .epr-upload:hover{background:#F4F8F5;border-color:#1A5C3A;}
+.epr-scope .epr-file:focus-visible ~ .epr-upload,.epr-scope .epr-file:focus-visible ~ .epr-receipt{box-shadow:0 0 0 3px rgba(26,92,58,.18);}
+.epr-scope .epr-receipt{display:flex;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid #E5E5E5;border-radius:11px;background:#fff;}
+.epr-scope .epr-receipt a{flex:none;display:block;width:48px;height:48px;border-radius:8px;overflow:hidden;background:#F0F4F1;}
+.epr-scope .epr-receipt img{display:block;width:100%;height:100%;object-fit:cover;}
+.epr-scope .epr-receipt-name{flex:1;min-width:0;font-size:13.5px;font-weight:600;color:#3A3A3C;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.epr-scope .epr-err{margin-top:8px;font-size:13px;font-weight:600;color:#B42318;}
 
 /* allocation card */
 .epr-scope .epr-alloc{border:1px solid #E5E5E5;border-radius:14px;background:#fff;overflow:hidden;}
@@ -3999,7 +4147,8 @@
 /* one row per bucket: swatch · name · % input · peso amount */
 .epr-scope .epr-alloc-row{display:grid;grid-template-columns:auto 1fr 92px minmax(96px,auto);align-items:center;gap:10px;padding:10px 16px;border-top:1px solid #F3F4F6;}
 .epr-scope .epr-alloc-row .pc-allocation-swatch{margin:0;width:10px;height:10px;border-radius:3px;}
-.epr-scope .epr-alloc-row label{font-family:'Barlow',sans-serif;font-size:13.5px;font-weight:600;color:#3A3A3C;margin:0;letter-spacing:0;text-transform:none;min-width:0;}
+.epr-scope .epr-alloc-row label,.epr-scope .epr-alloc-name{font-family:'Barlow',sans-serif;font-size:13.5px;font-weight:600;color:#3A3A3C;margin:0;letter-spacing:0;text-transform:none;min-width:0;}
+.epr-scope .epr-pct-fixed{text-align:right;font-size:14px;font-variant-numeric:tabular-nums;color:#6C6C70;}
 .epr-scope .epr-pct{position:relative;}
 .epr-scope .epr-pct input{width:100%;padding:8px 11px;border:1.5px solid #E5E5E5;border-radius:9px;font-family:'Barlow',sans-serif;font-size:14px;font-variant-numeric:tabular-nums;color:#1C1C1E;background:#fff;text-align:right;-moz-appearance:textfield;transition:border-color .15s,box-shadow .15s;}
 .epr-scope .epr-pct input::-webkit-outer-spin-button,.epr-scope .epr-pct input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
@@ -4030,6 +4179,7 @@
   .epr-scope .epr-row{grid-template-columns:1fr;}
   .epr-scope .epr-funds{grid-template-columns:1fr;}
   .epr-scope .epr-fund--cover{grid-column:auto;}
+  .epr-scope .epr-methods{grid-template-columns:1fr 1fr;}
   .epr-scope .epr-alloc-row{grid-template-columns:auto 1fr 84px;row-gap:4px;}
   .epr-scope .epr-alloc-amt{grid-column:2 / -1;text-align:left;font-size:13px;color:#6C6C70;}
   .epr-scope .epr-amount{flex-wrap:wrap;}
@@ -4062,7 +4212,7 @@
                     <div class="epr-row">
                         <div class="epr-fg epr-selwrap">
                             <label class="epr-lbl" for="editProjMonth">Month</label>
-                            <select class="epr-in" id="editProjMonth" required>
+                            <select class="epr-in" id="editProjMonth" required onchange="bpNameDownpayment('editProject')">
                                 <option value="">Select month…</option>
                                 <option>January</option><option>February</option><option>March</option>
                                 <option>April</option><option>May</option><option>June</option>
@@ -4073,7 +4223,7 @@
                         </div>
                         <div class="epr-fg">
                             <label class="epr-lbl" for="editProjYear">Year</label>
-                            <input class="epr-in" type="number" id="editProjYear" required min="2020" max="2099" placeholder="e.g. 2026">
+                            <input class="epr-in" type="number" id="editProjYear" required oninput="bpNameDownpayment('editProject')" min="2020" max="2099" placeholder="e.g. 2026">
                         </div>
                     </div>
                 </div>
@@ -4090,7 +4240,7 @@
                         <label class="epr-fund">
                             <input type="radio" name="editFundingType" id="editFundingDownpayment" value="downpayment" onchange="onEditFundingTypeChange()">
                             <span class="epr-fund-ic">💰</span>
-                            <span class="epr-fund-txt"><span class="epr-fund-t">Downpayment</span><span class="epr-fund-s">Client's first payment</span></span>
+                            <span class="epr-fund-txt"><span class="epr-fund-t" id="editProjectDownName">Downpayment</span><span class="epr-fund-s" id="editProjectDownSub">Client's first payment</span></span>
                         </label>
                         <label class="epr-fund">
                             <input type="radio" name="editFundingType" id="editFundingProgress" value="progress" onchange="onEditFundingTypeChange()">
@@ -4108,6 +4258,11 @@
                             <span class="epr-fund-txt"><span class="epr-fund-t">Cover Expenses</span><span class="epr-fund-s">The company fronted this month. It still counts as cost, but there is no client allocation to plan.</span></span>
                         </label>
                     </div>
+                    <!-- 0145: two downpayments the wrong way round. Shown only on a Partial Downpayment. -->
+                    <label class="epr-first" id="editProjectFirstWrap" hidden>
+                        <input type="checkbox" id="editProjectFirst" onchange="bpNameDownpayment('editProject')">
+                        <span><b>Make this one the Downpayment</b><span id="editProjectFirstNote"></span></span>
+                    </label>
                 </div>
 
                 <!-- 3 · how much -->
@@ -4117,6 +4272,52 @@
                         <label class="epr-amount-lbl" id="editProjBudgetLabel" for="editProjBudget">Total Monthly Budget</label>
                         <span class="epr-peso">₱</span>
                         <input class="epr-amount-in" type="text" inputmode="decimal" id="editProjBudget" placeholder="0.00" oninput="fmtBudgetInput(this);pcRenderBillingPreview('editProject')">
+                    </div>
+                    <!-- 0142: how the client paid. Owner only, optional; saved with the amount, never for Cover. -->
+                    <div class="epr-pay" id="editProjectPay" data-pc-owner-only hidden>
+                        <div>
+                            <div class="epr-pay-hd">
+                                <span class="epr-lbl" id="editProjectPayMethodLabel">Payment method <span class="epr-opt">(optional)</span></span>
+                                <button type="button" class="epr-link" id="editProjectPayMethodClear" hidden onclick="bpPayClearMethod('editProject')">Clear</button>
+                            </div>
+                            <div class="epr-methods" role="radiogroup" aria-labelledby="editProjectPayMethodLabel">
+                                <label class="epr-method" for="editProjectPayMethod-bank_transfer"><input type="radio" name="editProjectPayMethod" id="editProjectPayMethod-bank_transfer" value="bank_transfer" onchange="bpPayMethodChanged('editProject')"><span>Bank Transfer</span></label>
+                                <label class="epr-method" for="editProjectPayMethod-gcash"><input type="radio" name="editProjectPayMethod" id="editProjectPayMethod-gcash" value="gcash" onchange="bpPayMethodChanged('editProject')"><span>GCash</span></label>
+                                <label class="epr-method" for="editProjectPayMethod-cash"><input type="radio" name="editProjectPayMethod" id="editProjectPayMethod-cash" value="cash" onchange="bpPayMethodChanged('editProject')"><span>Cash</span></label>
+                                <label class="epr-method" for="editProjectPayMethod-cheque"><input type="radio" name="editProjectPayMethod" id="editProjectPayMethod-cheque" value="cheque" onchange="bpPayMethodChanged('editProject')"><span>Cheque</span></label>
+                            </div>
+                            <!-- 0143: the same banks as Add Expense's "Which bank?" -->
+                            <div class="epr-bank" id="editProjectPayBankBox" hidden>
+                                <span class="epr-lbl" id="editProjectPayBankLabel">Which bank?</span>
+                                <div class="epr-methods" role="radiogroup" aria-labelledby="editProjectPayBankLabel" aria-describedby="editProjectPayBankErr">
+                                    <label class="epr-method" for="editProjectPayBank-BDO"><input type="radio" name="editProjectPayBank" id="editProjectPayBank-BDO" value="BDO" onchange="bpPayBankChanged('editProject', true)"><span>BDO</span></label>
+                                    <label class="epr-method" for="editProjectPayBank-BPI"><input type="radio" name="editProjectPayBank" id="editProjectPayBank-BPI" value="BPI" onchange="bpPayBankChanged('editProject', true)"><span>BPI</span></label>
+                                    <label class="epr-method" for="editProjectPayBank-Metrobank"><input type="radio" name="editProjectPayBank" id="editProjectPayBank-Metrobank" value="Metrobank" onchange="bpPayBankChanged('editProject', true)"><span>Metrobank</span></label>
+                                    <label class="epr-method" for="editProjectPayBank-other"><input type="radio" name="editProjectPayBank" id="editProjectPayBank-other" value="other" onchange="bpPayBankChanged('editProject', true)"><span>Other bank</span></label>
+                                </div>
+                                <input class="epr-in" type="text" id="editProjectPayBankOther" maxlength="60" autocomplete="off" placeholder="Type the bank's name" aria-label="Bank name" aria-describedby="editProjectPayBankErr" hidden>
+                                <div class="epr-err" id="editProjectPayBankErr" role="alert" hidden></div>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="epr-lbl" for="editProjectPayRef">Reference number <span class="epr-opt">(optional)</span></label>
+                            <input class="epr-in" type="text" id="editProjectPayRef" maxlength="100" autocomplete="off" placeholder="Bank or GCash reference, or cheque number">
+                        </div>
+                        <div>
+                            <span class="epr-lbl">Receipt photo <span class="epr-opt">(optional)</span></span>
+                            <input class="epr-file" type="file" id="editProjectPayPhoto" accept="image/*" aria-describedby="editProjectPayErr" onchange="bpPayPhotoChanged('editProject', this)">
+                            <label class="epr-upload" id="editProjectPayUpload" for="editProjectPayPhoto">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/></svg>
+                                <span>Upload receipt</span>
+                            </label>
+                            <div class="epr-receipt" id="editProjectPayReceipt" hidden>
+                                <a id="editProjectPayReceiptLink" target="_blank" rel="noopener" aria-label="Open the receipt photo"><img id="editProjectPayReceiptImg" alt=""></a>
+                                <span class="epr-receipt-name" id="editProjectPayReceiptName"></span>
+                                <label class="epr-link" for="editProjectPayPhoto">Replace</label>
+                                <button type="button" class="epr-link epr-link--danger" onclick="bpPayRemovePhoto('editProject')">Remove</button>
+                            </div>
+                            <div class="epr-err" id="editProjectPayErr" role="alert" hidden></div>
+                        </div>
                     </div>
                 </div>
 
@@ -4281,108 +4482,203 @@
     </div>
 </div>
 
-<!-- Add Expense (redesigned — "Add Expense - Standalone.dc.html") -->
+<!-- Add Expense — Option C "form with live summary" (owner's pick, 15 Dec 2026; spec
+     docs/superpowers/specs/2026-12-15-add-expense-redesign-design.md). A new look over the old
+     fields: every id, option and `required` below is still what handleAddExpense reads, and
+     js/add-expense-ui.js draws the buttons and the summary from them. The selects behind the
+     buttons are hidden with .aec-sr (never display:none: a hidden `required` field would stop
+     the save without a word). Edit Expense (#editExpenseModal, further down) shares these styles. -->
 <style>
-.aer-scope .exp-modal-box.aer-box{width:100% !important;max-width:560px !important;padding:0 !important;border-radius:20px;overflow:hidden;background:#fff;color:#1C1C1E;font-family:'Barlow',-apple-system,sans-serif;max-height:92vh;display:flex;flex-direction:column;}
-.aer-scope .aer-box *{box-sizing:border-box;}
-.aer-scope form{display:flex;flex-direction:column;min-height:0;flex:1;overflow:hidden;}
-.aer-scope .aer-hd{display:flex;align-items:center;gap:14px;padding:22px 26px 18px;border-bottom:1px solid #EEEEEE;flex-shrink:0;}
-.aer-scope .aer-hd-ic{width:44px;height:44px;border-radius:12px;background:#EAF2EC;display:grid;place-items:center;flex-shrink:0;}
-.aer-scope .aer-hd-txt{flex:1;}
-.aer-scope .aer-title{font-family:'Playfair Display',serif;font-size:22px;font-weight:600;line-height:1.1;color:#1C1C1E;}
-.aer-scope .aer-hd-sub{font-size:12.5px;color:#8A8A8E;margin-top:3px;}
-.aer-scope .aer-x{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;color:#A1A1A6;font-size:22px;line-height:1;background:#F5F5F5;border:none;cursor:pointer;flex-shrink:0;}
-.aer-scope .aer-x:hover{background:#ECECEC;color:#6C6C70;}
-.aer-scope .aer-body{flex:1;overflow:auto;padding:20px 26px 8px;}
-.aer-scope .aer-step{display:flex;align-items:center;gap:10px;margin:0 0 14px;}
-.aer-scope .aer-step b{font-size:15px;font-weight:700;color:#1C1C1E;}
-.aer-scope .aer-num{width:22px;height:22px;border-radius:50%;background:#1A5C3A;color:#fff;font-size:12px;font-weight:700;display:grid;place-items:center;flex-shrink:0;}
-.aer-scope .aer-num-mute{background:#F0F0F0;color:#8A8A8E;}
-.aer-scope .aer-opt{font-size:12px;color:#A1A1A6;font-weight:500;}
-.aer-scope .aer-hint{font-size:12.5px;color:#8A8A8E;margin:-8px 0 12px 32px;}
-.aer-scope .aer-fg{margin-bottom:14px;}
-.aer-scope .aer-lbl{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#3A3A3C;margin-bottom:7px;}
-.aer-scope .aer-lbl small{font-weight:400;color:#A1A1A6;}
-.aer-scope .aer-in,.aer-scope .aer-box select,.aer-scope .aer-box textarea{width:100%;padding:12px 14px;border:1.5px solid #E5E5E5;border-radius:11px;font-size:14.5px;color:#1C1C1E;font-family:'Barlow',sans-serif;background:#fff;}
-.aer-scope .aer-box textarea{resize:vertical;}
-.aer-scope .aer-box input:focus,.aer-scope .aer-box select:focus,.aer-scope .aer-box textarea:focus{border-color:#1A5C3A;box-shadow:0 0 0 3px rgba(26,92,58,.13);outline:none;}
-.aer-scope .aer-center{text-align:center;}
-.aer-scope .aer-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
-.aer-scope .aer-selwrap{position:relative;}
-.aer-scope .aer-selwrap select{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:38px;}
-.aer-scope .aer-chev{position:absolute;right:14px;top:50%;transform:translateY(-50%);pointer-events:none;color:#A1A1A6;}
-.aer-scope .aer-catmgr{margin-left:auto;background:#F5F5F5;border:1px solid #E5E5E5;border-radius:7px;color:#6C6C70;font-size:11.5px;font-weight:600;padding:3px 9px;cursor:pointer;font-family:'Barlow',sans-serif;}
-.aer-scope .aer-catmgr:hover{background:#ECECEC;color:#3A3A3C;}
-/* funding sources (markup rendered by expenses-module.js) */
-.aer-scope #expFundingSourceWrap{margin-bottom:22px;}
-.aer-scope #expSplitPreview{margin-bottom:16px;}
-.aer-scope .exp-funding-check-list{display:flex;flex-direction:column;gap:9px;}
-.aer-scope .exp-funding-check-item{display:flex;align-items:center;gap:13px;padding:14px 15px;border:1.5px solid #E5E5E5;background:#fff;border-radius:13px;cursor:pointer;margin:0;transition:border-color .12s,background .12s;}
-.aer-scope .exp-funding-check-item:hover{border-color:#B9CFC1;}
-.aer-scope .exp-funding-check-item.is-checked{border-color:#1A5C3A;background:#F4F8F5;}
-.aer-scope .exp-funding-check-item input[type=checkbox]{accent-color:#1A5C3A;width:19px;height:19px;flex-shrink:0;margin:0;cursor:pointer;}
-.aer-scope .exp-funding-check-item__label{flex:1;font-size:14px;font-weight:600;color:#3A3A3C;}
-.aer-scope .exp-funding-check-item.is-checked .exp-funding-check-item__label{color:#1C1C1E;}
-.aer-scope .exp-funding-check-item__remain{font-size:12.5px;font-weight:700;color:#6C6C70;white-space:nowrap;font-variant-numeric:tabular-nums;}
-.aer-scope .exp-funding-check-item.is-checked .exp-funding-check-item__remain{color:#1A5C3A;}
-/* total bar */
-.aer-scope .aer-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;background:#EAF2EC;border-radius:14px;margin-bottom:24px;}
-.aer-scope .aer-total-lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#1A5C3A;}
-.aer-scope .aer-total-sub{font-size:11.5px;color:#5b7a67;margin-top:2px;}
-.aer-scope .aer-total-right{display:flex;align-items:baseline;gap:6px;}
-.aer-scope .aer-peso{font-family:'Playfair Display',serif;font-size:26px;font-weight:600;color:#1A5C3A;}
-.aer-scope .aer-total-input{font-family:'Playfair Display',serif;font-size:30px;font-weight:600;color:#1A5C3A;font-variant-numeric:tabular-nums;border:none !important;border-bottom:2px solid #b9d6c6 !important;border-radius:0 !important;background:transparent !important;text-align:right;width:170px;padding:0 0 2px !important;}
-.aer-scope .aer-total-input:focus{border-bottom-color:#1A5C3A !important;box-shadow:none !important;outline:none;}
-.aer-scope .aer-total-input::placeholder{color:#a9c6b6;}
-/* supporting document cards */
-.aer-scope .doc-uploads{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;}
-@media (max-width:520px){.aer-scope .doc-uploads{grid-template-columns:1fr;}.aer-scope .aer-row{grid-template-columns:1fr;}}
-.aer-scope .doc-upload{display:flex;align-items:center;gap:11px;padding:13px 14px;border:1.5px dashed #D8D8D8;background:#FAFBFA;border-radius:13px;cursor:pointer;margin:0;}
-.aer-scope .doc-upload:hover{border-color:#1A5C3A;}
-.aer-scope .doc-upload.attached{border-style:solid;border-color:#1A5C3A;background:#F4F8F5;}
-.aer-scope .doc-upload input[type=file]{display:none;}
-.aer-scope .doc-upload-icon{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;font-size:12px;font-weight:700;flex-shrink:0;background:#EDEEEC;color:#8A8A8E;}
-.aer-scope .doc-upload.attached .doc-upload-icon{background:#1A5C3A;color:#fff;}
-.aer-scope .doc-upload-body{flex:1;min-width:0;}
-.aer-scope .doc-upload-title{display:block;font-size:13px;font-weight:600;color:#1C1C1E;}
-.aer-scope .doc-upload-state{display:block;font-size:11.5px;margin-top:1px;color:#A1A1A6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
-.aer-scope .doc-upload.attached .doc-upload-state{color:#1A5C3A;}
-/* "Payment, date and notes" heading (Add + Edit Expense) */
-.aer-scope .aer-sec{padding:14px 0 12px;border-top:1px solid #EEEEEE;font-size:13.5px;font-weight:600;color:#6C6C70;}
-.aer-scope .aer-inv{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1.5px solid #E5E5E5;background:#fff;border-radius:12px;cursor:pointer;margin:0 0 6px;}
-.aer-scope .aer-inv:hover{border-color:#B9CFC1;}
-.aer-scope .aer-inv:has(input:checked){border-color:#1A5C3A;background:#F4F8F5;}
-.aer-scope .aer-inv input{width:19px;height:19px;accent-color:#1A5C3A;flex-shrink:0;margin:0;cursor:pointer;}
-.aer-scope .aer-inv-t{display:block;font-size:14px;font-weight:600;color:#1C1C1E;}
-.aer-scope .aer-inv-s{display:block;font-size:12px;color:#8A8A8E;margin-top:1px;}
-/* category manager */
-.aer-scope #catManagerPanel{margin-top:10px;background:#FAFBFA;border:1px solid #EEEEEE;border-radius:12px;padding:12px;}
-.aer-scope #catManagerPanel input[type=text]{padding:8px 10px;border:1.5px solid #E5E5E5;border-radius:9px;font-size:13px;color:#1C1C1E;font-family:'Barlow',sans-serif;background:#fff;min-width:0;}
-.aer-scope #catManagerPanel input[type=color]{width:34px;height:34px;padding:2px;border-radius:9px;border:1px solid #E5E5E5;cursor:pointer;flex-shrink:0;}
-.aer-scope .aer-catadd{padding:8px 14px;border-radius:9px;border:none;background:#1A5C3A;color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:'Barlow',sans-serif;}
-.aer-scope .aer-catadd:hover{background:#16482e;}
-/* footer */
-.aer-scope .aer-ft{display:flex;align-items:center;gap:12px;padding:16px 26px;border-top:1px solid #EEEEEE;background:#FBFCFB;flex-shrink:0;}
-.aer-scope .aer-btn-cancel{flex:0 0 auto;padding:13px 22px;border-radius:12px;border:1.5px solid #E5E5E5;background:#fff;color:#3A3A3C;font-size:14.5px;font-weight:600;cursor:pointer;font-family:'Barlow',sans-serif;}
-.aer-scope .aer-btn-cancel:hover{background:#F5F5F5;}
-.aer-scope .aer-btn-save{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:9px;padding:13px 24px;border-radius:12px;background:#1A5C3A;color:#fff;font-size:14.5px;font-weight:700;cursor:pointer;border:none;box-shadow:0 3px 12px rgba(26,92,58,.28);font-family:'Barlow',sans-serif;}
-.aer-scope .aer-btn-save:hover{background:#16482e;}
+.exp-modal.aec .exp-modal-box.aec-box{width:100% !important;max-width:1000px !important;height:min(92vh,960px);max-height:92vh !important;padding:0 !important;border-radius:20px !important;overflow:hidden !important;background:#fff;color:#1C1C1E;font-family:'Barlow',-apple-system,sans-serif;display:flex;flex-direction:column;}
+.exp-modal.aec .aec-box *{box-sizing:border-box;}
+.exp-modal.aec .aec-box form{padding:0 !important;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"hd hd" "form side";}
+.exp-modal.aec .aec-sr{position:absolute;left:12px;top:30px;width:1px;height:1px;margin:0;padding:0;overflow:hidden;clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0;}
+/* header */
+.exp-modal.aec .aec-hd{grid-area:hd;display:flex;align-items:center;gap:14px;padding:20px 26px 16px;border-bottom:1px solid #EEEEEE;}
+.exp-modal.aec .aec-hd-ic{width:44px;height:44px;border-radius:12px;background:#EAF2EC;display:grid;place-items:center;flex-shrink:0;}
+.exp-modal.aec .aec-hd-txt{flex:1;min-width:0;}
+.exp-modal.aec .aec-title{font-family:'Playfair Display',serif;font-size:22px;font-weight:600;line-height:1.1;color:#1C1C1E;}
+.exp-modal.aec .aec-hd-sub{font-size:13px;color:#6C6C70;margin-top:4px;}
+.exp-modal.aec .aec-x{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;color:#8A8A8E;font-size:22px;line-height:1;background:#F5F5F5;border:none;cursor:pointer;flex-shrink:0;}
+.exp-modal.aec .aec-x:hover{background:#ECECEC;color:#3A3A3C;}
+/* left: the form */
+.exp-modal.aec .aec-form{grid-area:form;overflow:auto;padding:22px 28px 26px;}
+.exp-modal.aec .aec-field,.exp-modal.aec .aer-fg{position:relative;margin-bottom:22px;}
+.exp-modal.aec .aec-q{display:block;font-size:15px;font-weight:700;color:#1C1C1E;margin:0 0 9px;}
+.exp-modal.aec .aec-q small{font-size:12.5px;font-weight:500;color:#8A8A8E;margin-left:4px;}
+.exp-modal.aec .aec-q-row{display:flex;align-items:baseline;gap:10px;margin-bottom:9px;}
+.exp-modal.aec .aec-q-row .aec-q{margin:0;}
+.exp-modal.aec .aec-in{display:block;width:100%;padding:12px 14px;border:1.5px solid #E2E2E2;border-radius:12px;font-size:15px;color:#1C1C1E;font-family:'Barlow',sans-serif;background:#fff;}
+.exp-modal.aec textarea.aec-in{resize:vertical;}
+.exp-modal.aec .aec-in:focus{border-color:#1A5C3A;box-shadow:0 0 0 3px rgba(26,92,58,.13);outline:none;}
+.exp-modal.aec .aec-help{font-size:12.5px;color:#6C6C70;margin:8px 0 0;line-height:1.45;}
+.exp-modal.aec .aec-link{background:none;border:none;padding:0;color:#1A5C3A;font:600 13px 'Barlow',sans-serif;cursor:pointer;text-decoration:underline;text-underline-offset:3px;}
+.exp-modal.aec .aec-link:hover{color:#16482e;}
+.exp-modal.aec .aec-q-row .aec-link{margin-left:auto;}
+.exp-modal.aec .aec-div{height:1px;background:#EEEEEE;margin:4px 0 24px;}
+/* tap buttons */
+.exp-modal.aec .aec-chips{display:flex;flex-wrap:wrap;gap:8px;}
+.exp-modal.aec .aec-chip{padding:9px 16px;border:1.5px solid #DADADA;border-radius:999px;background:#fff;font:600 14px 'Barlow',sans-serif;color:#3A3A3C;cursor:pointer;line-height:1.2;transition:border-color .12s,background .12s,color .12s;}
+.exp-modal.aec .aec-chip:hover{border-color:#1A5C3A;color:#1A5C3A;}
+.exp-modal.aec .aec-chip.is-on{background:#1A5C3A;border-color:#1A5C3A;color:#fff;}
+.exp-modal.aec .aec-chip:disabled{opacity:.55;cursor:not-allowed;}
+.exp-modal.aec .aec-chip-lg{flex:1 1 0;min-width:130px;border-radius:12px;padding:13px 10px;text-align:center;font-size:14.5px;}
+.exp-modal.aec .aec-chip-sm{padding:7px 13px;font-size:13px;}
+/* category: two tabs (Works / Added) over a short list that scrolls inside itself */
+.exp-modal.aec .aec-tabs{display:flex;gap:4px;padding:4px;background:#F1F3F1;border-radius:12px;margin-bottom:8px;}
+.exp-modal.aec .aec-tab{flex:1 1 0;padding:9px 12px;border:none;border-radius:9px;background:transparent;font:600 14px 'Barlow',sans-serif;color:#5A5A5E;cursor:pointer;}
+.exp-modal.aec .aec-tab:hover{color:#1A5C3A;}
+.exp-modal.aec .aec-tab.is-on{background:#fff;color:#1A5C3A;box-shadow:0 1px 3px rgba(0,0,0,.12);}
+.exp-modal.aec .aec-tab:disabled{opacity:.55;cursor:not-allowed;}
+.exp-modal.aec .aec-catlist{position:relative;max-height:190px;overflow-y:auto;border:1.5px solid #E2E2E2;border-radius:12px;padding:4px;background:#fff;}
+.exp-modal.aec .aec-catrow{display:flex;align-items:center;gap:11px;width:100%;box-sizing:border-box;padding:10px 12px;border:none;border-radius:9px;background:transparent;font:500 14.5px 'Barlow',sans-serif;color:#1C1C1E;text-align:left;cursor:pointer;line-height:1.3;}
+.exp-modal.aec .aec-catrow+.aec-catrow{margin-top:2px;}
+.exp-modal.aec .aec-catrow::before{content:'';flex:none;width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:2px solid #C7C7CC;background:#fff;}
+.exp-modal.aec .aec-catrow:hover{background:#F3F7F4;}
+.exp-modal.aec .aec-catrow.is-on{background:#EAF3ED;color:#1A5C3A;font-weight:600;}
+.exp-modal.aec .aec-catrow.is-on::before{border-color:#1A5C3A;background:#1A5C3A;box-shadow:inset 0 0 0 3px #fff;}
+.exp-modal.aec .aec-catrow:disabled{opacity:.55;cursor:not-allowed;}
+.exp-modal.aec .aec-sub{margin-top:12px;padding:12px 14px;background:#F6F8F6;border-radius:12px;}
+.exp-modal.aec .aec-sub-lbl{display:block;font-size:12.5px;font-weight:600;color:#6C6C70;margin-bottom:8px;}
+/* how many · price · date */
+.exp-modal.aec .aec-row3{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.1fr);gap:14px;}
+.exp-modal.aec .aec-row2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+.exp-modal.aec .aec-stepper{display:flex;align-items:stretch;border:1.5px solid #E2E2E2;border-radius:12px;overflow:hidden;background:#fff;}
+.exp-modal.aec .aec-stepper:focus-within{border-color:#1A5C3A;box-shadow:0 0 0 3px rgba(26,92,58,.13);}
+.exp-modal.aec .aec-stepper button{width:42px;flex-shrink:0;border:none;background:#F4F6F4;font-size:20px;font-weight:600;color:#1A5C3A;cursor:pointer;font-family:'Barlow',sans-serif;}
+.exp-modal.aec .aec-stepper button:hover{background:#EAF2EC;}
+.exp-modal.aec .aec-stepper button:disabled{opacity:.5;cursor:not-allowed;}
+.exp-modal.aec .aec-stepper input{flex:1;min-width:0;width:100%;border:none;text-align:center;font-size:15px;font-weight:600;color:#1C1C1E;padding:12px 4px;font-family:'Barlow',sans-serif;background:#fff;-moz-appearance:textfield;}
+.exp-modal.aec .aec-stepper input:focus{outline:none;}
+.exp-modal.aec .aec-stepper input::-webkit-outer-spin-button,.exp-modal.aec .aec-stepper input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0;}
+.exp-modal.aec .aec-money{position:relative;}
+.exp-modal.aec .aec-money>span{position:absolute;left:14px;top:50%;transform:translateY(-50%);color:#8A8A8E;font-weight:600;font-size:15px;pointer-events:none;}
+.exp-modal.aec .aec-money .aec-in{padding-left:30px;}
+.exp-modal.aec .aec-add-time{margin-top:8px;}
+/* total */
+.exp-modal.aec .aec-sum{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 18px;background:#EAF2EC;border-radius:14px;margin:-4px 0 26px;}
+.exp-modal.aec .aec-sum .aec-q{margin:0;color:#1A5C3A;}
+.exp-modal.aec .aec-sum .aec-help{margin-top:2px;color:#4E6E5B;}
+.exp-modal.aec .aec-sum-in{display:flex;align-items:baseline;gap:4px;flex-shrink:0;}
+.exp-modal.aec .aec-sum-in span{font-size:22px;font-weight:700;color:#1A5C3A;}
+.exp-modal.aec .aec-sum-in input{font-size:26px;font-weight:700;color:#1A5C3A;border:none;border-bottom:2px solid #b9d6c6;border-radius:0;background:transparent;text-align:right;width:170px;padding:0 0 2px;font-family:'Barlow',sans-serif;font-variant-numeric:tabular-nums;}
+.exp-modal.aec .aec-sum-in input:focus{outline:none;border-bottom-color:#1A5C3A;}
+.exp-modal.aec .aec-sum-in input::placeholder{color:#a9c6b6;}
+/* receipt photos */
+.exp-modal.aec .aec-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;}
+.exp-modal.aec .aec-tiles .doc-upload{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:8px;height:124px;padding:12px 8px;border:1.5px dashed #CFCFCF;border-radius:14px;background:#FAFBFA;cursor:pointer;margin:0;position:relative;}
+.exp-modal.aec .aec-tiles .doc-upload:hover{border-color:#1A5C3A;background:#F4F8F5;}
+.exp-modal.aec .aec-tiles .doc-upload.attached{border-style:solid;border-color:#1A5C3A;background:#EAF2EC;}
+.exp-modal.aec .aec-tiles .doc-upload input[type=file]{position:absolute;opacity:0;pointer-events:none;width:0;height:0;}
+.exp-modal.aec .aec-tiles .doc-upload-icon{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:12px;font-weight:700;background:#EDEEEC;color:#6C6C70;flex-shrink:0;}
+.exp-modal.aec .aec-tiles .doc-upload.attached .doc-upload-icon{background:#1A5C3A;color:#fff;}
+.exp-modal.aec .aec-tiles .doc-upload-body{display:flex;flex-direction:column;gap:3px;min-width:0;width:100%;}
+.exp-modal.aec .aec-tiles .doc-upload-title{display:block;font-size:13px;font-weight:600;color:#1C1C1E;line-height:1.2;}
+.exp-modal.aec .aec-tiles .doc-upload-state{display:block;font-size:11.5px;color:#8A8A8E;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.exp-modal.aec .aec-tiles .doc-upload.attached .doc-upload-state{color:#1A5C3A;font-weight:600;}
+/* inventory tick, category list, pending-save box buttons (same look as before) */
+.exp-modal.aec .aer-inv{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1.5px solid #E5E5E5;background:#fff;border-radius:12px;cursor:pointer;margin:0 0 6px;}
+.exp-modal.aec .aer-inv:hover{border-color:#B9CFC1;}
+.exp-modal.aec .aer-inv:has(input:checked){border-color:#1A5C3A;background:#F4F8F5;}
+.exp-modal.aec .aer-inv input{width:19px;height:19px;accent-color:#1A5C3A;flex-shrink:0;margin:0;cursor:pointer;}
+.exp-modal.aec .aer-inv-t{display:block;font-size:14px;font-weight:600;color:#1C1C1E;}
+.exp-modal.aec .aer-inv-s{display:block;font-size:12px;color:#8A8A8E;margin-top:1px;}
+.exp-modal.aec #catManagerPanel{margin-top:12px;background:#FAFBFA;border:1px solid #EEEEEE;border-radius:12px;padding:12px;}
+.exp-modal.aec #catManagerPanel input[type=text]{padding:8px 10px;border:1.5px solid #E5E5E5;border-radius:9px;font-size:13px;color:#1C1C1E;font-family:'Barlow',sans-serif;background:#fff;min-width:0;}
+.exp-modal.aec #catManagerPanel input[type=color]{width:34px;height:34px;padding:2px;border-radius:9px;border:1px solid #E5E5E5;cursor:pointer;flex-shrink:0;}
+.exp-modal.aec .aer-catadd{padding:8px 14px;border-radius:9px;border:none;background:#1A5C3A;color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;font-family:'Barlow',sans-serif;}
+.exp-modal.aec .aer-catadd:hover{background:#16482e;}
+.exp-modal.aec #expSplitPreview{margin-bottom:16px;}
+/* right: the summary */
+.exp-modal.aec .aec-side{grid-area:side;display:flex;flex-direction:column;min-height:0;background:#F1F5F2;border-left:1px solid #E3EAE5;}
+.exp-modal.aec .aec-side-scroll{flex:1;min-height:0;overflow:auto;padding:22px 22px 12px;}
+.exp-modal.aec .aec-card{background:#fff;border:1px solid #E3EAE5;border-radius:16px;padding:18px 18px 6px;box-shadow:0 1px 2px rgba(0,0,0,.03);}
+.exp-modal.aec .aec-card-lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#1A5C3A;}
+.exp-modal.aec .aec-big{font-size:32px;font-weight:700;color:#1A5C3A;line-height:1.15;margin-top:6px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.exp-modal.aec .aec-unit{font-size:13px;color:#6C6C70;min-height:18px;margin-top:2px;}
+.exp-modal.aec .aec-dl{margin:12px 0 0;}
+.exp-modal.aec .aec-dl>div{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding:10px 0;border-top:1px solid #F0F0F0;font-size:13.5px;}
+.exp-modal.aec .aec-dl dt{color:#8A8A8E;flex-shrink:0;}
+.exp-modal.aec .aec-dl dd{margin:0;text-align:right;color:#1C1C1E;font-weight:600;min-width:0;overflow-wrap:anywhere;}
+.exp-modal.aec .aec-pay{display:inline-block;padding:3px 10px;border-radius:10px;background:#F2F2F2;color:#3A3A3C;font-size:12.5px;font-weight:700;line-height:1.4;}
+.exp-modal.aec .aec-pay-none{background:#FFF4E5;color:#92400E;}
+.exp-modal.aec .aec-pay-full{background:#E3F1E8;color:#1A5C3A;}
+.exp-modal.aec .aec-pay-part{background:#E8F0FB;color:#1D4E89;}
+.exp-modal.aec .aec-ready{margin-top:14px;background:#fff;border:1px solid #E3EAE5;border-radius:16px;padding:16px 18px;}
+.exp-modal.aec .aec-ready.is-all{border-color:#9CC7AE;}
+.exp-modal.aec .aec-ready-hd{font-size:14px;font-weight:700;color:#1C1C1E;margin-bottom:6px;}
+.exp-modal.aec .aec-ready ul{list-style:none;margin:0;padding:0;}
+.exp-modal.aec .aec-ready li{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:13.5px;color:#6C6C70;}
+.exp-modal.aec .aec-ready li::before{content:'';width:18px;height:18px;border-radius:50%;border:1.5px solid #C7C7CC;flex-shrink:0;box-sizing:border-box;}
+.exp-modal.aec .aec-ready li.is-done{color:#1C1C1E;font-weight:600;}
+.exp-modal.aec .aec-ready li.is-done::before{border-color:#1A5C3A;background:#1A5C3A url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'/%3E%3C/svg%3E") center/11px no-repeat;}
+.exp-modal.aec .aec-ready .aec-help{margin-top:6px;}
+.exp-modal.aec .aec-side-ft{display:flex;flex-direction:column;gap:10px;padding:14px 22px 20px;border-top:1px solid #E3EAE5;background:#F1F5F2;}
+.exp-modal.aec .aec-bar-total{display:none;}
+.exp-modal.aec .aec-btn-save{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;padding:14px 20px;border:none;border-radius:12px;background:#1A5C3A;color:#fff;font:700 15px 'Barlow',sans-serif;cursor:pointer;box-shadow:0 3px 12px rgba(26,92,58,.28);}
+.exp-modal.aec .aec-btn-save:hover{background:#16482e;}
+.exp-modal.aec .aec-btn-save:disabled{opacity:.6;cursor:not-allowed;}
+.exp-modal.aec .aec-btn-cancel{width:100%;padding:11px 20px;border-radius:12px;border:1.5px solid #DADADA;background:#fff;color:#3A3A3C;font:600 14px 'Barlow',sans-serif;cursor:pointer;}
+.exp-modal.aec .aec-btn-cancel:hover{background:#F5F5F5;}
+/* narrow screens: one column, the summary under the form, Total + Save stuck to the bottom */
+/* Edit Expense only: the reason box (purchase rows), billing period, "Payment so far" */
+.exp-modal.aec .eer-purchase{margin:0 0 22px;padding:14px 16px;border-radius:13px;background:#F4F8F5;border:1px solid #D5E6DA;}
+.exp-modal.aec .eer-purchase-txt{font-size:12.5px;line-height:1.5;color:#3E5A49;margin:0 0 12px;}
+.exp-modal.aec .eer-req{color:#b91c1c;}
+.exp-modal.aec .eer-pay{padding:12px 14px;border:1.5px solid #EEEEEE;border-radius:11px;background:#FAFBFA;font-size:13.5px;color:#3A3A3C;}
+.exp-modal.aec .eer-pay-state{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;}
+.exp-modal.aec .eer-pay-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#EDEEEC;color:#6C6C70;}
+.exp-modal.aec .eer-pay-pill.ok{background:#EAF2EC;color:#1A5C3A;}
+.exp-modal.aec .eer-pay-pill.part{background:#FDF3E1;color:#8B6914;}
+.exp-modal.aec .eer-pay-pill.bad{background:#FBEAEA;color:#B42318;}
+.exp-modal.aec .eer-pay-detail{font-size:12.5px;color:#6C6C70;}
+.exp-modal.aec .eer-pay-list{margin:8px 0 0;padding:0;list-style:none;}
+.exp-modal.aec .eer-pay-list li{padding:6px 0;border-top:1px dashed #E5E5E5;font-size:13px;}
+.exp-modal.aec .eer-pay-list li small{display:block;color:#8A8A8E;font-size:11.5px;margin-top:1px;}
+.exp-modal.aec .eer-pay-hint{margin-top:8px;font-size:12px;color:#8A8A8E;}
+.exp-modal.aec select.aec-in{cursor:pointer;}
+.exp-modal.aec select.aec-in:disabled{background:#F5F5F5;color:#6C6C70;cursor:not-allowed;}
+@media (max-width:860px){
+.exp-modal.aec .exp-modal-box.aec-box{height:auto;max-height:94vh !important;}
+.exp-modal.aec .aec-box form{display:flex;flex-direction:column;overflow:auto;}
+.exp-modal.aec .aec-hd,.exp-modal.aec .aec-form,.exp-modal.aec .aec-side-scroll{flex:none;}
+.exp-modal.aec .aec-form{overflow:visible;padding:18px 18px 4px;}
+.exp-modal.aec .aec-side{display:contents;}
+.exp-modal.aec .aec-side-scroll{overflow:visible;min-height:auto;padding:8px 18px 18px;}
+.exp-modal.aec .aec-side-ft{position:sticky;bottom:0;z-index:2;flex-direction:row;align-items:center;gap:10px;padding:12px 16px;background:#fff;border-top:1px solid #E5E5E5;box-shadow:0 -6px 16px rgba(0,0,0,.06);}
+.exp-modal.aec .aec-bar-total{display:flex;flex-direction:column;margin-right:auto;min-width:0;}
+.exp-modal.aec .aec-bar-total span{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#6C6C70;}
+.exp-modal.aec .aec-bar-total b{font-size:18px;color:#1A5C3A;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.exp-modal.aec .aec-btn-save{width:auto;padding:12px 16px;}
+.exp-modal.aec .aec-btn-cancel{width:auto;padding:10px 12px;order:-1;border:none;background:none;text-decoration:underline;text-underline-offset:3px;}
+.exp-modal.aec .aec-hd{padding:16px 18px 14px;}
+.exp-modal.aec .aec-tiles{grid-template-columns:repeat(2,minmax(0,1fr));}
+.exp-modal.aec .aec-row3{grid-template-columns:1fr 1fr;}
+.exp-modal.aec .aec-row3>.aec-field:last-child{grid-column:1 / -1;}
+}
+@media (max-width:420px){
+.exp-modal.aec .aec-sum{flex-direction:column;align-items:stretch;}
+.exp-modal.aec .aec-sum-in input{width:100%;}
+.exp-modal.aec .aec-row2{grid-template-columns:1fr;}
+.exp-modal.aec .aec-chip-lg{min-width:0;flex-basis:100%;}
+.exp-modal.aec .aec-btn-cancel{display:none;}
+}
 </style>
-<div id="addExpenseModal" class="exp-modal aer-scope">
-    <div class="exp-modal-box aer-box">
+<div id="addExpenseModal" class="exp-modal aec">
+    <div class="exp-modal-box aec-box">
         <form id="addExpenseForm">
             <!-- header -->
-            <div class="aer-hd">
-                <div class="aer-hd-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg></div>
-                <div class="aer-hd-txt">
-                    <div class="aer-title">Add an expense</div>
-                    <div class="aer-hd-sub">Log what you spent — we'll do the math.</div>
+            <div class="aec-hd">
+                <div class="aec-hd-ic"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8M8 11h8M8 15h5"/></svg></div>
+                <div class="aec-hd-txt">
+                    <div class="aec-title">Add an expense</div>
+                    <div class="aec-hd-sub">Fill in the form — the summary builds up as you go.</div>
                 </div>
-                <button type="button" class="aer-x" aria-label="Close" onclick="closeExpModal('addExpenseModal')">&times;</button>
+                <button type="button" class="aec-x" aria-label="Close" onclick="closeExpModal('addExpenseModal')">&times;</button>
             </div>
 
-            <!-- body -->
-            <div class="aer-body">
+            <!-- left: the form (keeps .aer-body — the pending-save lock disables every control in it) -->
+            <div class="aer-body aec-form">
                 <!-- A save that may already be on the server (js/expense-pending-save.js): shown — and
                      the form locked — until it is sent again exactly or cancelled; also while this
                      browser's storage is blocked or damaged (nothing new is sent then). A damaged save
@@ -4406,18 +4702,21 @@
                 </div>
                 <div id="expSplitPreview" style="display:none;"></div>
 
-                <!-- 2 · what -->
-                <div class="aer-step"><span class="aer-num">1</span><b>What did you buy?</b></div>
-                <div class="aer-fg">
-                    <label class="aer-lbl" for="expName">Item</label>
-                    <input class="aer-in" type="text" id="expName" required placeholder="e.g. Cement, tiles, steel bars">
+                <!-- what -->
+                <div class="aec-field">
+                    <label class="aec-q" for="expName">What did you buy?</label>
+                    <input class="aec-in" type="text" id="expName" required placeholder="e.g. Portland cement, 40 kg">
                 </div>
-                <div class="aer-fg" style="margin-bottom:24px;">
-                    <label class="aer-lbl" for="expCategory">Category <button type="button" onclick="toggleCatManager()" class="aer-catmgr">⚙ Manage</button></label>
-                    <div class="aer-selwrap">
-                        <select id="expCategory" aria-label="Category" required><option value="">Choose a category…</option></select>
-                        <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                <div class="aec-field">
+                    <div class="aec-q-row"><span class="aec-q" id="aecCatQ">Category</span><button type="button" class="aec-link" onclick="toggleCatManager()">Edit list</button></div>
+                    <div class="aec-sr"><select id="expCategory" aria-label="Category" required><option value="">Choose a category…</option></select></div>
+                    <div class="aec-tabs" id="aecCatTabs" style="display:none;">
+                        <button type="button" class="aec-tab" id="aecCatTabWorks" aria-pressed="true">Works</button>
+                        <button type="button" class="aec-tab" id="aecCatTabAdded" aria-pressed="false">Added</button>
                     </div>
+                    <div class="aec-catlist" id="aecCatList" role="radiogroup" aria-labelledby="aecCatQ"></div>
+                    <p class="aec-help" id="aecCatElse" style="display:none;"></p>
+                    <p class="aec-help" id="aecCatEmpty" style="display:none;">No categories yet — tap <b>Edit list</b> to add one.</p>
                     <div id="catManagerPanel" style="display:none;">
                         <div style="display:flex;gap:8px;align-items:center;margin-bottom:10px;">
                             <input type="text" id="catNameInput" placeholder="Category name…" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault();addCategory();}">
@@ -4428,175 +4727,208 @@
                     </div>
                 </div>
 
-                <!-- 3 · how much -->
-                <div class="aer-step"><span class="aer-num">2</span><b>How much did it cost?</b></div>
-                <div class="aer-row" style="margin-bottom:16px;">
-                    <div><label class="aer-lbl" for="expQty">Quantity</label><input class="aer-in aer-center" type="number" id="expQty" value="1" min="0.01" step="any" required></div>
-                    <div><label class="aer-lbl" for="expUnitCost">Price each (₱)</label><input class="aer-in aer-center" type="text" inputmode="decimal" id="expUnitCost" placeholder="0.00" oninput="fmtBudgetInput(this)"></div>
+                <!-- how many · price each · date bought -->
+                <div class="aec-row3">
+                    <div class="aec-field">
+                        <label class="aec-q" for="expQty">How many?</label>
+                        <div class="aec-stepper">
+                            <button type="button" id="aecQtyMinus" aria-label="One less">−</button>
+                            <input type="number" id="expQty" value="1" min="0.01" step="any" required>
+                            <button type="button" id="aecQtyPlus" aria-label="One more">+</button>
+                        </div>
+                    </div>
+                    <div class="aec-field">
+                        <label class="aec-q" for="expUnitCost">Price each</label>
+                        <div class="aec-money"><span>₱</span><input class="aec-in" type="text" inputmode="decimal" id="expUnitCost" placeholder="0.00" oninput="fmtBudgetInput(this)"></div>
+                    </div>
+                    <div class="aec-field">
+                        <label class="aec-q" for="expDate">Date bought</label>
+                        <input class="aec-in" type="date" id="expDate" aria-label="Date" required>
+                        <button type="button" class="aec-link aec-add-time" id="aecAddTime">+ Add the time</button>
+                        <div id="aecTimeWrap" style="display:none;margin-top:8px;"><input class="aec-in" type="time" id="expTime" aria-label="Time (optional)"></div>
+                    </div>
                 </div>
-                <div class="aer-total">
+                <div class="aec-sum">
                     <div>
-                        <div class="aer-total-lbl">Total</div>
-                        <div class="aer-total-sub">Quantity × price each</div>
+                        <label class="aec-q" for="expAmount">Total</label>
+                        <div class="aec-help">Different on the receipt? Type the real total.</div>
                     </div>
-                    <div class="aer-total-right">
-                        <span class="aer-peso">₱</span>
-                        <input type="text" inputmode="decimal" id="expAmount" class="aer-total-input" required placeholder="0" aria-label="Total amount">
+                    <div class="aec-sum-in"><span>₱</span><input type="text" inputmode="decimal" id="expAmount" required placeholder="0" aria-label="Total amount"></div>
+                </div>
+
+                <div class="aec-div"></div>
+
+                <!-- "Have you paid for it?" (WorkMate Stage 4, Q7): owner accounts and Buyer staff
+                     only — expenses-module.js shows it (_expSetupPaidNow). Staff without the Buyer
+                     switch never see it. Only this choice records a payment. -->
+                <div id="expPaidNowWrap" style="display:none;">
+                    <div class="aec-field">
+                        <span class="aec-q" id="aecPaidQ">Have you paid for it?</span>
+                        <div class="aec-sr"><select id="expPaidNow" onchange="expTogglePaidNow()">
+                            <option value="none">Not paid yet / record later</option>
+                            <option value="full">Paid in full</option>
+                            <option value="part">Paid part (deposit)</option>
+                        </select></div>
+                        <div class="aec-chips" id="aecPaidChips" role="group" aria-labelledby="aecPaidQ"></div>
+                        <p class="aec-help">Choose “Yes” only when the money has really been handed over.</p>
+                        <div id="expPaidAmountWrap" style="display:none;margin-top:14px;max-width:260px;">
+                            <label class="aec-q" for="expPaidAmount">Amount paid</label>
+                            <div class="aec-money"><span>₱</span><input class="aec-in" type="text" inputmode="decimal" id="expPaidAmount" placeholder="0.00"></div>
+                        </div>
                     </div>
                 </div>
 
-                <!-- 4 · proof -->
-                <div class="aer-step" style="margin-bottom:6px;"><span class="aer-num aer-num-mute">3</span><b>Add a photo of the receipt</b><span class="aer-opt">optional</span></div>
-                <div class="aer-hint" style="margin:0 0 14px 32px;">Snap any paper you have. You can add more later.</div>
-                <div class="doc-uploads">
-                    <label class="doc-upload" for="expDocPO">
-                        <span class="doc-upload-icon">PO</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Purchase order</span><span class="doc-upload-state" id="expDocPOState">Tap to attach</span></span>
-                        <input type="file" id="expDocPO" accept="image/*" data-doc-key="po" data-state-id="expDocPOState">
-                    </label>
-                    <label class="doc-upload" for="expDocDR">
-                        <span class="doc-upload-icon">DR</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Delivery receipt</span><span class="doc-upload-state" id="expDocDRState">Tap to attach</span></span>
-                        <input type="file" id="expDocDR" accept="image/*" data-doc-key="dr" data-state-id="expDocDRState">
-                    </label>
-                    <label class="doc-upload" for="expDocSI">
-                        <span class="doc-upload-icon">SI</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Supplier invoice</span><span class="doc-upload-state" id="expDocSIState">Tap to attach</span></span>
-                        <input type="file" id="expDocSI" accept="image/*" data-doc-key="si" data-state-id="expDocSIState">
-                    </label>
-                    <label class="doc-upload" for="expDocPR">
-                        <span class="doc-upload-icon">PR</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Payment receipt</span><span class="doc-upload-state" id="expDocPRState">Tap to attach</span></span>
-                        <input type="file" id="expDocPR" accept="image/*" data-doc-key="pay" data-state-id="expDocPRState">
-                    </label>
+                <!-- "How did you pay?" — everyone; the old "Paid with" list. It never records a payment. -->
+                <div class="aec-field">
+                    <span class="aec-q" id="aecMethodQ">How did you pay? <small>optional</small></span>
+                    <div class="aec-sr"><select id="expPaymentMethod" onchange="expTogglePaidNow()">
+                        <option value="">Not sure yet</option>
+                        <option value="Cash">Cash</option>
+                        <option value="GCash">GCash</option>
+                        <option value="Maya">Maya</option>
+                        <option value="Lalamove">Lalamove</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="BDO">BDO</option>
+                        <option value="BPI">BPI</option>
+                        <option value="Metrobank">Metrobank</option>
+                        <option value="Cheque">Cheque</option>
+                        <option value="Credit Card">Credit Card</option>
+                        <option value="Other">Other</option>
+                    </select></div>
+                    <div class="aec-chips" id="aecMethodChips" role="group" aria-labelledby="aecMethodQ"></div>
+                    <div class="aec-sub" id="aecMethodSub" style="display:none;">
+                        <span class="aec-sub-lbl" id="aecMethodSubLbl">Which bank?</span>
+                        <div class="aec-chips" id="aecMethodSubChips"></div>
+                    </div>
                 </div>
 
-                <!-- payment, date, notes — always open (owner, 27 Nov 2026: no fold-away
-                     "More details"); same heading as Edit Expense -->
-                <div class="aer-sec">Payment, date and notes</div>
-                <div id="expMoreDetails" style="padding:0 0 2px;">
-                    <div class="aer-row" style="margin-bottom:14px;">
+                <!-- Whose money: shown by expTogglePaidNow only while paying. "How" (expPaidHow) is
+                     no longer asked: it follows "How did you pay?" through _expPayHowOf. -->
+                <div class="aec-field" id="expPaidFromRow" style="display:none;">
+                    <span class="aec-q" id="aecFromQ">Whose money paid for it?</span>
+                    <div class="aec-sr"><select id="expPaidFrom" onchange="expTogglePaidNow()"></select></div>
+                    <div class="aec-chips" id="aecFromChips" role="group" aria-labelledby="aecFromQ"></div>
+                    <div hidden>
+                        <select id="expPaidHow" onchange="this.dataset.touched = '1'">
+                            <option value="cash">Cash</option>
+                            <option value="gcash">GCash</option>
+                            <option value="bank_transfer">Bank transfer</option>
+                            <option value="check">Check</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                </div>
+                <!-- Whose petty cash / own money: the main owner only (0102 — the server
+                     refuses anyone else); filled by _expSetupPaidNow, empty for everyone else. -->
+                <div class="aer-fg" id="expPaidPersonRow" style="display:none;">
+                    <span class="aec-q" id="aecPersonQ">Whose?</span>
+                    <div class="aec-sr"><select id="expPaidPerson"></select></div>
+                    <div class="aec-chips" id="aecPersonChips" role="group" aria-labelledby="aecPersonQ"></div>
+                </div>
+
+                <!-- Store: owner accounts and Buyer staff only (shown and hidden with expPaidNowWrap
+                     by js/add-expense-ui.js). -->
+                <div class="aec-field" id="aecStoreWrap" style="display:none;">
+                    <label class="aec-q" for="expSupplier">Store or supplier <small>optional</small></label>
+                    <input class="aec-in" type="text" id="expSupplier" list="expSupplierList" maxlength="200" placeholder="e.g. Wilcon Depot" autocomplete="off">
+                    <datalist id="expSupplierList"></datalist>
+                </div>
+
+                <div class="aec-div"></div>
+
+                <!-- proof -->
+                <div class="aec-field">
+                    <span class="aec-q">Receipt photos <small>optional — snap any paper you have</small></span>
+                    <div class="doc-uploads aec-tiles">
+                        <label class="doc-upload" for="expDocPO">
+                            <span class="doc-upload-icon">PO</span>
+                            <span class="doc-upload-body"><span class="doc-upload-title">Purchase order</span><span class="doc-upload-state" id="expDocPOState">Tap to attach</span></span>
+                            <input type="file" id="expDocPO" accept="image/*" data-doc-key="po" data-state-id="expDocPOState">
+                        </label>
+                        <label class="doc-upload" for="expDocDR">
+                            <span class="doc-upload-icon">DR</span>
+                            <span class="doc-upload-body"><span class="doc-upload-title">Delivery receipt</span><span class="doc-upload-state" id="expDocDRState">Tap to attach</span></span>
+                            <input type="file" id="expDocDR" accept="image/*" data-doc-key="dr" data-state-id="expDocDRState">
+                        </label>
+                        <label class="doc-upload" for="expDocSI">
+                            <span class="doc-upload-icon">SI</span>
+                            <span class="doc-upload-body"><span class="doc-upload-title">Supplier invoice</span><span class="doc-upload-state" id="expDocSIState">Tap to attach</span></span>
+                            <input type="file" id="expDocSI" accept="image/*" data-doc-key="si" data-state-id="expDocSIState">
+                        </label>
+                        <label class="doc-upload" for="expDocPR">
+                            <span class="doc-upload-icon">PR</span>
+                            <span class="doc-upload-body"><span class="doc-upload-title">Payment receipt</span><span class="doc-upload-state" id="expDocPRState">Tap to attach</span></span>
+                            <input type="file" id="expDocPR" accept="image/*" data-doc-key="pay" data-state-id="expDocPRState">
+                        </label>
+                    </div>
+                </div>
+                <div class="aec-field">
+                    <label class="aec-q" for="expNotes">Notes <small>optional</small></label>
+                    <textarea class="aec-in" id="expNotes" rows="2" placeholder="Anything worth remembering…"></textarea>
+                </div>
+                <label class="aer-inv">
+                    <input type="checkbox" id="expToInventory" onchange="expToggleInventoryFields()">
+                    <span>
+                        <span class="aer-inv-t">Also add this to inventory</span>
+                        <span class="aer-inv-s">Keep count of it as a stock item</span>
+                    </span>
+                </label>
+                <div id="expInventoryFields" style="display:none;padding-top:8px;">
+                    <div class="aec-row2" style="margin-bottom:8px;">
                         <div>
-                            <label class="aer-lbl" for="expPaymentMethod">Paid with</label>
-                            <div class="aer-selwrap">
-                                <select id="expPaymentMethod" onchange="expTogglePaidNow()">
-                                    <option value="">Not sure yet</option>
-                                    <option value="Cash">Cash</option>
-                                    <option value="GCash">GCash</option>
-                                    <option value="Maya">Maya</option>
-                                    <option value="Lalamove">Lalamove</option>
-                                    <option value="Bank Transfer">Bank Transfer</option>
-                                    <option value="BDO">BDO</option>
-                                    <option value="BPI">BPI</option>
-                                    <option value="Metrobank">Metrobank</option>
-                                    <option value="Cheque">Cheque</option>
-                                    <option value="Credit Card">Credit Card</option>
-                                    <option value="Other">Other</option>
-                                </select>
-                                <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                            </div>
+                            <label class="aec-q" for="expInvUnit">Unit</label>
+                            <select class="aec-in" id="expInvUnit" aria-label="Inventory unit">
+                                <option value="pcs">pcs</option>
+                                <option value="bag">bag</option>
+                                <option value="kg">kg</option>
+                                <option value="L">L</option>
+                                <option value="m">m</option>
+                                <option value="sqm">sq m</option>
+                                <option value="box">box</option>
+                                <option value="roll">roll</option>
+                                <option value="set">set</option>
+                                <option value="unit">unit</option>
+                            </select>
                         </div>
-                        <div>
-                            <label class="aer-lbl" for="expDate">Date <small>&amp; time</small></label>
-                            <div style="display:flex;gap:8px;">
-                                <input class="aer-in" type="date" id="expDate" aria-label="Date" required style="flex:1;min-width:0;">
-                                <input class="aer-in" type="time" id="expTime" aria-label="Time (optional)" style="flex:1;min-width:0;">
-                            </div>
-                        </div>
+                        <div><label class="aec-q" for="expInvMinStock">Min stock <small>optional</small></label><input class="aec-in" type="number" id="expInvMinStock" min="0" step="any" placeholder="0"></div>
                     </div>
-                    <!-- "Paid now?" + supplier (WorkMate Stage 4, Q7): owner accounts and Buyer staff
-                         only — expenses-module.js shows it (_expSetupPaidNow). Staff without the
-                         Buyer switch never see it. -->
-                    <div id="expPaidNowWrap" style="display:none;">
-                        <div class="aer-row" style="margin-bottom:14px;">
-                            <div>
-                                <label class="aer-lbl" for="expPaidNow">Paid now?</label>
-                                <div class="aer-selwrap">
-                                    <select id="expPaidNow" onchange="expTogglePaidNow()">
-                                        <option value="none">Not paid yet / record later</option>
-                                        <option value="full">Paid in full</option>
-                                        <option value="part">Paid part (deposit)</option>
-                                    </select>
-                                    <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                                </div>
-                            </div>
-                            <div id="expPaidAmountWrap" style="display:none;"><label class="aer-lbl" for="expPaidAmount">Amount paid (₱)</label><input class="aer-in" type="text" inputmode="decimal" id="expPaidAmount" placeholder="0.00"></div>
-                        </div>
-                        <div class="aer-row" id="expPaidFromRow" style="display:none;margin-bottom:14px;">
-                            <div>
-                                <label class="aer-lbl" for="expPaidFrom">Paid from</label>
-                                <div class="aer-selwrap"><select id="expPaidFrom" onchange="expTogglePaidNow()"></select><svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
-                            </div>
-                            <div>
-                                <label class="aer-lbl" for="expPaidHow">How</label>
-                                <div class="aer-selwrap">
-                                    <select id="expPaidHow" onchange="this.dataset.touched = '1'">
-                                        <option value="cash">Cash</option>
-                                        <option value="gcash">GCash</option>
-                                        <option value="bank_transfer">Bank transfer</option>
-                                        <option value="check">Check</option>
-                                        <option value="other">Other</option>
-                                    </select>
-                                    <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                                </div>
-                            </div>
-                        </div>
-                        <!-- Whose petty cash / own money: the main owner only (0102 — the server
-                             refuses anyone else); filled by _expSetupPaidNow, empty for everyone else. -->
-                        <div class="aer-fg" id="expPaidPersonRow" style="display:none;">
-                            <label class="aer-lbl" for="expPaidPerson">Whose money</label>
-                            <div class="aer-selwrap"><select id="expPaidPerson"></select><svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
-                        </div>
-                        <div class="aer-fg">
-                            <label class="aer-lbl" for="expSupplier">Supplier <small>— optional</small></label>
-                            <input class="aer-in" type="text" id="expSupplier" list="expSupplierList" maxlength="200" placeholder="e.g. Wilcon Depot" autocomplete="off">
-                            <datalist id="expSupplierList"></datalist>
-                        </div>
-                        <p style="font-size:12px;color:#8A8A8E;margin:-6px 2px 14px;">"Paid with" alone never marks it paid — choose <b>Paid in full</b> or <b>Paid part</b> to record the payment. A payment never changes Spent.</p>
-                    </div>
-                    <div class="aer-fg">
-                        <label class="aer-lbl" for="expNotes">Notes <small>— optional</small></label>
-                        <textarea id="expNotes" rows="2" placeholder="Anything worth remembering…"></textarea>
-                    </div>
-                    <label class="aer-inv">
-                        <input type="checkbox" id="expToInventory" onchange="expToggleInventoryFields()">
-                        <span>
-                            <span class="aer-inv-t">Also add this to inventory</span>
-                            <span class="aer-inv-s">Keep count of it as a stock item</span>
-                        </span>
-                    </label>
-                    <div id="expInventoryFields" style="display:none;padding-top:8px;">
-                        <div class="aer-row" style="margin-bottom:8px;">
-                            <div>
-                                <label class="aer-lbl" for="expInvUnit">Unit</label>
-                                <div class="aer-selwrap">
-                                    <select id="expInvUnit" aria-label="Inventory unit">
-                                        <option value="pcs">pcs</option>
-                                        <option value="bag">bag</option>
-                                        <option value="kg">kg</option>
-                                        <option value="L">L</option>
-                                        <option value="m">m</option>
-                                        <option value="sqm">sq m</option>
-                                        <option value="box">box</option>
-                                        <option value="roll">roll</option>
-                                        <option value="set">set</option>
-                                        <option value="unit">unit</option>
-                                    </select>
-                                    <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                                </div>
-                            </div>
-                            <div><label class="aer-lbl" for="expInvMinStock">Min stock <small>— optional</small></label><input class="aer-in" type="number" id="expInvMinStock" min="0" step="any" placeholder="0"></div>
-                        </div>
-                        <p style="font-size:12px;color:#8A8A8E;margin:0 2px 6px;">The <b>Quantity</b> above becomes the stock added. If an inventory item with the same name already exists, this quantity is added to it.</p>
-                    </div>
+                    <p class="aec-help" style="margin:0 2px 6px;">The <b>How many?</b> number becomes the stock added. If an inventory item with the same name already exists, it is added to it.</p>
                 </div>
             </div>
 
-            <!-- footer -->
-            <div class="aer-ft">
-                <button type="button" class="aer-btn-cancel" onclick="closeExpModal('addExpenseModal')">Cancel</button>
-                <button type="submit" id="addExpenseBtn" class="aer-btn-save" data-label="Save expense"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Save expense</button>
-            </div>
+            <!-- right: the live summary (js/add-expense-ui.js) and Save -->
+            <aside class="aec-side" aria-label="Summary of this expense">
+                <div class="aec-side-scroll">
+                    <div class="aec-card">
+                        <div class="aec-card-lbl">Your expense</div>
+                        <div class="aec-big" id="aecSumTotal">₱0.00</div>
+                        <div class="aec-unit" id="aecSumUnit"></div>
+                        <dl class="aec-dl">
+                            <div><dt>Item</dt><dd id="aecSumItem">—</dd></div>
+                            <div><dt>Category</dt><dd id="aecSumCat">—</dd></div>
+                            <div><dt>Bought</dt><dd id="aecSumDate">—</dd></div>
+                            <div id="aecSumStoreRow" style="display:none;"><dt>Store</dt><dd id="aecSumStore">—</dd></div>
+                            <div><dt>Payment</dt><dd><span class="aec-pay" id="aecSumPay">Not set</span></dd></div>
+                            <div><dt>Photos</dt><dd id="aecSumPhotos">0 of 4 added</dd></div>
+                        </dl>
+                    </div>
+                    <div class="aec-ready" id="aecReady">
+                        <div class="aec-ready-hd">Ready to save</div>
+                        <ul>
+                            <li id="aecChk-item">Item name</li>
+                            <li id="aecChk-category">Category</li>
+                            <li id="aecChk-total">Total above ₱0</li>
+                            <li id="aecChk-date">Date bought</li>
+                        </ul>
+                        <p class="aec-help">Photos and notes are optional.</p>
+                    </div>
+                </div>
+                <div class="aec-side-ft" id="aecBar">
+                    <div class="aec-bar-total"><span>Total</span><b id="aecBarTotal">₱0.00</b></div>
+                    <button type="submit" id="addExpenseBtn" class="aec-btn-save" data-label="Save expense"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Save expense</button>
+                    <button type="button" class="aec-btn-cancel" onclick="closeExpModal('addExpenseModal')">Cancel</button>
+                </div>
+            </aside>
         </form>
     </div>
 </div>
@@ -4826,219 +5158,241 @@
     </div>
 </div>
 
-<!-- Edit Expense — same look as "Add an expense" (reuses its .aer-scope styles above).
-     Every field id is unchanged: openEditExpenseModal / handleEditExpense /
-     _purSaveCorrection (expenses module) read them. -->
-<style>
-.aer-scope .eer-purchase{margin:0 0 22px;padding:14px 16px;border-radius:13px;background:#F4F8F5;border:1px solid #D5E6DA;}
-.aer-scope .eer-purchase-txt{font-size:12.5px;line-height:1.5;color:#3E5A49;margin:0 0 12px;}
-.aer-scope .eer-req{color:#b91c1c;}
-.aer-scope .eer-pay{padding:12px 14px;border:1.5px solid #EEEEEE;border-radius:11px;background:#FAFBFA;font-size:13.5px;color:#3A3A3C;}
-.aer-scope .eer-pay-state{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;}
-.aer-scope .eer-pay-pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:#EDEEEC;color:#6C6C70;}
-.aer-scope .eer-pay-pill.ok{background:#EAF2EC;color:#1A5C3A;}
-.aer-scope .eer-pay-pill.part{background:#FDF3E1;color:#8B6914;}
-.aer-scope .eer-pay-pill.bad{background:#FBEAEA;color:#B42318;}
-.aer-scope .eer-pay-detail{font-size:12.5px;color:#6C6C70;}
-.aer-scope .eer-pay-list{margin:8px 0 0;padding:0;list-style:none;}
-.aer-scope .eer-pay-list li{padding:6px 0;border-top:1px dashed #E5E5E5;font-size:13px;}
-.aer-scope .eer-pay-list li small{display:block;color:#8A8A8E;font-size:11.5px;margin-top:1px;}
-.aer-scope .eer-pay-hint{margin-top:8px;font-size:12px;color:#8A8A8E;}
-#editExpenseModal select:disabled{background:#F5F5F5;color:#6C6C70;cursor:not-allowed;}</style>
-<div id="editExpenseModal" class="exp-modal aer-scope">
-    <div class="exp-modal-box aer-box">
+<!-- Edit Expense — the same Option C look as Add (.aec styles above; spec §9 of
+     docs/superpowers/specs/2026-12-15-add-expense-redesign-design.md). Every field id is unchanged:
+     openEditExpenseModal / handleEditExpense / _purSaveCorrection / _editExpLoadPayment /
+     _editExpSetupPaidNow read them; js/add-expense-ui.js draws the buttons and the summary. -->
+<div id="editExpenseModal" class="exp-modal aec">
+    <div class="exp-modal-box aec-box">
         <form id="editExpenseForm">
             <!-- header -->
-            <div class="aer-hd">
-                <div class="aer-hd-ic"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></div>
-                <div class="aer-hd-txt">
-                    <div class="aer-title">Edit expense</div>
-                    <div class="aer-hd-sub">Fix what was recorded — we'll redo the math.</div>
+            <div class="aec-hd">
+                <div class="aec-hd-ic"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></svg></div>
+                <div class="aec-hd-txt">
+                    <div class="aec-title">Edit expense</div>
+                    <div class="aec-hd-sub">Fix what was recorded — the summary shows what will be saved.</div>
                 </div>
-                <button type="button" class="aer-x" aria-label="Close" onclick="closeExpModal('editExpenseModal')">&times;</button>
+                <button type="button" class="aec-x" aria-label="Close" onclick="closeExpModal('editExpenseModal')">&times;</button>
             </div>
 
-            <!-- body -->
-            <div class="aer-body">
+            <!-- left: the form -->
+            <div class="aer-body aec-form">
                 <!-- Purchase-made row only (openEditExpenseModal shows it): the reason is
                      required, so it comes first rather than below the optional notes. -->
                 <div class="eer-purchase" id="editExpReasonGroup" style="display:none;">
                     <p class="eer-purchase-txt">This expense came from a purchase. Your change is kept in its history and the billing periods are worked out again. A payment already recorded is not changed.</p>
-                    <label class="aer-lbl" for="editExpReason">Reason for the change <span class="eer-req">*</span><small id="editExpReasonPayHint" style="display:none;">— not needed if you only record a payment</small></label>
-                    <input class="aer-in" type="text" id="editExpReason" maxlength="500" placeholder="e.g. wrong amount on the receipt">
+                    <label class="aec-q" for="editExpReason">Reason for the change <span class="eer-req">*</span><small id="editExpReasonPayHint" style="display:none;">not needed if you only record a payment</small></label>
+                    <input class="aec-in" type="text" id="editExpReason" maxlength="500" placeholder="e.g. wrong amount on the receipt">
                 </div>
 
                 <!-- Hidden for a purchase-made row: the server picks its billing period. -->
-                <div class="aer-fg" id="editExpFundingGroup" style="margin-bottom:22px;">
-                    <label class="aer-lbl" for="editExpFundingSource">Billing period</label>
-                    <div class="aer-selwrap">
-                        <select id="editExpFundingSource" aria-label="Billing period"></select>
-                        <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                    </div>
+                <div class="aec-field" id="editExpFundingGroup">
+                    <label class="aec-q" for="editExpFundingSource">Billing period</label>
+                    <select class="aec-in" id="editExpFundingSource" aria-label="Billing period"></select>
                 </div>
 
-                <!-- 1 · what -->
-                <div class="aer-step"><span class="aer-num">1</span><b>What did you buy?</b></div>
-                <div class="aer-fg">
-                    <label class="aer-lbl" for="editExpName">Item</label>
-                    <input class="aer-in" type="text" id="editExpName" required placeholder="e.g. Cement, tiles, steel bars">
+                <!-- what -->
+                <div class="aec-field">
+                    <label class="aec-q" for="editExpName">What did you buy?</label>
+                    <input class="aec-in" type="text" id="editExpName" required placeholder="e.g. Portland cement, 40 kg">
                 </div>
-                <div class="aer-fg" style="margin-bottom:24px;">
-                    <label class="aer-lbl" for="editExpCategory">Category</label>
-                    <div class="aer-selwrap">
-                        <select id="editExpCategory" aria-label="Category" required><option value="">Choose a category…</option></select>
-                        <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                <div class="aec-field">
+                    <span class="aec-q" id="eecCatQ">Category</span>
+                    <div class="aec-sr"><select id="editExpCategory" aria-label="Category" required><option value="">Choose a category…</option></select></div>
+                    <div class="aec-tabs" id="eecCatTabs" style="display:none;">
+                        <button type="button" class="aec-tab" id="eecCatTabWorks" aria-pressed="true">Works</button>
+                        <button type="button" class="aec-tab" id="eecCatTabAdded" aria-pressed="false">Added</button>
                     </div>
+                    <div class="aec-catlist" id="eecCatList" role="radiogroup" aria-labelledby="eecCatQ"></div>
+                    <p class="aec-help" id="eecCatElse" style="display:none;"></p>
+                    <p class="aec-help" id="eecCatEmpty" style="display:none;">No categories yet — add one in Add an expense › Edit list.</p>
                 </div>
 
-                <!-- 2 · how much -->
-                <div class="aer-step"><span class="aer-num">2</span><b>How much did it cost?</b></div>
-                <div class="aer-row" style="margin-bottom:16px;">
-                    <div><label class="aer-lbl" for="editExpQty">Quantity</label><input class="aer-in aer-center" type="number" id="editExpQty" min="0.01" step="any" required></div>
-                    <div><label class="aer-lbl" for="editExpUnitCost">Price each (₱)</label><input class="aer-in aer-center" type="text" inputmode="decimal" id="editExpUnitCost" placeholder="0.00" oninput="fmtBudgetInput(this)"></div>
-                </div>
-                <div class="aer-total">
-                    <div>
-                        <div class="aer-total-lbl">Total</div>
-                        <div class="aer-total-sub">Quantity × price each</div>
-                    </div>
-                    <div class="aer-total-right">
-                        <span class="aer-peso">₱</span>
-                        <input type="text" inputmode="decimal" id="editExpAmount" class="aer-total-input" required placeholder="0" aria-label="Total amount">
-                    </div>
-                </div>
-
-                <!-- 3 · proof -->
-                <div class="aer-step" style="margin-bottom:6px;"><span class="aer-num aer-num-mute">3</span><b>Receipt photos</b><span class="aer-opt">optional</span></div>
-                <div class="aer-hint" style="margin:0 0 14px 32px;">Attach or replace one photo per type.</div>
-                <div class="doc-uploads">
-                    <label class="doc-upload" for="editExpDocPO">
-                        <span class="doc-upload-icon">PO</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Purchase order</span><span class="doc-upload-state" id="editExpDocPOState">Tap to attach</span></span>
-                        <input type="file" id="editExpDocPO" accept="image/*" data-doc-key="po" data-state-id="editExpDocPOState">
-                    </label>
-                    <label class="doc-upload" for="editExpDocDR">
-                        <span class="doc-upload-icon">DR</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Delivery receipt</span><span class="doc-upload-state" id="editExpDocDRState">Tap to attach</span></span>
-                        <input type="file" id="editExpDocDR" accept="image/*" data-doc-key="dr" data-state-id="editExpDocDRState">
-                    </label>
-                    <label class="doc-upload" for="editExpDocSI">
-                        <span class="doc-upload-icon">SI</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Supplier invoice</span><span class="doc-upload-state" id="editExpDocSIState">Tap to attach</span></span>
-                        <input type="file" id="editExpDocSI" accept="image/*" data-doc-key="si" data-state-id="editExpDocSIState">
-                    </label>
-                    <label class="doc-upload" for="editExpDocPR">
-                        <span class="doc-upload-icon">PR</span>
-                        <span class="doc-upload-body"><span class="doc-upload-title">Payment receipt</span><span class="doc-upload-state" id="editExpDocPRState">Tap to attach</span></span>
-                        <input type="file" id="editExpDocPR" accept="image/*" data-doc-key="pay" data-state-id="editExpDocPRState">
-                    </label>
-                </div>
-
-                <!-- payment, date, notes — always open (same heading as Add) -->
-                <div class="aer-sec">Payment, date and notes</div>
-                <div class="aer-row" style="margin-bottom:14px;">
-                    <div>
-                        <label class="aer-lbl" for="editExpPaymentMethod">Paid with</label>
-                        <div class="aer-selwrap">
-                            <select id="editExpPaymentMethod" onchange="editExpTogglePaidNow()">
-                                <option value="">Not sure yet</option>
-                                <option value="Cash">Cash</option>
-                                <option value="GCash">GCash</option>
-                                <option value="Maya">Maya</option>
-                                <option value="Lalamove">Lalamove</option>
-                                <option value="Bank Transfer">Bank Transfer</option>
-                                <option value="BDO">BDO</option>
-                                <option value="BPI">BPI</option>
-                                <option value="Metrobank">Metrobank</option>
-                                <option value="Cheque">Cheque</option>
-                                <option value="Credit Card">Credit Card</option>
-                                <option value="Other">Other</option>
-                            </select>
-                            <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                <!-- how many · price each · date bought -->
+                <div class="aec-row3">
+                    <div class="aec-field">
+                        <label class="aec-q" for="editExpQty">How many?</label>
+                        <div class="aec-stepper">
+                            <button type="button" id="eecQtyMinus" aria-label="One less">−</button>
+                            <input type="number" id="editExpQty" min="0.01" step="any" required>
+                            <button type="button" id="eecQtyPlus" aria-label="One more">+</button>
                         </div>
                     </div>
-                    <div>
-                        <label class="aer-lbl" for="editExpDate">Date <small>&amp; time</small></label>
-                        <div style="display:flex;gap:8px;">
-                            <input class="aer-in" type="date" id="editExpDate" aria-label="Date" required style="flex:1;min-width:0;">
-                            <input class="aer-in" type="time" id="editExpTime" aria-label="Time (optional)" style="flex:1;min-width:0;">
-                        </div>
+                    <div class="aec-field">
+                        <label class="aec-q" for="editExpUnitCost">Price each</label>
+                        <div class="aec-money"><span>₱</span><input class="aec-in" type="text" inputmode="decimal" id="editExpUnitCost" placeholder="0.00" oninput="fmtBudgetInput(this)"></div>
+                    </div>
+                    <div class="aec-field">
+                        <label class="aec-q" for="editExpDate">Date bought</label>
+                        <input class="aec-in" type="date" id="editExpDate" aria-label="Date" required>
+                        <button type="button" class="aec-link aec-add-time" id="eecAddTime">+ Add the time</button>
+                        <div id="eecTimeWrap" style="display:none;margin-top:8px;"><input class="aec-in" type="time" id="editExpTime" aria-label="Time (optional)"></div>
                     </div>
                 </div>
+                <div class="aec-sum">
+                    <div>
+                        <label class="aec-q" for="editExpAmount">Total</label>
+                        <div class="aec-help">Different on the receipt? Type the real total.</div>
+                    </div>
+                    <div class="aec-sum-in"><span>₱</span><input type="text" inputmode="decimal" id="editExpAmount" required placeholder="0" aria-label="Total amount"></div>
+                </div>
+
+                <div class="aec-div"></div>
+
                 <!-- Payment so far, read only: a purchase-made row, owner accounts only (like
                      Project Control's Unpaid / Paid tags). -->
-                <div class="aer-fg" id="editExpPayWrap" style="display:none;">
-                    <div class="aer-lbl">Payment so far <small>— read only</small></div>
+                <div class="aec-field" id="editExpPayWrap" style="display:none;">
+                    <span class="aec-q">Payment so far <small>read only</small></span>
                     <div class="eer-pay" id="editExpPayBox"></div>
                 </div>
-                <!-- "Paid now?" as in Add (owner, 27 Nov 2026): owner accounts, a purchase-made
+                <!-- "Have you paid for it?" (owner, 27 Nov 2026): owner accounts, a purchase-made
                      row that is Unpaid / Partially paid / not tracked — shown once its payment is
-                     read (_editExpSetupPaidNow). Only the person's own choice records a payment:
-                     after the edit is saved, pur_pay records it (a correction never carries one).
-                     Paid in full = what is left at the new total. -->
+                     read (_editExpSetupPaidNow). Only this choice records a payment: after the
+                     edit is saved, pur_pay records it (a correction never carries one). Paid in
+                     full = what is left at the new total. Already paid: locked on "Paid in full". -->
                 <div id="editExpPaidNowWrap" style="display:none;">
-                    <div class="aer-row" style="margin-bottom:14px;">
-                        <div>
-                            <label class="aer-lbl" for="editExpPaidNow">Paid now?</label>
-                            <div class="aer-selwrap">
-                                <select id="editExpPaidNow" onchange="editExpTogglePaidNow()">
-                                    <option value="none">Not paid yet / record later</option>
-                                    <option value="full">Paid in full</option>
-                                    <option value="part">Paid part (deposit)</option>
-                                </select>
-                                <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                            </div>
-                        </div>
-                        <div id="editExpPaidAmountWrap" style="display:none;"><label class="aer-lbl" for="editExpPaidAmount">Amount paid (₱)</label><input class="aer-in" type="text" inputmode="decimal" id="editExpPaidAmount" placeholder="0.00"></div>
-                    </div>
-                    <div class="aer-row" id="editExpPaidFromRow" style="display:none;margin-bottom:14px;">
-                        <div>
-                            <label class="aer-lbl" for="editExpPaidFrom">Paid from</label>
-                            <div class="aer-selwrap"><select id="editExpPaidFrom" onchange="editExpTogglePaidNow()"></select><svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
-                        </div>
-                        <div>
-                            <label class="aer-lbl" for="editExpPaidHow">How</label>
-                            <div class="aer-selwrap">
-                                <select id="editExpPaidHow" onchange="this.dataset.touched = '1'">
-                                    <option value="cash">Cash</option>
-                                    <option value="gcash">GCash</option>
-                                    <option value="bank_transfer">Bank transfer</option>
-                                    <option value="check">Check</option>
-                                    <option value="other">Other</option>
-                                </select>
-                                <svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
-                            </div>
+                    <div class="aec-field">
+                        <span class="aec-q" id="eecPaidQ">Have you paid for it?</span>
+                        <div class="aec-sr"><select id="editExpPaidNow" onchange="editExpTogglePaidNow()">
+                            <option value="none">Not paid yet / record later</option>
+                            <option value="full">Paid in full</option>
+                            <option value="part">Paid part (deposit)</option>
+                        </select></div>
+                        <div class="aec-chips" id="eecPaidChips" role="group" aria-labelledby="eecPaidQ"></div>
+                        <p class="aec-help" id="editExpPaidNowHint">Choose “Yes” only when the money has really been handed over.</p>
+                        <p class="aec-help" id="editExpPaidLockedNote" style="display:none;">Already paid — nothing left to pay. To change or void a payment, use Requests → Purchasing.</p>
+                        <div id="editExpPaidAmountWrap" style="display:none;margin-top:14px;max-width:260px;">
+                            <label class="aec-q" for="editExpPaidAmount">Amount paid</label>
+                            <div class="aec-money"><span>₱</span><input class="aec-in" type="text" inputmode="decimal" id="editExpPaidAmount" placeholder="0.00"></div>
                         </div>
                     </div>
-                    <div class="aer-row" id="editExpPaidOnRow" style="display:none;margin-bottom:14px;">
-                        <div><label class="aer-lbl" for="editExpPaidOn">Paid on</label><input class="aer-in" type="date" id="editExpPaidOn"></div>
-                        <!-- Whose petty cash / own money: the main owner only (0102). -->
-                        <div id="editExpPaidPersonWrap" style="display:none;">
-                            <label class="aer-lbl" for="editExpPaidPerson">Whose money</label>
-                            <div class="aer-selwrap"><select id="editExpPaidPerson"></select><svg class="aer-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></div>
-                        </div>
-                    </div>
-                    <p id="editExpPaidNowHint" style="font-size:12px;color:#8A8A8E;margin:-6px 2px 14px;">"Paid with" alone never marks it paid — choose <b>Paid in full</b> or <b>Paid part</b> to record the payment. A payment never changes Spent.</p>
-                    <!-- Already paid (or overpaid): shown locked on "Paid in full" (owner, 27 Nov 2026). -->
-                    <p id="editExpPaidLockedNote" style="display:none;font-size:12px;color:#8A8A8E;margin:-6px 2px 14px;">Already paid — nothing left to pay. To change or void a payment, use Requests → Purchasing.</p>
                 </div>
+
+                <!-- "How did you pay?" — everyone; the old "Paid with" list. It never records a payment. -->
+                <div class="aec-field">
+                    <span class="aec-q" id="eecMethodQ">How did you pay? <small>optional</small></span>
+                    <div class="aec-sr"><select id="editExpPaymentMethod" onchange="editExpTogglePaidNow()">
+                        <option value="">Not sure yet</option>
+                        <option value="Cash">Cash</option>
+                        <option value="GCash">GCash</option>
+                        <option value="Maya">Maya</option>
+                        <option value="Lalamove">Lalamove</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
+                        <option value="BDO">BDO</option>
+                        <option value="BPI">BPI</option>
+                        <option value="Metrobank">Metrobank</option>
+                        <option value="Cheque">Cheque</option>
+                        <option value="Credit Card">Credit Card</option>
+                        <option value="Other">Other</option>
+                    </select></div>
+                    <div class="aec-chips" id="eecMethodChips" role="group" aria-labelledby="eecMethodQ"></div>
+                    <div class="aec-sub" id="eecMethodSub" style="display:none;">
+                        <span class="aec-sub-lbl" id="eecMethodSubLbl">Which bank?</span>
+                        <div class="aec-chips" id="eecMethodSubChips"></div>
+                    </div>
+                </div>
+
+                <!-- Whose money and the day paid: shown by editExpTogglePaidNow only while paying.
+                     "How" (editExpPaidHow) follows "How did you pay?" through _expPayHowOf. -->
+                <div class="aec-field" id="editExpPaidFromRow" style="display:none;">
+                    <span class="aec-q" id="eecFromQ">Whose money paid for it?</span>
+                    <div class="aec-sr"><select id="editExpPaidFrom" onchange="editExpTogglePaidNow()"></select></div>
+                    <div class="aec-chips" id="eecFromChips" role="group" aria-labelledby="eecFromQ"></div>
+                    <div hidden>
+                        <select id="editExpPaidHow" onchange="this.dataset.touched = '1'">
+                            <option value="cash">Cash</option>
+                            <option value="gcash">GCash</option>
+                            <option value="bank_transfer">Bank transfer</option>
+                            <option value="check">Check</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="aec-field" id="editExpPaidOnRow" style="display:none;">
+                    <label class="aec-q" for="editExpPaidOn">Date paid</label>
+                    <input class="aec-in" type="date" id="editExpPaidOn" style="max-width:240px;">
+                    <!-- Whose petty cash / own money: the main owner only (0102). -->
+                    <div id="editExpPaidPersonWrap" style="display:none;position:relative;margin-top:20px;">
+                        <span class="aec-q" id="eecPersonQ">Whose?</span>
+                        <div class="aec-sr"><select id="editExpPaidPerson"></select></div>
+                        <div class="aec-chips" id="eecPersonChips" role="group" aria-labelledby="eecPersonQ"></div>
+                    </div>
+                </div>
+
                 <!-- Supplier: a purchase-made row only, for owner accounts and Buyer staff (as in
                      Add). The supplier lives on the purchase; openEditExpenseModal fills it. -->
-                <div class="aer-fg" id="editExpSupplierWrap" style="display:none;">
-                    <label class="aer-lbl" for="editExpSupplier">Supplier <small>— optional</small></label>
-                    <input class="aer-in" type="text" id="editExpSupplier" list="expSupplierList" maxlength="200" placeholder="e.g. Wilcon Depot" autocomplete="off">
+                <div class="aec-field" id="editExpSupplierWrap" style="display:none;">
+                    <label class="aec-q" for="editExpSupplier">Store or supplier <small>optional</small></label>
+                    <input class="aec-in" type="text" id="editExpSupplier" list="expSupplierList" maxlength="200" placeholder="e.g. Wilcon Depot" autocomplete="off">
                 </div>
-                <div class="aer-fg">
-                    <label class="aer-lbl" for="editExpNotes">Notes <small>— optional</small></label>
-                    <textarea id="editExpNotes" rows="2" placeholder="Anything worth remembering…"></textarea>
+
+                <div class="aec-div"></div>
+
+                <!-- proof -->
+                <div class="aec-field">
+                    <span class="aec-q">Receipt photos <small>optional — tap one to attach or replace it</small></span>
+                    <div class="doc-uploads aec-tiles">
+                        <label class="doc-upload" for="editExpDocPO">
+                            <span class="doc-upload-icon">PO</span>
+                            <span class="doc-upload-body"><span class="doc-upload-title">Purchase order</span><span class="doc-upload-state" id="editExpDocPOState">Tap to attach</span></span>
+                            <input type="file" id="editExpDocPO" accept="image/*" data-doc-key="po" data-state-id="editExpDocPOState">
+                        </label>
+                        <label class="doc-upload" for="editExpDocDR">
+                            <span class="doc-upload-icon">DR</span>
+                            <span class="doc-upload-body"><span class="doc-upload-title">Delivery receipt</span><span class="doc-upload-state" id="editExpDocDRState">Tap to attach</span></span>
+                            <input type="file" id="editExpDocDR" accept="image/*" data-doc-key="dr" data-state-id="editExpDocDRState">
+                        </label>
+                        <label class="doc-upload" for="editExpDocSI">
+                            <span class="doc-upload-icon">SI</span>
+                            <span class="doc-upload-body"><span class="doc-upload-title">Supplier invoice</span><span class="doc-upload-state" id="editExpDocSIState">Tap to attach</span></span>
+                            <input type="file" id="editExpDocSI" accept="image/*" data-doc-key="si" data-state-id="editExpDocSIState">
+                        </label>
+                        <label class="doc-upload" for="editExpDocPR">
+                            <span class="doc-upload-icon">PR</span>
+                            <span class="doc-upload-body"><span class="doc-upload-title">Payment receipt</span><span class="doc-upload-state" id="editExpDocPRState">Tap to attach</span></span>
+                            <input type="file" id="editExpDocPR" accept="image/*" data-doc-key="pay" data-state-id="editExpDocPRState">
+                        </label>
+                    </div>
+                </div>
+                <div class="aec-field">
+                    <label class="aec-q" for="editExpNotes">Notes <small>optional</small></label>
+                    <textarea class="aec-in" id="editExpNotes" rows="2" placeholder="Anything worth remembering…"></textarea>
                 </div>
             </div>
 
-            <!-- footer -->
-            <div class="aer-ft">
-                <button type="button" class="aer-btn-cancel" onclick="closeExpModal('editExpenseModal')">Cancel</button>
-                <button type="submit" id="editExpenseBtn" class="aer-btn-save" data-label="Save changes"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Save changes</button>
-            </div>
+            <!-- right: the live summary (js/add-expense-ui.js) and Save -->
+            <aside class="aec-side" aria-label="Summary of this expense">
+                <div class="aec-side-scroll">
+                    <div class="aec-card">
+                        <div class="aec-card-lbl">This expense</div>
+                        <div class="aec-big" id="eecSumTotal">₱0.00</div>
+                        <div class="aec-unit" id="eecSumUnit"></div>
+                        <dl class="aec-dl">
+                            <div><dt>Item</dt><dd id="eecSumItem">—</dd></div>
+                            <div><dt>Category</dt><dd id="eecSumCat">—</dd></div>
+                            <div><dt>Bought</dt><dd id="eecSumDate">—</dd></div>
+                            <div id="eecSumStoreRow" style="display:none;"><dt>Store</dt><dd id="eecSumStore">—</dd></div>
+                            <div><dt>Payment</dt><dd><span class="aec-pay" id="eecSumPay">Not set</span></dd></div>
+                            <div><dt>Photos</dt><dd id="eecSumPhotos">0 of 4 added</dd></div>
+                        </dl>
+                    </div>
+                    <div class="aec-ready" id="eecReady">
+                        <div class="aec-ready-hd">Ready to save</div>
+                        <ul>
+                            <li id="eecChk-item">Item name</li>
+                            <li id="eecChk-category">Category</li>
+                            <li id="eecChk-total">Total above ₱0</li>
+                            <li id="eecChk-date">Date bought</li>
+                        </ul>
+                        <p class="aec-help">Photos and notes are optional.</p>
+                    </div>
+                </div>
+                <div class="aec-side-ft">
+                    <div class="aec-bar-total"><span>Total</span><b id="eecBarTotal">₱0.00</b></div>
+                    <button type="submit" id="editExpenseBtn" class="aec-btn-save" data-label="Save changes"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Save changes</button>
+                    <button type="button" class="aec-btn-cancel" onclick="closeExpModal('editExpenseModal')">Cancel</button>
+                </div>
+            </aside>
         </form>
     </div>
 </div>
@@ -5659,19 +6013,20 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="js/supabase-config.js?v=20261023a"></script>
 <script src="js/billing-allocation.js"></script>
-<script src="js/project-finance.js?v=20261114c"></script>
+<script src="js/project-finance.js?v=20261220b"></script>
 <script src="js/booking.js"></script>
 <!-- ?v= is a cache-buster, same convention as expenses-module.js below. Bump
      it whenever a change to this file must reach an already-open browser —
      admin.js carries PRIMARY_NAV, so a stale copy silently hides new tabs. -->
 <script src="js/admin.js?v=20261129a"></script>
 <script src="js/print-utils.js?v=20261114c"></script>
-<script src="js/receipt-storage.js?v=20261118a"></script>
+<script src="js/receipt-storage.js?v=20261220a"></script>
 <script src="js/expense-split-rows.js?v=20261028a"></script>
 <script src="js/expense-pending-save.js?v=20261031a"></script>
 <script src="js/linked-labor.js?v=20261117a"></script>
 <script src="js/petty-cash-pick.js?v=20261126a"></script>
-<script src="js/expenses-module.js?v=20261210a"></script>
+<script src="js/expenses-module.js?v=20261220e"></script>
+<script src="js/add-expense-ui.js?v=20261215e"></script>
 <script src="js/overhead-module.js?v=20261126a"></script>
 <script src="js/pc-expense-reports.js?v=20261204a"></script>
 <script src="js/reimbursement-module.js?v=20261213a"></script>
@@ -5681,13 +6036,14 @@
 <script src="js/attendance-admin.js?v=20261116c"></script>
 <script src="js/app-updates-admin.js?v=20261116c"></script>
 <!-- The shared split-view frame + NavCounts; before every screen that uses it. -->
-<script src="js/split-view.js?v=20261201b"></script>
+<script src="js/split-view.js?v=20261214a"></script>
 <script src="js/weekly-report-data.js?v=20261123b"></script>
 <script src="js/weekly-report-print.js?v=20261123b"></script>
 <script src="js/weekly-report-admin.js?v=20261123b"></script>
-<script src="js/requests-admin-core.js?v=20261210a"></script>
-<script src="js/requests-admin-queue.js?v=20261125a"></script>
-<script src="js/requests-admin-detail.js?v=20261210a"></script>
+<script src="js/requests-admin-core.js?v=20261214a"></script>
+<script src="js/requests-admin-queue.js?v=20261214a"></script>
+<script src="js/requests-admin-detail.js?v=20261214a"></script>
+<script src="js/requests-admin-new.js?v=20261219a"></script>
 <script src="js/requests-admin-setup.js?v=20261129a"></script>
 <script src="js/requests-admin-history.js?v=20261116b"></script>
 <script src="js/requests-admin-gallery.js?v=20261116b"></script>
@@ -5695,20 +6051,21 @@
 <script src="js/work-readiness-page.js?v=20261201a"></script>
 <script src="js/work-readiness-screen.js?v=20261201b"></script>
 <script src="js/work-readiness-setup.js?v=20261201d"></script>
-<script src="js/purchasing-admin-core.js?v=20261209a"></script>
+<script src="js/purchasing-admin-core.js?v=20261217a"></script>
 <script src="js/purchasing-admin-list.js?v=20261129a"></script>
 <script src="js/purchasing-admin-record.js?v=20261210b"></script>
 <script src="js/purchasing-admin-purchases.js?v=20261210c"></script>
 <script src="js/purchasing-admin-pay.js?v=20261210b"></script>
-<script src="js/purchasing-admin-cash.js?v=20261210c"></script>
-<!-- Petty cash Download PDF (9 Dec 2026). After purchasing-admin-cash.js, whose Daily report has the button. Read only. -->
-<script src="js/petty-cash-pdf.js?v=20261209a"></script>
+<script src="js/purchasing-admin-cash.js?v=20261217d"></script>
+<!-- Petty cash Download PDF (9 Dec 2026; since 17 Dec voided entries left out, balance section = the summary card lines). After purchasing-admin-cash.js, whose Daily report has the button. Calls nothing on the server. -->
+<script src="js/petty-cash-pdf.js?v=20261217c"></script>
 <script src="js/stock-admin.js?v=20261116b"></script>
 <script src="js/stock-cost-admin.js?v=20261125b"></script>
 <script src="js/reconciliation-admin.js?v=20261210a"></script>
 <script src="js/tools-admin.js?v=20261116b"></script>
-<script src="js/materials-quotation-core.js?v=20261210a"></script>
-<script src="js/materials-quotation.js?v=20261210a"></script>
+<script src="js/materials-quotation-core.js?v=20261219a"></script>
+<script src="js/materials-quotation-pdf.js?v=20261219a"></script>
+<script src="js/materials-quotation.js?v=20261219a"></script>
 <script src="js/site-report-core.js?v=20261209c"></script>
 <script src="js/site-report-data.js?v=20261208d"></script>
 <script src="js/site-report-phone.js?v=20261209c"></script>
@@ -5719,17 +6076,17 @@
 <script src="js/workplan-admin-task.js?v=20261116b"></script>
 <script src="js/workplan-admin-meetings.js?v=20261116b"></script>
 <script src="js/quotation-print.js"></script>
-<script src="js/user-navigator.js?v=20261104a"></script>
+<script src="js/user-navigator.js?v=20261219a"></script>
 <script src="js/client-accounts.js"></script>
 <script src="js/payment-requests.js"></script>
 <script src="js/invoice-module.js?v=20261126a"></script>
 <script src="js/labor-invoice-module.js"></script>
-<script src="js/billing-receipts.js?v=20261214c"></script>
+<script src="js/billing-receipts.js?v=20261220f"></script>
 <!-- PM Billing Request + Acknowledgement Receipts (0116). After billing-receipts.js, whose page and dialogs it reuses. -->
-<script src="js/pm-billing-docs.js?v=20261214a"></script>
+<script src="js/pm-billing-docs.js?v=20261219b"></script>
 <script src="js/pm-sharing.js?v=20261031a"></script>
 <script src="js/dacs-loader.js?v=20261211a"></script>
-<script src="js/pm-admin.js?v=20261214a"></script>
+<script src="js/pm-admin.js?v=20261219g"></script>
 <script src="js/pm-report-print.js?v=20260915a"></script>
 <script src="js/expense-inbox.js"></script>
 <script src="js/push-notify.js"></script>
@@ -5739,7 +6096,7 @@
      the closeout still works if this file is missing. -->
 <script src="js/warranty-fund.js?v=20261103a"></script>
 <script src="js/termination-requests.js?v=20260803f"></script>
-<script src="js/pm-sharing-dashboard.js?v=20261031a"></script>
+<script src="js/pm-sharing-dashboard.js?v=20261220b"></script>
 <!-- PM sharing personal items (0110). After pm-sharing.js and receipt-storage.js. -->
 <script src="js/pm-sharing-items.js?v=20261031a"></script>
 <!-- Worker Cash Advances (0100). After pm-admin.js: the screen borrows its
@@ -6425,7 +6782,7 @@
     </div>
     <div class="pm-modal-body">
       <div style="font-size:12.5px;color:#6b7280;background:#f9fafb;border:1px solid #eef0f2;border-radius:8px;padding:10px 12px;margin-bottom:14px;">
-        Record a payment the client made <strong>directly</strong> (cash, bank transfer, GCash) without using the website. It's saved as a completed client payment.
+        Record a payment the client made <strong>directly</strong> (BDO, GCash, cash or cheque) without using the website. It's saved as a completed client payment.
       </div>
       <div class="pm-form-row pm-two-col">
         <div class="pm-form-group">
@@ -6439,9 +6796,20 @@
           <div class="pm-field-err" id="err-pmAddPayAmount"></div>
         </div>
       </div>
+      <!-- 0141: how the client paid, saved on the payment; the receipt prints it. Nothing picked at first. -->
       <div class="pm-form-group">
-        <label class="pm-field-label">Reference no. (optional)</label>
-        <input type="text" id="pmAddPayRef" class="pm-input" placeholder="e.g. GCash / bank reference, OR number">
+        <span class="pm-field-label" id="pmAddPayMethodLabel">Payment method <span class="pm-req">*</span></span>
+        <div class="pm-pay-methods" role="radiogroup" aria-labelledby="pmAddPayMethodLabel">
+          <label class="pm-pay-method" for="pmAddPayMethod-bdo"><input type="radio" name="pmAddPayMethod" id="pmAddPayMethod-bdo" value="bdo"><span>BDO</span></label>
+          <label class="pm-pay-method" for="pmAddPayMethod-gcash"><input type="radio" name="pmAddPayMethod" id="pmAddPayMethod-gcash" value="gcash"><span>GCash</span></label>
+          <label class="pm-pay-method" for="pmAddPayMethod-cash"><input type="radio" name="pmAddPayMethod" id="pmAddPayMethod-cash" value="cash"><span>Cash</span></label>
+          <label class="pm-pay-method" for="pmAddPayMethod-cheque"><input type="radio" name="pmAddPayMethod" id="pmAddPayMethod-cheque" value="cheque"><span>Cheque</span></label>
+        </div>
+        <div class="pm-field-err" id="err-pmAddPayMethod"></div>
+      </div>
+      <div class="pm-form-group">
+        <label class="pm-field-label" for="pmAddPayRef">Reference / Cheque no. (optional)</label>
+        <input type="text" id="pmAddPayRef" class="pm-input" placeholder="e.g. bank or GCash reference, cheque number">
       </div>
       <div class="pm-form-group">
         <label class="pm-field-label">Notes (optional)</label>

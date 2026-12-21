@@ -343,8 +343,12 @@ function mapMonthlyProject(d) {
     year: d.year || "",
     monthlyBudget: Number(d.monthlyBudget) || 0,
     billingNumber: Number(d.billingNumber) || 0,
-    fundingType: d.fundingType || ""
+    fundingType: d.fundingType || "",
     // 'president' = cover-expense period
+    partialNo: Number(d.partialNo) || 0,
+    // 1, 2, … = a downpayment after the project's first (pfNumberDownpayments)
+    payment: d.payment || null
+    // 0142/0143: { method, bank, reference, receiptPath } of a client billing; owner only, null = not recorded
   };
 }
 // Project Overhead is ONE bucket: the support people (coordinator, site
@@ -620,6 +624,7 @@ const FUNDING_LBLS = { mobilization: "Mobilization", downpayment: "Downpayment",
 function _pcBillingName(p) {
   const base = FUNDING_LBLS[(p || {}).fundingType] || "Billing Period";
   const n = Number((p || {}).billingNumber) || 0;
+  if (p && p.fundingType === "downpayment") return pfDownpaymentName(p);   // js/project-finance.js
   return p && p.fundingType === "progress" && n > 0 ? base + " #" + n : base;
 }
 // The month/year the billing was raised — context under the name, never the name.
@@ -1824,7 +1829,7 @@ function _pcBillingRequestHTML(project, periods, request) {
   // Client billing periods only: each billing's amount and the total allocated. No spending on this page.
   const rows = periods.filter(p => p.fundingType !== "president").slice().sort((a, b) =>
     (Number(a.year) || 0) - (Number(b.year) || 0) || monthNames.indexOf(a.month) - monthNames.indexOf(b.month)
-    || (Number(a.billingNumber) || 0) - (Number(b.billingNumber) || 0))
+    || (Number(a.billingNumber) || 0) - (Number(b.billingNumber) || 0) || (Number(a.partialNo) || 0) - (Number(b.partialNo) || 0))
     .map(p => ({ name: _pcBillingName(p), when: _pcBillingWhen(p), budget: Number(p.monthlyBudget) || 0 }));
   if (!rows.length) throw new Error("No client billing periods are available.");
   const allocated = rows.reduce((sum, p) => sum + p.budget, 0);
@@ -1951,6 +1956,44 @@ async function _pcPrintBillingRequest(project, percent, preparedBy, company) {
     console.error("Billing request", error);
   }
 }
+// The Overall Billing Acknowledgement button (Proof of Payments): reads the contract amount first,
+// so the page can print each billing's share of it (owner, 20 Dec 2026). No contract: no percentages.
+// Also how each billing was paid (0142 / 0143), read fresh so an edit made a moment ago is on the page.
+async function _pcOpenOverall(project) {
+  if (window.currentUserRole !== "owner" || !window.BillingReceipts) return;
+  let contract = 0;
+  const payments = {};
+  try {
+    const [doc, folder] = await Promise.all(["folderBudgets", "folders"].map(name => db.collection(name).doc(project.id).get()));
+    contract = doc.exists ? Number(doc.data().totalBudget) || 0 : 0;
+    const uid = folder.exists ? folder.data().userId : "";
+    if (!uid) throw new Error("Project is no longer available.");
+    const budgets = await db.collection("projectBudgets").where("userId", "==", uid).get();
+    budgets.docs.forEach(d => { const pay = window.bpPaymentOf(d.data()); if (pay) payments[d.id] = pay; });
+  } catch (error) {
+    window.alert("Could not read the contract amount and the payments. Please refresh and try again.");
+    console.error("Overall billing acknowledgement", error);
+    return;
+  }
+  if (window.currentUserRole !== "owner") return;
+  window.BillingReceipts.openOverall(project, contract, payments);
+}
+// The Acknowledgement Receipt button: reads how this billing was paid (0142 / 0143) first, so the
+// window can show it and start with its reference. The server copies it onto the receipt itself (0146).
+async function _pcOpenReceipt(project, periodId) {
+  if (window.currentUserRole !== "owner" || !window.BillingReceipts) return;
+  let pay = null;
+  try {
+    const budget = await db.collection("projectBudgets").doc(periodId).get();
+    if (budget.exists) pay = window.bpPaymentOf(budget.data());
+  } catch (error) {
+    window.alert("Could not read how this billing was paid. Please refresh and try again.");
+    console.error("Acknowledgement receipt", error);
+    return;
+  }
+  if (window.currentUserRole !== "owner") return;
+  window.BillingReceipts.openReceipt(project, periodId, pay);
+}
 // The Billing Request button: set the percentage of the contract first, then open the page.
 async function _pcStartBillingRequest(project, totalAllocated) {
   if (window.currentUserRole !== "owner") return;
@@ -2018,11 +2061,12 @@ function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, ov
       cover, budget, mat, lab, ovh, totalCost, remain, noBudget, spentPct,
       healthCls: band.cls, healthLabel: band.label, barClr: band.color,
       tileTop: monthIndex(m) >= 0 ? String(m.month).slice(0, 3).toUpperCase() : null, tileBottom: m.year ? String(m.year) : "",
-      sortKey: (Number(m.year) || 0) * 100 + monthIndex(m) + 1, billingNumber: Number(m.billingNumber) || 0,
+      sortKey: (Number(m.year) || 0) * 100 + monthIndex(m) + 1, billingNumber: Number(m.billingNumber) || 0, partialNo: Number(m.partialNo) || 0,
+      payment: owner && !cover ? m.payment || null : null,
       view: owner && !cover ? pcPeriodAllocationView(budget, (allocationMap || {})[m.id], actual.directActual, actual.indirectActual) : null,
       expCount: expensesRaw.filter(e => e.projectId === m.id).length,
       payCount: payrollRaw.filter(p => p.projectId === m.id).length };
-  }).sort((a, b) => b.sortKey - a.sortKey || b.billingNumber - a.billingNumber || b.label.localeCompare(a.label));
+  }).sort((a, b) => b.sortKey - a.sortKey || b.billingNumber - a.billingNumber || b.partialNo - a.partialNo || b.label.localeCompare(a.label));
   const totalAllocated = cards.reduce((sum, c) => sum + c.budget, 0);
   // A purchase on a project with NO billing period (0096) belongs to no card,
   // but it is spent: it counts in Total Spent and is named below the cards.
@@ -2106,6 +2150,15 @@ function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, ov
       h("p", { className: "pc-bp-alloc-text" }, icInfo, h("span", null, h("strong", null, "Allocation not configured."),
         " Apply Policy to split this billing's fund — by default 70% Direct, 20% Indirect and 10% Target Margin Reserve.")),
       h("button", { type: "button", className: "pc-btn-ghost", onClick: () => { if (window.currentUserRole === "owner") openEdit(c.id); } }, Ico.plus, " Apply Policy"));
+  // 0142: how the client paid this billing — words and a link, never an amount.
+  const paid = c => {
+    const pay = c.payment;
+    if (!pay) return null;
+    const method = pay.method && window.bpPayMethodLabel ? window.bpPayMethodLabel(pay.method, pay.bank) : "";
+    const words = [method && "Paid via " + method, pay.reference && "Ref. " + pay.reference].filter(Boolean).join(" · ");
+    return h("div", { className: "pc-bp-paid" }, h("span", null, words || "Payment receipt"),
+      pay.receiptPath && window.DacsReceipts && h("a", { href: window.DacsReceipts.publicUrl(pay.receiptPath), target: "_blank", rel: "noopener", "aria-label": "View receipt of " + c.label }, "View receipt"));
+  };
   const card = c => h("article", { key: c.id, className: "pc-period-card", "data-kind": c.cover ? "cover" : "client" },
     h("div", { className: "pc-period-head" },
       h("div", { className: "pc-bp-tile", "aria-hidden": "true" },
@@ -2118,6 +2171,7 @@ function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, ov
         h("button", { className: "pc-row-icon pc-row-icon-danger", title: "Delete period", "aria-label": "Delete " + c.label, onClick: () => openDelete(c.id) }, Ico.trash))),
     owner && h("div", { className: "pc-bp-body" },
       lead(c),
+      paid(c),
       h("div", { className: "pc-bp-chips" },
         !c.cover && chip("Spent", c.totalCost),
         chip("Materials", c.mat),
@@ -2127,7 +2181,7 @@ function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, ov
     h("div", { className: "pc-bp-foot" },
       h("span", { className: "pc-period-meta" }, c.expCount + " expense" + (c.expCount !== 1 ? "s" : "") + " · " + c.payCount + " payroll entr" + (c.payCount !== 1 ? "ies" : "y")),
       owner && !c.cover && h("div", { className: "pc-bp-actions" },
-        h("button", { type: "button", className: "pc-btn-ghost", onClick: () => window.BillingReceipts && window.BillingReceipts.openReceipt(project, c.id) }, Ico.doc, "Acknowledgement Receipt"),
+        h("button", { type: "button", className: "pc-btn-ghost", onClick: () => _pcOpenReceipt(project, c.id) }, Ico.doc, "Acknowledgement Receipt"),
         h("button", { type: "button", className: "pc-btn-ghost pc-allocation-history-button", onClick: () => { if (window.currentUserRole === "owner") setHistoryId(c.id); } }, icHistory, "Allocation History"))));
   return h("section", { className: "drill pc-bp" },
     h("button", { className: "back-btn", onClick: onBack }, Ico.arrowL, " Back to Project Control"),
@@ -2136,7 +2190,7 @@ function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, ov
         h("div", { className: "pc-bp-eyebrow" }, project.name, project.code ? " · " + project.code : ""),
         h("h2", null, "Billing Periods")),
       h("div", { className: "pc-bp-head-actions" },
-        owner && clientCount > 0 && h("button", { type: "button", className: "pc-btn-ghost", onClick: () => window.BillingReceipts && window.BillingReceipts.openOverall(project) }, Ico.doc, "Overall Billing Acknowledgement"),
+        owner && clientCount > 0 && h("button", { type: "button", className: "pc-btn-ghost", onClick: () => _pcOpenOverall(project) }, Ico.doc, "Overall Billing Acknowledgement"),
         owner && clientCount > 0 && h("button", { type: "button", className: "pc-btn-ghost", onClick: () => _pcStartBillingRequest(project, totalAllocated) }, icPrint, "Billing Request"),
         !_staff() && h("button", { className: "btn-primary", onClick: openCreate }, Ico.plus, " New Billing Period"))),
     owner && h("div", { className: "pc-bp-stats" },
@@ -4459,6 +4513,7 @@ function PortalApp() {
   const [additionalWorksRaw, setAdditionalWorksRaw] = React.useState([]);
   const folderBudgetRef = React.useRef({});
   const projectBudgetRef = React.useRef({});
+  const projectPaymentRef = React.useRef({});
   const allocationPolicyRef = React.useRef({});
   const allocationRef = React.useRef({});
   const [allocationMap, setAllocationMap] = React.useState({});
@@ -4550,7 +4605,7 @@ function PortalApp() {
       ),
       db.collection("projects").where("userId", "==", dataUid).onSnapshot(
         (s) => {
-          setMonthsRaw(s.docs.map((d) => ({ id: d.id, ...d.data(), monthlyBudget: projectBudgetRef.current[d.id] || 0, ...(isOwner ? { allocationPolicy: d.data().fundingType === "president" ? null : allocationRef.current[d.id] || null } : {}) })));
+          setMonthsRaw(pfNumberDownpayments(s.docs.map((d) => ({ id: d.id, ...d.data(), monthlyBudget: projectBudgetRef.current[d.id] || 0, payment: projectPaymentRef.current[d.id] || null, ...(isOwner ? { allocationPolicy: d.data().fundingType === "president" ? null : allocationRef.current[d.id] || null } : {}) }))));
           onAny();
         },
         onErr
@@ -4631,12 +4686,14 @@ function PortalApp() {
       }, () => {
       }),
       db.collection("projectBudgets").where("userId", "==", dataUid).onSnapshot((s) => {
-        const m = {};
+        const m = {}, pay = {};
         s.docs.forEach((d) => {
           m[d.id] = d.data().monthlyBudget || 0;
+          pay[d.id] = typeof window.bpPaymentOf === "function" ? window.bpPaymentOf(d.data()) : null;
         });
         projectBudgetRef.current = m;
-        setMonthsRaw((prev) => prev.map((p) => ({ ...p, monthlyBudget: m[p.id] || 0 })));
+        projectPaymentRef.current = pay;
+        setMonthsRaw((prev) => prev.map((p) => ({ ...p, monthlyBudget: m[p.id] || 0, payment: pay[p.id] || null })));
       }, () => {
       }),
       db.collection("overheadExpenses").where("userId", "==", dataUid).onSnapshot((s) => {

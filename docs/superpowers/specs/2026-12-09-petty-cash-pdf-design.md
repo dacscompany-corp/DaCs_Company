@@ -136,3 +136,28 @@ the green band ("Today · Saturday 21 Nov" or "Friday 20 Nov", "Spent ₱X").
   instead of making a PDF of one-line guesses; one unreadable purchase is still one line with a note.
 - Pages are drawn one at a time (one picture per page): a single tall picture comes out blank on
   phones on a busy week.
+
+## 12. Voided entries left out; the balance section is the summary card (owner, 17 Dec 2026)
+
+The owner asked for the PDF to show "just this" (the Daily report's summary card) instead of the long
+list of receipts and corrections, and then, after two tries that dropped the rest of the report
+("still wrong design layout"), pointed at the 9 Dec PDF: "this is what i want design layout". So the
+PDF keeps §7's pages, design and 7-day limit, and changes only this:
+
+- **How much petty cash is left** holds the summary card's lines, from `PA.reportGroups` (the
+  function the screen's card, `reportRail`, is drawn from): Opening, each kind's total (+ Money in,
+  − Paid to suppliers, − Paid labor, − Paid overhead, − Returned to the owner, ± Voids) and Petty
+  cash left — never every receipt and correction. Its bar and ring show what is left in green, then
+  where the money went in the card's colours (Suppliers, Labor, Overhead, Returned, Voids), with a
+  legend in pesos; the ring's middle is the share left (left ÷ (left + money out)).
+- Everything else on the pages — the four boxes, Spent per day, By project, each day's cards and
+  breakdown — is built from the report with those voided entries left out (`pcpLive`), so a voided
+  Dacs Delivery is not listed four times and ₱4,000 received then voided is not ₱8,000.
+- **Voided entries are netted out (owner, 17 Dec 2026: "paid overhead many times even it already
+  voided").** In the card, the PDF and the screen's By kind view (`PA.reportGroups`), an entry voided
+  within the chosen days is not counted and its void is not listed again: the 17 Dec card reads
+  Opening ₱965 + Money in ₱4,000 − Paid overhead ₱249 − Returned ₱965 = Closing ₱3,751, not
+  ₱8,000 / ₱996 / Voids ₱3,253. On screen the voided entry stays in its list, crossed out and tagged
+  "Voided on … · not counted". A void of an entry from **before** the From day is still listed under
+  Voids (that entry is not in the list), and an entry voided **after** the To day still counts. The
+  closing is the server's either way; Day by day, Print and CSV keep every entry and void.

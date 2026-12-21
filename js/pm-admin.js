@@ -620,7 +620,7 @@ function _pmOvHtml(p, ms, bills, reqs) {
     const ovBreakdown = `
     <div style="flex:1.6;min-width:340px;border:1px solid #e7e6e2;border-radius:16px;background:#fff;padding:20px 22px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-        <div style="font:600 14.5px 'IBM Plex Sans';">Direct-cost breakdown</div>
+        <div style="font:600 14.5px 'IBM Plex Sans';">Cost breakdown</div>
         <div style="display:flex;align-items:center;gap:12px;">
           <span id="pm-ov-range-note" style="font:400 11px 'IBM Plex Sans';color:#9b9a94;">All time · ${_pmOvWeekGroups().length} week${_pmOvWeekGroups().length === 1 ? '' : 's'}</span>
           <button onclick="pmOvViewData()" style="display:inline-flex;align-items:center;gap:5px;font:600 11.5px 'IBM Plex Sans';color:#0f6342;background:#eaf4ef;border:1px solid #c6e6d5;border-radius:8px;padding:5px 11px;cursor:pointer;">View</button>
@@ -629,12 +629,13 @@ function _pmOvHtml(p, ms, bills, reqs) {
       ${bdRow('Labor', '#157a52', 'pm-ov-labor', 'pm-ov-labor-pct', 'pm-ov-seg-labor', bd.labor, bd.laborPct, bd.laborCount, 'pm-ov-labor-cnt', '#0f6342', '#eaf4ef', '#c6e6d5', 'labor')}
       ${bdRow('Materials', '#c79024', 'pm-ov-materials', 'pm-ov-materials-pct', 'pm-ov-seg-materials', bd.materials, bd.matPct, bd.matCount, 'pm-ov-materials-cnt', '#9a6c12', '#fbf2dc', '#ecd8a6', 'materials')}
       ${bdRow('Out Source', '#8b6fc4', 'pm-ov-combined', 'pm-ov-combined-pct', 'pm-ov-seg-combined', bd.combined, bd.combinedPct, bd.combinedCount, 'pm-ov-combined-cnt', '#6b4fa8', '#f1ecfa', '#ddd0f0', 'both')}
+      ${bdRow('Indirect Cost', '#7a5a48', 'pm-ov-indirect', 'pm-ov-indirect-pct', 'pm-ov-seg-indirect', bd.overhead, bd.overheadPct, bd.overheadCount, 'pm-ov-indirect-cnt', '#7a5a48', '#f7f1ed', '#e6d7cd', 'overhead')}
       <div class="pm-ov-bdrow pm-ov-bdtotal" role="button" tabindex="0"
            title="View every entry"
            onclick="pmOvViewData('all')"
            onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();pmOvViewData('all');}"
            style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #f0efec;">
-        <span style="font:600 12.5px 'IBM Plex Sans';color:#3a3a36;">Direct cost total</span>
+        <span style="font:600 12.5px 'IBM Plex Sans';color:#3a3a36;">Total cost</span>
         <span style="display:inline-flex;align-items:baseline;">
           <span class="num" id="pm-ov-direct" style="font:800 16px 'IBM Plex Sans';color:#1c1c1a;">${_fmt(bd.direct)}</span>
           ${_budgetPctLabel(bd.direct, 'pm-ov-direct-bpct', '#ffffff', '#1c1c1a', '#1c1c1a')}
@@ -931,6 +932,7 @@ window.pmOvApplyRange = function() {
     setAmt('pm-ov-labor',     bd.labor);
     setAmt('pm-ov-materials', bd.materials);
     setAmt('pm-ov-combined',  bd.combined);
+    setAmt('pm-ov-indirect',  bd.overhead);
     // Keep the "% of budget" labels in sync with the range-filtered amounts.
     // Math.abs so a negative Remaining-cash-receipt (over-collected) still
     // reads as a plain positive percentage, matching the KPI cards' own render.
@@ -939,6 +941,7 @@ window.pmOvApplyRange = function() {
     setBpct('pm-ov-labor-bpct',     bd.labor);
     setBpct('pm-ov-materials-bpct', bd.materials);
     setBpct('pm-ov-combined-bpct',  bd.combined);
+    setBpct('pm-ov-indirect-bpct',  bd.overhead);
     setBpct('pm-ov-direct-bpct',    bd.direct);
     // The three progress-bar captions (Total shown by the hero gauge instead).
     setBpct('pm-ov-kpi-direct-pct',   pureDirect);
@@ -948,12 +951,15 @@ window.pmOvApplyRange = function() {
     setCnt('pm-ov-labor-cnt',     bd.laborCount);
     setCnt('pm-ov-materials-cnt', bd.matCount);
     setCnt('pm-ov-combined-cnt',  bd.combinedCount);
+    setCnt('pm-ov-indirect-cnt',  bd.overheadCount);
     _pmSet('pm-ov-labor-pct',     String(bd.laborPct));
     _pmSet('pm-ov-materials-pct', String(bd.matPct));
     _pmSet('pm-ov-combined-pct',  String(bd.combinedPct));
+    _pmSet('pm-ov-indirect-pct',  String(bd.overheadPct));
     setSeg('pm-ov-seg-labor',     bd.laborPct,    bd.labor > 0);
     setSeg('pm-ov-seg-materials', bd.matPct,      bd.materials > 0);
     setSeg('pm-ov-seg-combined',  bd.combinedPct, bd.combined > 0);
+    setSeg('pm-ov-seg-indirect',  bd.overheadPct, bd.overhead > 0);
 
     const note = document.getElementById('pm-ov-range-note');
     if (note) {
@@ -971,14 +977,18 @@ window.pmOvApplyRange = function() {
 };
 
 // ══════════════════════════════════════════════════════════════════════════
-// Direct-cost data input — redesigned sub-page (imported from Claude Design).
-// Green summary hero (category split + %), live search, category filter chips,
-// per-day cards with a proportion bar, styled range dropdown, and Print.
+// Project costs — sub-page of the Overview (was "Direct-cost data input").
+// Redesigned 19 Dec 2026 from the owner-approved canvas "Project cost report
+// redesign": the five category boxes are the filter, one ledger table lists
+// the entries (each date once, a Day total on the day's last row), and Print
+// report opens a formal A4 report in its own window (_pmDvReportHtml).
 // ══════════════════════════════════════════════════════════════════════════
-let _pmDvFilter = 'all';      // all | labor | materials | both
+let _pmDvFilter = 'all';      // all | labor | materials | both | overhead
 let _pmDvQuery  = '';         // search text
 let _pmDvResizeBound = false; // one-time resize listener guard
+let _pmDvBusy = false;        // a Download PDF is being made
 
+// ── Project costs: pure helpers (tests/money-math.test.js §T reads this block) ──
 // Entries of a bill (synthesize from labor/materials totals for legacy bills).
 function _pmBillEntries(b) {
     if (Array.isArray(b.entries) && b.entries.length) return b.entries;
@@ -988,6 +998,11 @@ function _pmBillEntries(b) {
     return synth;
 }
 function _pmDvCat(e)      { return _pmEntryType(e.type); }
+// The words on screen and on paper. 'both' is the supply-and-install line the
+// office calls Out Source; 'overhead' reads Indirect Cost, as on the Overview.
+const PM_DV_NAMES = { all: 'All costs', labor: 'Labor', materials: 'Materials', both: 'Out Source', overhead: 'Indirect Cost' };
+const PM_DV_KEYS  = ['all', 'labor', 'materials', 'both', 'overhead'];
+function _pmDvCatName(k)  { return PM_DV_NAMES[k] || PM_DV_NAMES.all; }
 function _pmDvDateLabel(s){ const d = new Date(s + 'T00:00:00'); return isNaN(d) ? (s || '—') : d.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' }); }
 function _pmDvWeekday(s)  { const d = new Date(s + 'T00:00:00'); return isNaN(d) ? '' : d.toLocaleDateString('en-PH', { weekday: 'long' }); }
 function _pmDvRangeLabel(mode) {
@@ -997,6 +1012,322 @@ function _pmDvRangeLabel(mode) {
     if (mode && mode.indexOf('wk:') === 0) return _pmWeekOfMonthLabel(mode.slice(3));
     return 'All time';
 }
+// "41%". A share too small to round to 1% reads "<1%", never a flat 0%.
+function _pmDvPct(v, total) {
+    if (!total || !v) return '0%';
+    const p = v / total * 100;
+    return (p > 0 && p < 1) ? '<1%' : Math.round(p) + '%';
+}
+function _pmDvBarW(v, total) { return total > 0 ? Math.min(100, Math.max(0, v / total * 100)).toFixed(1) + '%' : '0%'; }
+function _pmDvCountText(n, days) {
+    return n + (n === 1 ? ' entry' : ' entries') + ' on ' + days + (days === 1 ? ' day' : ' days');
+}
+// "Nov 18 to Dec 17, 2026" — first to last date shown (days come newest first).
+function _pmDvSpanText(days) {
+    const dated = (days || []).filter(d => d.date && !isNaN(new Date(d.date + 'T00:00:00')));
+    if (!dated.length) return '';
+    const last = dated[0].date, first = dated[dated.length - 1].date;
+    if (first === last) return _pmDvDateLabel(first);
+    const firstTxt = first.slice(0, 4) === last.slice(0, 4)
+        ? new Date(first + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })
+        : _pmDvDateLabel(first);
+    return firstTxt + ' to ' + _pmDvDateLabel(last);
+}
+
+// Everything the page and the printed report show, from one pass over the
+// bills: the category totals for the period (search ignored, so the boxes do
+// not shrink while typing) and the days of the entries shown (category and
+// search applied), newest first. Indirect cost counts like the other three:
+// leaving it out printed "TOTAL · UNDEFINED ₱0.00" under Overhead and left
+// "All" short by the indirect amount (fixed 19 Dec 2026).
+function _pmDvModel(bills, filter, query) {
+    const f = PM_DV_KEYS.indexOf(filter) >= 0 ? filter : 'all';
+    const cats = { labor: { amount: 0, count: 0 }, materials: { amount: 0, count: 0 },
+                   both: { amount: 0, count: 0 }, overhead: { amount: 0, count: 0 } };
+    const q = String(query || '').trim().toLowerCase();
+    // "15,000" and "₱15000" both find an entry of 15000.
+    const qNum = q.replace(/[₱,\s]/g, '');
+    const days = [], byDate = {};
+    let shownTotal = 0, shownCount = 0;
+    (bills || []).slice()
+        .sort((a, b) => (b.weekEndingDate || '').localeCompare(a.weekEndingDate || ''))
+        .forEach(b => _pmBillEntries(b).forEach(e => {
+            const t = _pmDvCat(e), a = Number(e.amount) || 0;
+            cats[t].amount += a; cats[t].count++;
+            if (f !== 'all' && t !== f) return;
+            if (q) {
+                const inText = String(e.details || '').toLowerCase().indexOf(q) >= 0;
+                const inAmt  = !!qNum && /^[\d.]+$/.test(qNum)
+                    && (String(a).indexOf(qNum) >= 0 || a.toFixed(2).indexOf(qNum) >= 0);
+                if (!inText && !inAmt) return;
+            }
+            const key = b.weekEndingDate || '';
+            let day = byDate[key];
+            if (!day) { day = byDate[key] = { date: key, entries: [], total: 0 }; days.push(day); }
+            day.entries.push({ cat: t, details: e.details || '', amount: a, entry: e });
+            day.total += a; shownTotal += a; shownCount++;
+        }));
+    const grand = cats.labor.amount + cats.materials.amount + cats.both.amount + cats.overhead.amount;
+    const grandCount = cats.labor.count + cats.materials.count + cats.both.count + cats.overhead.count;
+    const catTotal = f === 'all' ? grand : cats[f].amount;
+    return { filter: f, query: q, cats, grand, grandCount, catTotal, days, shownTotal, shownCount };
+}
+
+// The report's look, shared by Print report and Download PDF so the two never
+// drift apart. Print adds the A4 page rules (PM_DV_PRINT_CSS); the PDF adds its
+// fixed sheets (PM_DV_PDF_CSS). table-layout:fixed keeps the columns in the
+// same place on every sheet of the PDF. No object-fit: html2canvas ignores it, so
+// the (square) logo came out stretched in the downloaded file.
+const PM_DV_REPORT_FONT = 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&display=swap';
+const PM_DV_REPORT_CSS = `
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{color:#1c1c1a;font-family:'IBM Plex Sans',Helvetica,Arial,sans-serif;font-variant-numeric:tabular-nums;-webkit-font-smoothing:antialiased;}
+  body.nofont{font-family:Helvetica,Arial,sans-serif;}
+  .hd{display:flex;align-items:center;gap:16px;padding-bottom:16px;border-bottom:2px solid #0f6342;}
+  .hd img{width:56px;height:56px;margin:0 12px;}
+  .co{font-size:16px;font-weight:600;color:#0f6342;}
+  .titlerow{display:flex;justify-content:space-between;align-items:flex-end;gap:32px;margin-top:24px;}
+  h1{font-size:30px;line-height:36px;font-weight:700;letter-spacing:-.01em;}
+  .proj{font-size:16px;line-height:24px;color:#5c605b;margin-top:4px;}
+  .meta{display:flex;flex-direction:column;gap:2px;font-size:13px;line-height:20px;flex:none;max-width:55%;}
+  .meta div{display:grid;grid-template-columns:64px 1fr;column-gap:12px;}
+  .meta dt{color:#5c605b;} .meta dd{font-weight:500;}
+  .sum{display:grid;grid-template-columns:224px minmax(0,1fr);column-gap:32px;margin-top:24px;padding:18px 20px;border:1px solid #d9ddd8;border-radius:4px;background:#f6f8f5;}
+  .sum-l{display:flex;flex-direction:column;justify-content:center;}
+  .sum-k{font-size:14px;font-weight:600;}
+  .sum-v{font-size:32px;line-height:40px;font-weight:700;letter-spacing:-.02em;margin-top:2px;}
+  .sum-s{font-size:13px;line-height:19px;color:#5c605b;margin-top:4px;}
+  .bar-row{display:grid;grid-template-columns:96px minmax(0,1fr) 40px 104px;column-gap:12px;align-items:center;height:26px;font-size:14px;color:#5c605b;}
+  .bar-row.on{font-weight:700;color:#1c1c1a;}
+  .track{height:8px;background:#e6e9e5;} .fill{height:8px;background:#a9b0a8;} .on .fill{background:#0f6342;}
+  .bar-tot{display:grid;grid-template-columns:minmax(0,1fr) 40px 104px;column-gap:12px;align-items:center;margin-top:6px;padding-top:8px;border-top:1px solid #b9bfb8;font-size:14px;font-weight:600;}
+  .r{text-align:right;}
+  h2{margin:26px 0 12px;font-size:18px;line-height:24px;font-weight:600;}
+  table{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0;font-size:14px;line-height:20px;}
+  th{padding:0 0 8px;text-align:left;font-size:13px;font-weight:600;color:#5c605b;border-bottom:1px solid #1c1c1a;}
+  th.r{text-align:right;}
+  td{padding:8px 0;vertical-align:top;overflow-wrap:anywhere;}
+  td+td,th+th{padding-left:8px;}
+  td.r{overflow-wrap:normal;}
+  table.tight tbody.day td{padding-top:5px;padding-bottom:5px;}
+  tbody.day + tbody.day tr:first-child td{border-top:1px solid #d9ddd8;}
+  .date{font-weight:600;} .wd{color:#5c605b;font-size:13px;}
+  .tag{color:#5c605b;font-size:12px;margin-left:8px;white-space:nowrap;}
+  .dt{font-weight:600;}
+  .empty td{padding:18px 0;color:#5c605b;}
+  tbody.tot td{border-top:1px solid #1c1c1a;padding:12px 0 8px;font-size:15px;font-weight:700;}
+  tbody.tot td.g{border-bottom:3px double #1c1c1a;}
+  .spacer{flex:1 1 auto;min-height:44px;}
+  .sign{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:40px;}
+  .sign>div{border-top:1px solid #1c1c1a;padding-top:8px;}
+  .sign b{display:block;font-size:14px;font-weight:600;}
+  .sign span{display:block;font-size:12px;color:#5c605b;margin-top:2px;}
+  .foot{margin-top:20px;font-size:12px;color:#5c605b;}
+  .sum,.track,.fill{-webkit-print-color-adjust:exact;print-color-adjust:exact;}
+`;
+const PM_DV_PRINT_CSS = `
+  body{background:#e9ebe8;}
+  .sheet{width:210mm;margin:18px auto;background:#fff;padding:12mm 15mm;box-shadow:0 3px 20px rgba(0,0,0,.12);}
+  .fit{min-height:272mm;display:flex;flex-direction:column;}
+  .sum,.close,tbody.day,tr{break-inside:avoid;}
+  @page{size:A4 portrait;margin:12mm 15mm;
+    @bottom-right{content:"Page " counter(page) " of " counter(pages);font:400 9pt 'IBM Plex Sans',Helvetica,Arial,sans-serif;color:#5c605b;}}
+  @media print{body{background:#fff;} .sheet{margin:0;padding:0;width:auto;box-shadow:none;}}
+`;
+// Download PDF: A4 sheets at 96 dpi (1118, not 1123, so rounding never spills a
+// sheet onto a second PDF page), 12 mm top, 15 mm sides, and a footer band for
+// "Page X of Y". PM_DV_PDF_USABLE is the height the content may fill.
+const PM_DV_PDF_W = 794, PM_DV_PDF_H = 1118, PM_DV_PDF_TOP = 45, PM_DV_PDF_SIDE = 57, PM_DV_PDF_FOOT = 62;
+const PM_DV_PDF_USABLE = PM_DV_PDF_H - PM_DV_PDF_TOP - PM_DV_PDF_FOOT;
+const PM_DV_PDF_CSS = `
+  body{background:#fff;}
+  .pdf-sheet{width:${PM_DV_PDF_W}px;height:${PM_DV_PDF_H}px;padding:${PM_DV_PDF_TOP}px ${PM_DV_PDF_SIDE}px 0;position:relative;overflow:hidden;background:#fff;}
+  .pdf-body{height:${PM_DV_PDF_USABLE}px;display:flex;flex-direction:column;}
+  .pdf-body>*{flex:none;}
+  .pdf-body>.spacer{flex:1 1 auto;}
+  .pdf-foot{position:absolute;right:${PM_DV_PDF_SIDE}px;bottom:24px;font-size:12px;color:#5c605b;}
+  .pdf-measure{position:absolute;left:0;top:0;width:${PM_DV_PDF_W - 2 * PM_DV_PDF_SIDE}px;}
+  .pdf-measure>div{display:flow-root;}
+`;
+
+// The report in pieces. One title per category ("Out Source Report"; "Project
+// Cost Report" for all of them), a summary box of how big this cost is beside
+// the others, the entries by date and the Overview report's sign-off lines.
+// dayHtml(i, from, to) is one day's <tbody>, or part of a long day (its first
+// row then reads "<date> continued"). Over 8 entries the rows tighten (as the
+// canvas's 12-entry Indirect Cost page does), so a short list stays on one
+// page. ctx: { project, rangeLabel, isAllTime, printed, logo }.
+function _pmDvReportParts(m, ctx) {
+    const esc = _esc, money = n => esc(_fmt(n));
+    const f = m.filter, name = _pmDvCatName(f), q = m.query;
+    const title = f === 'all' ? 'Project Cost Report' : name + ' Report';
+    const whole = ctx.isAllTime ? 'the total project cost' : 'all costs in this period';
+    const wholeLabel = ctx.isAllTime ? 'Total project cost' : 'All costs in this period';
+    const span = _pmDvSpanText(m.days);
+    const period = ctx.rangeLabel + (span ? ', ' + span : '');
+    const entriesTxt = m.shownCount ? m.shownCount + ', across ' + m.days.length + (m.days.length === 1 ? ' day' : ' days') : 'None';
+    const metaRow = (k, v) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`;
+
+    const sumKey = f === 'all' ? wholeLabel : name + ' total';
+    const sumSub = f === 'all' ? 'Labor, materials, out source and indirect cost'
+        : _pmDvPct(m.catTotal, m.grand) + ' of ' + whole;
+    const barRow = k => {
+        const v = m.cats[k].amount;
+        return `<div class="bar-row${k === f ? ' on' : ''}"><div>${esc(_pmDvCatName(k))}</div>`
+            + `<div class="track" aria-hidden="true"><div class="fill" style="width:${_pmDvBarW(v, m.grand)}"></div></div>`
+            + `<div class="r">${_pmDvPct(v, m.grand)}</div><div class="r">${money(v)}</div></div>`;
+    };
+
+    const head = `
+  <div class="hd">
+    <img src="${esc(ctx.logo)}" alt="DAC&rsquo;s logo" onerror="this.style.display='none'">
+    <div class="co">DAC&rsquo;s Building Design Services</div>
+  </div>
+  <div class="titlerow">
+    <div><h1>${esc(title)}</h1>${ctx.project ? `<div class="proj">${esc(ctx.project)}</div>` : ''}</div>
+    <dl class="meta">
+      ${metaRow('Period', period)}
+      ${metaRow('Entries', entriesTxt)}
+      ${q ? metaRow('Search', '“' + q + '”') : ''}
+      ${metaRow('Printed', ctx.printed)}
+    </dl>
+  </div>
+  <div class="sum">
+    <div class="sum-l">
+      <div class="sum-k">${esc(sumKey)}</div>
+      <div class="sum-v">${money(m.catTotal)}</div>
+      <div class="sum-s">${esc(sumSub)}</div>
+    </div>
+    <div>
+      ${['labor', 'materials', 'both', 'overhead'].map(barRow).join('')}
+      <div class="bar-tot"><div>${esc(wholeLabel)}</div><div class="r">${m.grand > 0 ? '100%' : '0%'}</div><div class="r">${money(m.grand)}</div></div>
+    </div>
+  </div>
+  <h2>Entries by date</h2>`;
+
+    const tableOpen = `<table${m.shownCount > 8 ? ' class="tight"' : ''}>
+    <colgroup><col style="width:29%"><col style="width:35%"><col style="width:18%"><col style="width:18%"></colgroup>
+    <thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col" class="r">Amount</th><th scope="col" class="r">Day total</th></tr></thead>`;
+
+    // One <tbody> per day, so a day's entries stay on the same page.
+    const dayHtml = (di, from, to) => {
+        const day = m.days[di], n = day.entries.length;
+        const a = from || 0, b = to == null ? n : to;
+        return '<tbody class="day">' + day.entries.slice(a, b).map((e, k) => {
+            const i = a + k, last = i === n - 1;
+            const dateCell = k === 0
+                ? `<span class="date">${esc(_pmDvDateLabel(day.date))}</span> <span class="wd">${i === 0 ? esc(_pmDvWeekday(day.date)) : 'continued'}</span>` : '';
+            const tag = f === 'all' ? `<span class="tag">${esc(_pmDvCatName(e.cat))}</span>` : '';
+            return `<tr><td>${dateCell}</td><td>${esc(e.details || '—')}${tag}</td>`
+                + `<td class="r">${money(e.amount)}</td><td class="r dt">${last ? money(day.total) : ''}</td></tr>`;
+        }).join('') + '</tbody>';
+    };
+    const empty = `<tbody><tr class="empty"><td colspan="4">${q ? 'No entries match the search.' : 'No entries in this period.'}</td></tr></tbody>`;
+    const totalLabel = (f === 'all' ? 'All costs total' : name + ' total') + (q ? ', search results only' : '');
+    const total = `<tbody class="tot"><tr><td colspan="3">${esc(totalLabel)}</td><td class="r g">${money(m.shownTotal)}</td></tr></tbody>`;
+    const close = `<div class="close">
+    <div class="sign">
+      <div><b>DACS System</b><span>Prepared by, Finance Department</span></div>
+      <div><b>Client / Partner</b><span>Received by, sign and date</span></div>
+    </div>
+    <div class="foot">All amounts are in Philippine pesos.</div>
+  </div>`;
+    return { title, docTitle: esc(title) + (ctx.project ? ' — ' + esc(ctx.project) : ''),
+             head, tableOpen, dayHtml, days: m.days.length, empty, total, close };
+}
+
+// Print report: the whole report as one page, opened in its own window by
+// pmDvPrint. Many entries run onto more pages: the table header repeats, the
+// total row does not (it is not a <tfoot>), a day's entries stay together and
+// the sign-off lines never split from the footer note.
+function _pmDvReportHtml(m, ctx) {
+    const p = _pmDvReportParts(m, ctx);
+    const rows = p.days ? m.days.map((d, i) => p.dayHtml(i)).join('') : p.empty;
+    return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
+<title>${p.docTitle}</title>
+<link rel="stylesheet" href="${PM_DV_REPORT_FONT}">
+<style>${PM_DV_REPORT_CSS}${PM_DV_PRINT_CSS}</style></head><body>
+<div class="sheet"><div class="fit">
+  ${p.head}
+  ${p.tableOpen}
+    ${rows}
+    ${p.total}
+  </table>
+  <div class="spacer"></div>
+  ${p.close}
+</div></div>
+<script>
+(function(){
+  // Print once the page and its font are ready (never wait more than 2 s).
+  var done = false;
+  function go(){ if (done) return; done = true; setTimeout(function(){ window.print(); }, 120); }
+  function ready(){
+    if (document.fonts && document.fonts.ready) { document.fonts.ready.then(go, go); setTimeout(go, 2000); }
+    else go();
+  }
+  if (document.readyState === 'complete') ready(); else window.addEventListener('load', ready);
+})();
+<\/script>
+</body></html>`;
+}
+
+// Download PDF: which rows go on which A4 sheet. h (px, as measured): head =
+// letterhead to "Entries by date", thead, total, close = sign-off with its gap,
+// rows = [[height of each row of day 0], …]. A day stays whole when it fits
+// on the sheet, or on the next one; a day too long for any sheet, or the first
+// day after the summary, fills the sheet and goes on "continued". The total and
+// the sign-off share the last sheet, and bring the last whole day with them
+// rather than stand alone. Returns [{ head, segs: [{ day, from, to }], end }].
+function _pmDvPaginate(h, usable) {
+    const sheets = [];
+    let cur = { head: true, segs: [], end: false }, used = h.head + h.thead;
+    const next = () => { sheets.push(cur); cur = { head: false, segs: [], end: false }; used = h.thead; };
+    const add = (day, i, ht) => {
+        const s = cur.segs[cur.segs.length - 1];
+        if (s && s.day === day && s.to === i) s.to = i + 1;
+        else cur.segs.push({ day, from: i, to: i + 1 });
+        used += ht;
+    };
+    const sum = (rows, a, b) => rows.slice(a, b).reduce((t, x) => t + x, 0);
+    (h.rows || []).forEach((rows, day) => {
+        const dayH = sum(rows, 0, rows.length);
+        if (used + dayH <= usable) { rows.forEach((ht, i) => add(day, i, ht)); return; }
+        if (cur.segs.length && dayH <= usable - h.thead) { next(); rows.forEach((ht, i) => add(day, i, ht)); return; }
+        rows.forEach((ht, i) => { if (cur.segs.length && used + ht > usable) next(); add(day, i, ht); });
+    });
+    if (used + h.total + h.close > usable) {
+        const s = cur.segs[cur.segs.length - 1];
+        const whole = s && cur.segs.length > 1 && s.from === 0 && s.to === h.rows[s.day].length;
+        const sH = whole ? sum(h.rows[s.day], 0, s.to) : 0;
+        if (whole && h.thead + sH + h.total + h.close <= usable) {
+            cur.segs.pop(); next(); cur.segs.push(s); used += sH;
+        } else {
+            next();
+        }
+    }
+    cur.end = true;
+    sheets.push(cur);
+    return sheets;
+}
+
+// One A4 sheet of the PDF: the parts _pmDvPaginate put on it, and its number.
+function _pmDvSheetHtml(p, sheet, pageNo, pageCount) {
+    const rows = sheet.segs.map(s => p.dayHtml(s.day, s.from, s.to)).join('') || (sheet.end && !p.days ? p.empty : '');
+    return '<div class="pdf-sheet"><div class="pdf-body">'
+        + (sheet.head ? p.head : '')
+        + p.tableOpen + rows + (sheet.end ? p.total : '') + '</table>'
+        + (sheet.end ? '<div class="spacer"></div>' + p.close : '')
+        + '</div><div class="pdf-foot">Page ' + pageNo + ' of ' + pageCount + '</div></div>';
+}
+
+// "Out-Source-Report-Sample-Residence-2026-12-19.pdf". today: a local
+// 'YYYY-MM-DD' (never toISOString — PH is UTC+8).
+function _pmDvFileName(m, project, today) {
+    const slug = s => String(s || '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const title = m.filter === 'all' ? 'Project Cost Report' : _pmDvCatName(m.filter) + ' Report';
+    return [slug(title), slug(project), today].filter(Boolean).join('-') + '.pdf';
+}
+// ── end of Project costs helpers ──
 
 // Printable PDF-style report of the whole Overview screen — one A4 page,
 // plain-language labels, sans-serif ("Option D — Simple"): what came in, what
@@ -1211,17 +1542,17 @@ window.pmOvPrintReport = function() {
     w.document.close();
 };
 
-// "View" — open the redesigned data-input sub-page (fresh: filters reset).
-// Opens the Data View. `filter` is one of the categories the view already
-// filters by (all | labor | materials | both | overhead) — the Direct-cost
-// breakdown rows pass their own category so clicking "Labor" lands on the Labor
-// entries rather than on everything. No new filtering logic: this is the same
-// state the filter chips set, so the chip row opens already highlighted.
+// "View" — open the Project costs sub-page (fresh: search cleared).
+// `filter` is one of the categories the page filters by (all | labor |
+// materials | both | overhead) — the Direct-cost breakdown rows pass their own
+// category so clicking "Labor" lands on the Labor entries rather than on
+// everything. No new filtering logic: this is the same state the category
+// boxes set, so the page opens with that box already selected.
 window.pmOvViewData = function(filter) {
     const KNOWN = ['all', 'labor', 'materials', 'both', 'overhead'];
     _pmDvFilter = KNOWN.indexOf(filter) >= 0 ? filter : 'all';
     _pmDvQuery  = '';
-    // Re-render across the mobile/desktop breakpoint when the window resizes.
+    // Re-render across the phone/desktop breakpoint when the window resizes.
     if (!_pmDvResizeBound) {
         _pmDvResizeBound = true;
         let t;
@@ -1240,194 +1571,138 @@ window.pmOvViewData = function(filter) {
     window.scrollTo({ top: 0, behavior: 'auto' });
 };
 
-// Render/re-render the page body for the current range + filter + search.
-// Branches to a phone layout under a narrow viewport (mirrors the mobile design).
+const PM_DV_SVG = (() => {
+    const s = (w, inner) => `<svg width="${w}" height="${w}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${inner}</svg>`;
+    return {
+        back:   s(18, '<polyline points="15 18 9 12 15 6"/>'),
+        caret:  s(18, '<polyline points="6 9 12 15 18 9"/>'),
+        print:  s(18, '<polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>'),
+        search: s(18, '<circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/>'),
+        download: s(18, '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>'),
+    };
+})();
+
+// Render/re-render the page for the current period + category + search.
+// Under 560px wide it draws the phone layout: the categories as a list and the
+// entries grouped under each date, so no amount is ever cut off.
+// Styles: the .pmc-* rules in css/pm-admin.css.
 function _pmDvRender() {
     const root = document.getElementById('pm-ov-dataview-root');
     if (!root) return;
-    const isMobile = (window.innerWidth || 9999) <= 560;
+    const isPhone = (window.innerWidth || 9999) <= 560;
     const sel  = document.getElementById('pm-ov-range');
     const mode = sel ? sel.value : 'all';
     const rangeLabel = _pmDvRangeLabel(mode);
-    const bills = _pmOvFilterBills(mode).slice()
-        .sort((a, b) => (b.weekEndingDate || '').localeCompare(a.weekEndingDate || ''));
-    const CAT = { labor: '#157a52', materials: '#c79024', both: '#8b6fc4', overhead: '#b0907f' };
+    const m = _pmDvModel(_pmOvFilterBills(mode), _pmDvFilter, _pmDvQuery);
+    _pmDvFilter = m.filter;
+    const f = m.filter, q = _pmDvQuery.trim();
+    const proj = _pmActiveProject || {};
+    const project = proj.projectName || proj.clientName || '';
+    const money = n => _esc(_fmt(n));
 
-    // Range totals + counts (ignore filter/search) — feed the hero + chip counts.
-    let gL = 0, gM = 0, gB = 0, gO = 0, cL = 0, cM = 0, cB = 0, cO = 0;
-    bills.forEach(b => _pmBillEntries(b).forEach(e => {
-        const t = _pmDvCat(e), a = Number(e.amount) || 0;
-        if (t === 'labor') { gL += a; cL++; }
-        else if (t === 'both') { gB += a; cB++; }
-        else if (t === 'overhead') { gO += a; cO++; }
-        else { gM += a; cM++; }
-    }));
-    const grand = gL + gM + gB + gO;
-    const pr = v => grand ? Math.round(v / grand * 100) + '%' : '0%';
-
-    // Filtered/searched day cards (each bill = a day).
-    const q = _pmDvQuery.trim().toLowerCase();
-    let shownTotal = 0;
-    const dayHtml = bills.map(b => {
-        let dl = 0, dm = 0, db = 0, do_ = 0;
-        const ents = _pmBillEntries(b)
-            .filter(e => _pmDvFilter === 'all' || _pmDvCat(e) === _pmDvFilter)
-            .filter(e => !q || (e.details || '').toLowerCase().includes(q) || String(e.amount || '').includes(q));
-        if (!ents.length) return '';
-        const rows = ents.map(e => {
-            const t = _pmDvCat(e), a = Number(e.amount) || 0;
-            if (t === 'labor') dl += a; else if (t === 'both') db += a; else if (t === 'overhead') do_ += a; else dm += a;
-            const urls = (typeof _pmEntryReceiptList === 'function' ? _pmEntryReceiptList(e) : []).map(r => r.url || r.dataUrl).filter(Boolean);
-            const rcpt = urls.map((u, i) => `<a href="${_esc(u)}" target="_blank" rel="noopener" class="pm-dv-noprint" style="display:inline-flex;align-items:center;gap:4px;font:600 11px 'IBM Plex Sans';color:#0f6342;text-decoration:none;background:#eaf4ef;border-radius:6px;padding:${isMobile ? '3px 8px;margin-top:6px;margin-right:6px;' : '4px 9px;'}white-space:nowrap;flex:none;">↗ receipt${urls.length > 1 ? ' ' + (i + 1) : ''}</a>`).join('');
-            if (isMobile) {
-                return `<div style="display:flex;align-items:center;gap:11px;padding:12px 16px;border-top:1px solid #f4f3f0;">
-                    <span style="width:9px;height:9px;border-radius:50%;background:${CAT[t]};flex:none;"></span>
-                    <div style="flex:1;min-width:0;">
-                      <div style="font:500 13.5px 'IBM Plex Sans';color:#2c2c28;line-height:1.25;">${_esc(e.details || '—')}</div>
-                      ${rcpt}
-                    </div>
-                    <span class="num" style="font:700 13.5px 'IBM Plex Sans';color:#1c1c1a;flex:none;">${_fmt(a)}</span>
-                  </div>`;
-            }
-            return `<div style="display:flex;align-items:center;gap:12px;padding:12px 18px;border-top:1px solid #f4f3f0;">
-                <span style="width:9px;height:9px;border-radius:50%;background:${CAT[t]};flex:none;"></span>
-                <span style="flex:1;min-width:0;font:500 13px 'IBM Plex Sans';color:#2c2c28;">${_esc(e.details || '—')}</span>
-                ${rcpt}
-                <span class="num" style="min-width:92px;text-align:right;font:700 13px 'IBM Plex Sans';color:#1c1c1a;flex:none;">${_fmt(a)}</span>
-              </div>`;
-        }).join('');
-        const dt = dl + dm + db; shownTotal += dt;
-        const p = v => dt ? (v / dt * 100).toFixed(1) + '%' : '0%';
-        const cnt = ents.length + (ents.length === 1 ? ' entry' : ' entries');
-        const cardStyle = isMobile ? 'margin:12px 14px 0;background:#fff;' : 'margin-top:14px;';
-        const pad = isMobile ? '13px 16px 11px' : '14px 18px 12px';
-        const barMargin = isMobile ? '0 16px 2px' : '0 18px 4px';
-        return `<div style="border:1px solid #e7e6e2;border-radius:14px;${cardStyle}overflow:hidden;">
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:${pad};">
-              <div><div style="font:700 13px 'IBM Plex Sans';color:#1c1c1a;">${_esc(_pmDvDateLabel(b.weekEndingDate))}</div><div style="font:400 11px 'IBM Plex Sans';color:#9b9a94;margin-top:1px;">${_esc(_pmDvWeekday(b.weekEndingDate))} · ${cnt}</div></div>
-              <span class="num" style="font:700 14px 'IBM Plex Sans';color:#1c1c1a;">${_fmt(dt)}</span>
-            </div>
-            <div class="pm-dv-bar" style="height:6px;display:flex;margin:${barMargin};border-radius:4px;overflow:hidden;background:#f0efec;">
-              <div style="width:${p(dm)};background:#c79024;"></div>
-              <div style="width:${p(dl)};background:#157a52;"></div>
-              <div style="width:${p(db)};background:#8b6fc4;"></div>
-            </div>
-            ${rows}
-          </div>`;
-    }).join('');
-    const isEmpty = !dayHtml.trim();
-    const emptyMsg = (q || _pmDvFilter !== 'all') ? 'No entries match your search.' : 'No entries in this range yet.';
-
-    const filterName = { all: 'all categories', labor: 'Labor', materials: 'Materials', both: 'Out Source' }[_pmDvFilter];
-    const totalLabel = (_pmDvFilter === 'all' ? 'Total spent · ' + rangeLabel : 'Total · ' + filterName) + (q ? ' · filtered' : '');
-
-    // Hero — desktop shows 3 columns; mobile stacks 3 rows (label+% left, amount right).
-    let heroInner;
-    if (isMobile) {
-        const heroRow = (dot, label, amt, pct, last) => `<div style="display:flex;align-items:center;justify-content:space-between;padding:9px 0;${last ? '' : 'border-bottom:1px solid rgba(255,255,255,.12);'}">
-            <div style="display:flex;align-items:center;gap:8px;"><span style="width:9px;height:9px;border-radius:50%;background:${dot};"></span><span style="font:600 12.5px 'IBM Plex Sans';opacity:.9;">${label}</span><span style="font:500 10.5px 'IBM Plex Sans';opacity:.6;">${pct}</span></div>
-            <span class="num" style="font:700 14px 'IBM Plex Sans';">${_fmt(amt)}</span>
-          </div>`;
-        heroInner = `<div class="pm-dv-hero-split" style="margin-top:16px;border-top:1px solid rgba(255,255,255,.18);padding-top:6px;">
-            ${heroRow('#f0c674', 'Materials', gM, pr(gM), false)}
-            ${heroRow('#7ed3a8', 'Labor', gL, pr(gL), false)}
-            ${heroRow('#c3aef0', 'Out Source', gB, pr(gB), true)}
-          </div>`;
-    } else {
-        const heroCol = (dot, label, amt, pct) => `<div style="flex:1;"><div style="display:flex;align-items:center;gap:6px;"><span style="width:8px;height:8px;border-radius:50%;background:${dot};"></span><span style="font:600 11px 'IBM Plex Sans';opacity:.88;">${label}</span></div><div class="num" style="font:700 15px 'IBM Plex Sans';margin-top:6px;">${_fmt(amt)}</div><div style="font:500 10.5px 'IBM Plex Sans';opacity:.7;margin-top:2px;">${pct} of total</div></div>`;
-        heroInner = `<div class="pm-dv-hero-split" style="display:flex;margin-top:18px;border-top:1px solid rgba(255,255,255,.18);padding-top:16px;gap:8px;">
-            ${heroCol('#f0c674', 'Materials', gM, pr(gM))}
-            ${heroCol('#7ed3a8', 'Labor', gL, pr(gL))}
-            ${heroCol('#c3aef0', 'Out Source', gB, pr(gB))}
-          </div>`;
-    }
-    const hero = `<div class="pm-dv-hero" style="border-radius:16px;background:#0f6342;color:#fff;padding:${isMobile ? '20px' : '22px 24px'};">
-        <div style="font:600 ${isMobile ? '10.5px' : '11px'} 'IBM Plex Sans';opacity:.78;text-transform:uppercase;letter-spacing:.07em;">${_esc(totalLabel)}</div>
-        <div class="num pm-dv-total" style="font:800 ${isMobile ? '30px' : '32px'} 'IBM Plex Sans';letter-spacing:-.02em;margin-top:4px;">${_fmt(shownTotal)}</div>
-        ${heroInner}
-      </div>`;
-
-    // Filter chips.
-    const chip = (key, label, count, dot) => {
-        const active = _pmDvFilter === key;
-        const base = "display:inline-flex;align-items:center;gap:7px;border-radius:999px;padding:" + (isMobile ? '8px 14px' : '7px 14px') + ";cursor:pointer;white-space:nowrap;flex:none;font:600 12px 'IBM Plex Sans';";
-        const style = active ? base + 'color:#fff;background:#0f6342;border:1px solid #0f6342;' : base + 'color:#3a3a36;background:#fff;border:1px solid #e7e6e2;';
-        const cStyle = active ? "font:700 11px 'IBM Plex Sans';opacity:.82;" : "font:700 11px 'IBM Plex Sans';color:#9b9a94;";
-        const dotHtml = dot ? `<span style="width:8px;height:8px;border-radius:50%;background:${dot};flex:none;"></span>` : '';
-        return `<button onclick="pmDvSetFilter('${key}')" style="${style}">${dotHtml}${label} <span style="${cStyle}">${count}</span></button>`;
-    };
-    const chips = [chip('all', 'All', cL + cM + cB + cO, null), chip('labor', 'Labor', cL, '#157a52'), chip('materials', 'Materials', cM, '#c79024'), chip('both', 'Out Source', cB, '#8b6fc4'), chip('overhead', 'Overhead', cO, '#b0907f')].join('');
-
-    // Styled range dropdown — full-width on mobile, right-aligned 260px on desktop.
-    const caret = '<svg width="' + (isMobile ? '12' : '11') + '" height="' + (isMobile ? '12' : '11') + '" viewBox="0 0 24 24" fill="none" stroke="#9b9a94" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
+    // Period menu — the same choices as the Overview's range menu.
     const opts = [['all', 'All time', ''], ['month', 'This month', ''], ['latest', 'This week', ''], ['last4', 'Last 4 weeks', '']]
         .concat(_pmOvWeekGroups().map(ws => ['wk:' + ws, _pmWeekOfMonthLabel(ws), _pmWeekRangeLabel(ws)]));
-    const menuRows = opts.map(([v, l, h]) => {
-        const s = v === mode;
-        const rowStyle = `display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:none;cursor:pointer;border-radius:9px;padding:11px 12px;background:${s ? '#eaf4ef' : 'transparent'};`;
-        const labelStyle = `flex:1;font:${s ? '700' : '500'} 13px 'IBM Plex Sans';color:${s ? '#0f6342' : '#2c2c28'};`;
-        const check = s ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#0f6342" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>' : '';
-        return `<button onclick="pmDvPickRange('${_esc(v)}')" style="${rowStyle}"><span style="${labelStyle}">${_esc(l)}</span>${check}<span style="font:700 12.5px 'IBM Plex Sans';color:#1c1c1a;white-space:nowrap;">${_esc(h)}</span></button>`;
-    }).join('');
-    const ddWrapStyle  = isMobile ? 'position:relative;flex:1;' : 'position:relative;';
-    const ddBtnStyle   = isMobile
-        ? "display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px;border:1px solid #e7e6e2;border-radius:10px;padding:11px 13px;font:600 12.5px 'IBM Plex Sans';color:#3a3a36;background:#fff;cursor:pointer;"
-        : "display:inline-flex;align-items:center;gap:8px;border:1px solid #e7e6e2;border-radius:10px;padding:9px 13px;font:600 12.5px 'IBM Plex Sans';color:#3a3a36;background:#fff;cursor:pointer;white-space:nowrap;";
-    const ddMenuStyle  = isMobile
-        ? "display:none;position:absolute;left:0;right:0;top:calc(100% + 6px);background:#fff;border:1px solid #e7e6e2;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.16);padding:6px;z-index:30;"
-        : "display:none;position:absolute;right:0;top:calc(100% + 6px);width:260px;background:#fff;border:1px solid #e7e6e2;border-radius:14px;box-shadow:0 8px 28px rgba(0,0,0,.12);padding:6px;z-index:20;";
-    const dropdown = `<div style="${ddWrapStyle}" id="pm-dv-dd">
-        <button onclick="pmDvToggleRange(event)" style="${ddBtnStyle}">${_esc(rangeLabel)}${caret}</button>
-        <div id="pm-dv-dd-menu" style="${ddMenuStyle}">${menuRows}</div>
+    const menu = opts.map(([v, l, h]) =>
+        `<button type="button" role="menuitemradio" aria-checked="${v === mode}" class="pmc-dd-opt" onclick="pmDvPickRange('${_esc(v)}')"><span>${_esc(l)}</span>${h ? `<span class="h">${_esc(h)}</span>` : ''}</button>`).join('');
+    const dropdown = `<div class="pmc-dd" id="pm-dv-dd">
+        <button type="button" class="pmc-btn" id="pm-dv-dd-btn" aria-haspopup="menu" aria-expanded="false" onclick="pmDvToggleRange(event)">Period: ${_esc(rangeLabel)}${PM_DV_SVG.caret}</button>
+        <div class="pmc-dd-menu" id="pm-dv-dd-menu" role="menu" aria-label="Period">${menu}</div>
       </div>`;
+    const downloadBtn = `<button type="button" class="pmc-btn" id="pm-dv-download" onclick="pmDvDownload()"${_pmDvBusy ? ' disabled aria-busy="true"' : ''}>${PM_DV_SVG.download}${_pmDvBusy ? 'Preparing…' : 'Download PDF'}</button>`;
+    const printBtn = `<button type="button" class="pmc-btn pmc-btn--primary" onclick="pmDvPrint()">${PM_DV_SVG.print}${isPhone ? 'Print' : 'Print report'}</button>`;
 
-    // Search box (no outer margin — applied by the layout wrapper).
-    const search = `<div class="pm-dv-noprint" style="display:flex;align-items:center;gap:10px;border:1px solid #e7e6e2;border-radius:11px;padding:11px ${isMobile ? '13px' : '14px'};background:#fff;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#9b9a94" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
-        <input id="pm-dv-search" value="${_esc(_pmDvQuery)}" oninput="pmDvSearch(this.value)" placeholder="Search a name or amount…" style="flex:1;min-width:0;border:none;outline:none;font:400 13.5px 'IBM Plex Sans';color:#2c2c28;background:transparent;" />
-        ${q ? '<button onclick="pmDvClearSearch()" style="border:none;background:#f0efec;color:#6b6a64;border-radius:6px;font:600 11px \'IBM Plex Sans\';padding:4px 9px;cursor:pointer;flex:none;">Clear</button>' : ''}
-      </div>`;
+    // The five category boxes ARE the filter (phone: one list of rows).
+    const catAmt = k => k === 'all' ? m.grand : m.cats[k].amount;
+    const cats = isPhone
+        ? `<div class="pmc-catlist" role="group" aria-label="Choose a cost category">` + PM_DV_KEYS.map(k => {
+            const v = catAmt(k);
+            const pct = k === 'all' ? (m.grand > 0 ? '100%' : '0%') : _pmDvPct(v, m.grand);
+            return `<button type="button" class="pmc-catrow" aria-pressed="${k === f}" onclick="pmDvSetFilter('${k}')"><span>${_esc(_pmDvCatName(k))}</span><span class="p">${pct}</span><span class="a">${money(v)}</span></button>`;
+        }).join('') + `</div>`
+        : `<div class="pmc-cats" role="group" aria-label="Choose a cost category">` + PM_DV_KEYS.map(k => {
+            const v = catAmt(k);
+            const sub = k === 'all' ? 'Everything spent' : _pmDvPct(v, m.grand) + ' of all costs';
+            const w = k === 'all' ? (m.grand > 0 ? '100%' : '0%') : _pmDvBarW(v, m.grand);
+            return `<button type="button" class="pmc-cat" aria-pressed="${k === f}" onclick="pmDvSetFilter('${k}')">
+                <span class="pmc-cat-name">${_esc(_pmDvCatName(k))}</span>
+                <span class="pmc-cat-amt">${money(v)}</span>
+                <span class="pmc-cat-sub">${sub}</span>
+                <span class="pmc-cat-bar" aria-hidden="true"><span style="width:${w}"></span></span>
+              </button>`;
+        }).join('') + `</div>`;
 
-    const printSvg = '<svg width="' + (isMobile ? '16' : '14') + '" height="' + (isMobile ? '16' : '14') + '" viewBox="0 0 24 24" fill="none" stroke="#0f6342" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
-    const printBtn = isMobile
-        ? `<button onclick="pmDvPrint()" title="Print" style="display:inline-flex;align-items:center;justify-content:center;border:1px solid #e7e6e2;border-radius:10px;padding:11px 14px;background:#fff;cursor:pointer;flex:none;">${printSvg}</button>`
-        : `<button onclick="pmDvPrint()" title="Print" style="display:inline-flex;align-items:center;gap:7px;border:1px solid #e7e6e2;border-radius:10px;padding:9px 13px;font:600 12.5px 'IBM Plex Sans';color:#3a3a36;background:#fff;cursor:pointer;white-space:nowrap;">${printSvg}Print</button>`;
+    // Receipt links: "View" (then "2", "3"…) in the table; "Receipt" on a phone.
+    const receipts = (e, phone) => {
+        const urls = (typeof _pmEntryReceiptList === 'function' ? _pmEntryReceiptList(e.entry) : [])
+            .map(r => r.url || r.dataUrl)
+            .filter(u => u && /^(https?:|data:image\/|blob:)/i.test(u));
+        if (!urls.length) return phone ? '' : '<span class="pmc-none" aria-label="No receipt">—</span>';
+        return urls.map((u, i) => {
+            const label = phone ? (urls.length > 1 ? 'Receipt ' + (i + 1) : 'Receipt') : (i === 0 ? 'View' : String(i + 1));
+            const aria = urls.length > 1 ? `Receipt ${i + 1} of ${urls.length}` : 'View receipt';
+            return `<a href="${_esc(u)}" target="_blank" rel="noopener" aria-label="${aria}">${label}</a>`;
+        }).join(phone ? ' ' : '<span class="pmc-sep" aria-hidden="true"> · </span>');
+    };
+    const tag = e => f === 'all' ? `<span class="pmc-tag">${_esc(_pmDvCatName(e.cat))}</span>` : '';
 
-    if (isMobile) {
-        root.innerHTML = `<div style="max-width:480px;margin:0 auto;">
-          <div style="padding:6px 16px 0;">
-            <button onclick="pmOvCloseDataview()" class="pm-dv-noprint" style="display:inline-flex;align-items:center;gap:6px;font:600 12.5px 'IBM Plex Sans';color:#0f6342;background:#eaf4ef;border:1px solid #c6e6d5;border-radius:9px;padding:8px 13px;cursor:pointer;">← Back to overview</button>
-            <div style="font:800 20px 'IBM Plex Sans';letter-spacing:-.02em;color:#1c1c1a;margin-top:16px;">Direct-cost data input</div>
-            <div style="font:400 12px 'IBM Plex Sans';color:#9b9a94;margin-top:2px;">${_esc(rangeLabel)} · all line entries</div>
-            <div class="pm-dv-noprint" style="display:flex;gap:8px;margin-top:14px;">${dropdown}${printBtn}</div>
-          </div>
-          <div style="margin:14px 14px 0;">${hero}</div>
-          <div class="pm-dv-noprint" style="margin:12px 14px 0;">${search}</div>
-          <div class="pm-dv-noprint pm-dv-chipscroll" style="display:flex;gap:8px;margin-top:12px;padding:0 14px 2px;overflow-x:auto;">${chips}</div>
-          ${isEmpty ? `<div style="margin:12px 14px 0;text-align:center;padding:40px 20px;color:#9b9a94;font:500 13px 'IBM Plex Sans';">${emptyMsg}</div>` : dayHtml}
-        </div>`;
-        return;
+    const name = _pmDvCatName(f);
+    const heading = f === 'all' ? 'All entries' : name + ' entries';
+    const totalLabel = (f === 'all' ? 'All costs total' : name + ' total') + (q ? ', search results' : '');
+    const sub = m.shownCount
+        ? _pmDvCountText(m.shownCount, m.days.length) + (q ? (m.shownCount === 1 ? ' matches' : ' match') + ' your search' : ', newest first')
+        : (q ? 'No matches' : 'Nothing recorded yet');
+    const emptyMsg = q ? 'No entries match your search.' : 'No entries in this period yet.';
+
+    let list;
+    if (isPhone) {
+        list = m.days.map(day => `<div class="pmc-pday">
+            <div class="pmc-pday-head"><span class="pmc-date">${_esc(_pmDvDateLabel(day.date))}</span> ${_esc(_pmDvWeekday(day.date))}</div>
+            ${day.entries.map(e => `<div class="pmc-prow"><div class="pmc-pdesc">${_esc(e.details || '—')} ${receipts(e, true)}${tag(e)}</div><div class="pmc-pamt">${money(e.amount)}</div></div>`).join('')}
+            ${day.entries.length > 1 ? `<div class="pmc-pdaytot"><span>Day total</span><span>${money(day.total)}</span></div>` : ''}
+          </div>`).join('')
+            + `<div class="pmc-ptotal"><span>${_esc(totalLabel)}</span><span>${money(m.shownTotal)}</span></div>`;
+    } else {
+        let body = '';
+        m.days.forEach(day => day.entries.forEach((e, i) => {
+            const first = i === 0, last = i === day.entries.length - 1;
+            const dateCell = first
+                ? `<span class="pmc-date">${_esc(_pmDvDateLabel(day.date))}</span> <span class="pmc-wd">${_esc(_pmDvWeekday(day.date))}</span>` : '';
+            body += `<tr${first ? ' class="pmc-ds"' : ''}><td>${dateCell}</td><td>${_esc(e.details || '—')}${tag(e)}</td>`
+                + `<td class="pmc-rc">${receipts(e, false)}</td><td class="r">${money(e.amount)}</td>`
+                + `<td class="r pmc-daytot">${last ? money(day.total) : ''}</td></tr>`;
+        }));
+        list = `<div class="pmc-tablewrap"><table class="pmc-ledger">
+            <colgroup><col style="width:24%"><col style="width:32%"><col style="width:12%"><col style="width:16%"><col style="width:16%"></colgroup>
+            <thead><tr><th scope="col">Date</th><th scope="col">Description</th><th scope="col">Receipt</th><th scope="col" class="r">Amount</th><th scope="col" class="r">Day total</th></tr></thead>
+            <tbody>${body}</tbody>
+            <tfoot><tr><td colspan="4">${_esc(totalLabel)}</td><td class="r pmc-grand">${money(m.shownTotal)}</td></tr></tfoot>
+          </table></div>`;
     }
 
-    root.innerHTML = `<div style="max-width:1180px;margin:0 auto;">
-      <div style="background:#fff;border:1px solid #e7e6e2;border-radius:18px;box-shadow:0 1px 3px rgba(0,0,0,.05);padding:24px 26px;">
-        <button onclick="pmOvCloseDataview()" class="pm-dv-noprint" style="display:inline-flex;align-items:center;gap:6px;font:600 12.5px 'IBM Plex Sans';color:#0f6342;background:#eaf4ef;border:1px solid #c6e6d5;border-radius:9px;padding:8px 14px;cursor:pointer;margin-bottom:18px;">← Back to overview</button>
-        <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:18px;">
-          <div>
-            <div style="font:800 22px 'IBM Plex Sans';letter-spacing:-.02em;color:#1c1c1a;">Direct-cost data input</div>
-            <div style="font:400 12.5px 'IBM Plex Sans';color:#9b9a94;margin-top:3px;">${_esc(rangeLabel)} · all line entries</div>
-          </div>
-          <div class="pm-dv-noprint" style="display:flex;align-items:center;gap:8px;flex:none;">${dropdown}${printBtn}</div>
+    const search = `<label class="pmc-search">${PM_DV_SVG.search}<input id="pm-dv-search" type="search" aria-label="Search entries" placeholder="Search a name or amount" value="${_esc(_pmDvQuery)}" oninput="pmDvSearch(this.value)">${q ? '<button type="button" class="pmc-clear" onclick="pmDvClearSearch()">Clear</button>' : ''}</label>`;
+
+    root.innerHTML = `<div class="pmc${isPhone ? ' pmc--phone' : ''}">
+      <div class="pmc-top">
+        <div>
+          <button type="button" class="pmc-back" onclick="pmOvCloseDataview()">${PM_DV_SVG.back}Back to overview</button>
+          <h1 class="pmc-h1">Project costs</h1>
+          ${project ? `<div class="pmc-project">${_esc(project)}</div>` : ''}
         </div>
-        ${hero}
-        <div style="margin-top:16px;">${search}</div>
-        <div class="pm-dv-noprint" style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;">${chips}</div>
-        ${isEmpty ? `<div style="text-align:center;padding:40px 20px;color:#9b9a94;font:500 13px 'IBM Plex Sans';">${emptyMsg}</div>` : dayHtml}
+        <div class="pmc-actions">${dropdown}${downloadBtn}${printBtn}</div>
       </div>
+      ${cats}
+      <section class="pmc-panel" aria-label="${_esc(heading)}">
+        <div class="pmc-panel-head">
+          <div><h2 class="pmc-h2">${_esc(heading)}</h2><div class="pmc-sub">${_esc(sub)}</div></div>
+          ${search}
+        </div>
+        ${m.shownCount ? list : `<div class="pmc-empty">${emptyMsg}</div>`}
+      </section>
     </div>`;
 }
 
-// Return from the data-input sub-page to the overview without re-fetching it.
+// Return from the Project costs sub-page to the overview without re-fetching it.
 window.pmOvCloseDataview = function() {
     document.querySelectorAll('.pm-ws-panel').forEach(p => p.classList.remove('active'));
     const ov = document.getElementById('ws-panel-overview');
@@ -1435,8 +1710,15 @@ window.pmOvCloseDataview = function() {
     window.scrollTo({ top: 0, behavior: 'auto' });
 };
 
-// Category filter chips.
-window.pmDvSetFilter = function(key) { _pmDvFilter = key; _pmDvRender(); };
+// Category boxes. The page is redrawn, so put the keyboard back on the box
+// that was pressed.
+window.pmDvSetFilter = function(key) {
+    _pmDvFilter = PM_DV_KEYS.indexOf(key) >= 0 ? key : 'all';
+    _pmDvRender();
+    const root = document.getElementById('pm-ov-dataview-root');
+    const on = root && root.querySelector('[aria-pressed="true"]');
+    if (on) { try { on.focus({ preventScroll: true }); } catch (_) { on.focus(); } }
+};
 
 // Live search — re-render, then restore focus + caret to the search box.
 window.pmDvSearch = function(v) {
@@ -1452,25 +1734,170 @@ window.pmDvClearSearch = function() {
     if (el) el.focus();
 };
 
-window.pmDvPrint = function() {
+// What Print report and Download PDF both show: the page as it is now
+// (period, category and search) and the words around it.
+function _pmDvReportNow() {
     const menu = document.getElementById('pm-dv-dd-menu');
     if (menu) menu.style.display = 'none';
-    setTimeout(() => window.print(), 60);
+    const sel  = document.getElementById('pm-ov-range');
+    const mode = sel ? sel.value : 'all';
+    const proj = _pmActiveProject || {};
+    return {
+        m: _pmDvModel(_pmOvFilterBills(mode), _pmDvFilter, _pmDvQuery),
+        ctx: {
+            project:    proj.projectName || proj.clientName || '',
+            rangeLabel: _pmDvRangeLabel(mode),
+            isAllTime:  mode === 'all',
+            printed:    new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }),
+            logo:       window.location.origin + '/assets/images/DACS-TRANSPARENT.png',
+        },
+    };
+}
+
+// Print report — the formal A4 report in its own window. Nothing on the page
+// itself is printed.
+window.pmDvPrint = function() {
+    const r = _pmDvReportNow();
+    const w = window.open('', '_blank', 'width=900,height=1180');
+    if (!w) { _pmToast('Please allow pop-ups to print the report.', true); return; }
+    w.document.write(_pmDvReportHtml(r.m, r.ctx));
+    w.document.close();
 };
 
-// Open/close the styled range dropdown.
+// Download PDF — the same report saved as a PDF file, no print dialog. Drawn in
+// a hidden same-origin frame so the office's own styles never touch it, laid
+// out on A4 sheets by _pmDvPaginate, and each sheet turned into one PDF page by
+// html2pdf.js (the library and URL the petty cash and receipt PDFs use). One
+// canvas per sheet: one tall picture of a long report passes the browser's
+// canvas limit on a phone and comes out blank. Nothing is saved or sent.
+const PM_DV_HTML2PDF = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
+function _pmDvWithin(p, ms) {
+    let timer;
+    return Promise.race([
+        Promise.resolve(p).finally(() => clearTimeout(timer)),
+        new Promise((ok, no) => { timer = setTimeout(() => no(new Error('PDF_TIMEOUT')), ms); }),
+    ]);
+}
+function _pmDvSetBusy(on) {
+    _pmDvBusy = on;
+    const b = document.getElementById('pm-dv-download');
+    if (!b) return;
+    b.disabled = on;
+    if (on) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
+    b.innerHTML = PM_DV_SVG.download + (on ? 'Preparing…' : 'Download PDF');
+}
+window.pmDvDownload = async function() {
+    if (_pmDvBusy) return;
+    const r = _pmDvReportNow();
+    const p = _pmDvReportParts(r.m, r.ctx);
+    const name = _pmDvFileName(r.m, r.ctx.project, _pmDateStr(new Date()));
+    _pmDvSetBusy(true);
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.setAttribute('tabindex', '-1');
+    frame.style.cssText = `position:fixed;left:-10000px;top:0;width:${PM_DV_PDF_W}px;height:${PM_DV_PDF_H}px;border:0`;
+    const loaded = new Promise(ok => frame.addEventListener('load', ok, { once: true }));
+    frame.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${PM_DV_REPORT_FONT}">`
+        + `<style>${PM_DV_REPORT_CSS}${PM_DV_PDF_CSS}</style></head><body><div class="pdf-measure"></div><div class="pdf-out"></div></body></html>`;
+    document.body.appendChild(frame);
+    try {
+        await _pmDvWithin(loaded, 15000);
+        const win = frame.contentWindow, doc = frame.contentDocument;
+
+        // Measured and drawn in the same font: IBM Plex Sans once loaded (with
+        // the peso sign); if it does not load in time, Helvetica for both, so
+        // no row is cut off.
+        const weights = ['400', '500', '600', '700'];
+        let fontOk = false;
+        try {
+            await _pmDvWithin(Promise.all(weights.map(w => doc.fonts.load(w + " 14px 'IBM Plex Sans'", 'Aa₱'))), 8000);
+            fontOk = weights.every(w => doc.fonts.check(w + " 14px 'IBM Plex Sans'", 'Aa₱'));
+        } catch (_) { fontOk = false; }
+        if (!fontOk) doc.body.classList.add('nofont');
+
+        // Measure every piece at the sheet's content width.
+        const measure = doc.querySelector('.pdf-measure');
+        const rows = p.days ? r.m.days.map((d, i) => p.dayHtml(i)).join('') : p.empty;
+        measure.innerHTML = `<div class="mh">${p.head}</div>${p.tableOpen}${rows}${p.total}</table><div class="mc">${p.close}</div>`;
+        const imgs = [].slice.call(measure.querySelectorAll('img'));
+        await _pmDvWithin(Promise.all(imgs.map(im => im.complete ? 0 : new Promise(ok => { im.onload = im.onerror = ok; }))), 8000).catch(() => {});
+        const hOf = el => (el ? Math.ceil(el.getBoundingClientRect().height) : 0);
+        const tot = hOf(measure.querySelector('tbody.tot')) + (p.days ? 0 : hOf(measure.querySelector('tbody:not(.tot):not(.day)')));
+        const heights = {
+            head:  hOf(measure.querySelector('.mh')),
+            thead: hOf(measure.querySelector('thead')),
+            total: tot,
+            close: hOf(measure.querySelector('.mc')) + 44,     // the spacer's least height
+            rows:  [].slice.call(measure.querySelectorAll('tbody.day')).map(tb => [].slice.call(tb.rows).map(hOf)),
+        };
+        const sheets = _pmDvPaginate(heights, PM_DV_PDF_USABLE);
+        measure.remove();
+        const out = doc.querySelector('.pdf-out');
+        out.innerHTML = sheets.map((s, n) => _pmDvSheetHtml(p, s, n + 1, sheets.length)).join('');
+
+        if (!win.html2pdf) {
+            await _pmDvWithin(new Promise((ok, no) => {
+                const s = doc.createElement('script');
+                s.src = PM_DV_HTML2PDF;
+                s.onload = () => (win.html2pdf ? ok() : no(new Error('PDF_LIBRARY')));
+                s.onerror = () => no(new Error('PDF_LIBRARY'));
+                doc.head.appendChild(s);
+            }), 30000);
+        }
+        const els = [].slice.call(out.querySelectorAll('.pdf-sheet'));
+        let worker = win.html2pdf().set({
+            margin: 0,
+            filename: name,
+            image: { type: 'jpeg', quality: 0.95 },
+            html2canvas: { scale: 2, useCORS: true, backgroundColor: '#ffffff' },
+            jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+            pagebreak: { mode: [], before: [], after: [], avoid: [] },
+        }).from(els[0]).toPdf();
+        els.slice(1).forEach(el => {
+            worker = worker.get('pdf').then(pdf => { pdf.addPage(); }).from(el).toContainer().toCanvas().toPdf();
+        });
+        const blob = await worker.outputPdf('blob');
+
+        // Saved from this page (not the frame), so the browser treats it as a
+        // normal download.
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([blob], { type: 'application/pdf' }));
+        a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    } catch (e) {
+        console.error('Project costs PDF', e);
+        _pmToast('Could not make the PDF. Check the internet connection and try again.', true);
+    } finally {
+        frame.remove();
+        _pmDvSetBusy(false);
+    }
+};
+
+// Open/close the Period menu (Escape or a click outside closes it).
 window.pmDvToggleRange = function(ev) {
     if (ev) ev.stopPropagation();
-    const dd = document.getElementById('pm-dv-dd');
+    const dd   = document.getElementById('pm-dv-dd');
     const menu = document.getElementById('pm-dv-dd-menu');
+    const btn  = document.getElementById('pm-dv-dd-btn');
     if (!dd || !menu) return;
-    if (menu.style.display !== 'none') { menu.style.display = 'none'; return; }
+    function close() {
+        menu.style.display = 'none';
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        document.removeEventListener('click', onDoc);
+        document.removeEventListener('keydown', onKey);
+    }
+    function onDoc(e) { if (!dd.contains(e.target)) close(); }
+    function onKey(e) { if (e.key === 'Escape') { close(); if (btn) btn.focus(); } }
+    if (menu.style.display === 'block') { close(); return; }
     menu.style.display = 'block';
-    const close = (e) => { if (!dd.contains(e.target)) { menu.style.display = 'none'; document.removeEventListener('click', close); } };
-    setTimeout(() => document.addEventListener('click', close), 0);
+    if (btn) btn.setAttribute('aria-expanded', 'true');
+    const cur = menu.querySelector('[aria-checked="true"]') || menu.querySelector('button');
+    if (cur) cur.focus();
+    setTimeout(() => { document.addEventListener('click', onDoc); document.addEventListener('keydown', onKey); }, 0);
 };
 
-// Pick a range: update the shared input, keep the overview in sync, re-render.
+// Pick a period: update the shared input, keep the overview in sync, re-render.
 window.pmDvPickRange = function(val) {
     const input = document.getElementById('pm-ov-range');
     if (input) input.value = val;
@@ -6433,7 +6860,8 @@ function _pmPayRenderTable(reqs) {
     tbody.innerHTML = reqs.map(r => {
         // Paid through the website (self_payment) or paid offline and recorded
         // here by the office (manual_payment).
-        const paidNote = r.source === 'self_payment' ? 'Self payment' : (r.source === 'manual_payment' ? 'Recorded by admin' : '');
+        const paidNote = [r.source === 'self_payment' ? 'Self payment' : (r.source === 'manual_payment' ? 'Recorded by admin' : ''),
+                          _pmPayMethodLabel(r.paymentMethod)].filter(Boolean).join(' · ');
         const dateStr = r.weekEndingDate ? new Date(r.weekEndingDate+'T00:00:00').toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'}) : '—';
         const total   = _fmt(r.totalAmount || ((r.amount||0)+(r.carryover||0)));
         const badge   = statusBadge[r.status] || `<span class="pm-badge pm-badge-unpaid">${_esc(r.status||'—')}</span>`;
@@ -6441,7 +6869,7 @@ function _pmPayRenderTable(reqs) {
             ? `<button class="pm-tbl-btn pm-tbl-btn-edit" data-pm-action="ack-receipt"><i data-lucide="file-check-2" style="width:12px;height:12px;"></i> Acknowledgement Receipt</button>`
             : '';
         return `<tr data-pm-id="${_esc(r.id)}">
-            <td><strong>${_esc(dateStr)}</strong>${paidNote ? '<div style="font-size:11px;color:#6b7280;">' + paidNote + '</div>' : ''}</td>
+            <td><strong>${_esc(dateStr)}</strong>${paidNote ? '<div style="font-size:11px;color:#6b7280;">' + _esc(paidNote) + '</div>' : ''}</td>
             <td><strong>${total}</strong></td>
             <td>${badge}</td>
             <td><div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -6517,7 +6945,20 @@ window.pmAddPayPhotoClear = function() {
     pmAddPayPhotoChanged(null);
 };
 
-// ── Record a client payment made directly (cash, bank transfer, GCash) ─────
+// 0141 (owner, 19 Dec 2026): how the client paid, saved on the payment and printed
+// by its Acknowledgement Receipt. The tags are the server's fixed Paid via list; the
+// column refuses anything else.
+const PM_PAY_METHODS = [['bdo', 'BDO'], ['gcash', 'GCash'], ['cash', 'Cash'], ['cheque', 'Cheque']];
+function _pmPayMethodLabel(tag) {
+    const m = PM_PAY_METHODS.find(x => x[0] === tag);
+    return m ? m[1] : '';
+}
+function _pmAddPayPickedMethod() {
+    const m = PM_PAY_METHODS.find(([k]) => { const e = document.getElementById('pmAddPayMethod-' + k); return !!(e && e.checked); });
+    return m ? m[0] : '';
+}
+
+// ── Record a client payment made directly (BDO, GCash, cash, cheque) ───────
 // It lands as a verified, client-paid row (source 'manual_payment'), with an
 // optional photo. Nothing is issued to the client and nothing waits.
 window.pmOpenAddPaymentModal = function() {
@@ -6526,8 +6967,9 @@ window.pmOpenAddPaymentModal = function() {
     document.getElementById('pmAddPayAmount').value = '';
     document.getElementById('pmAddPayRef').value    = '';
     document.getElementById('pmAddPayNotes').value  = '';
+    PM_PAY_METHODS.forEach(([k]) => { const e = document.getElementById('pmAddPayMethod-' + k); if (e) e.checked = false; });
     pmAddPayPhotoClear();
-    ['err-pmAddPayDate','err-pmAddPayAmount','err-pmAddPayPhoto'].forEach(_pmClearErr);
+    ['err-pmAddPayDate','err-pmAddPayAmount','err-pmAddPayMethod','err-pmAddPayPhoto'].forEach(_pmClearErr);
     document.getElementById('pmAddPaymentModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
 };
@@ -6537,9 +6979,12 @@ window.pmSaveManualPayment = async function() {
     const amount = parseFloat(document.getElementById('pmAddPayAmount').value) || 0;
     const ref    = document.getElementById('pmAddPayRef').value.trim();
     const notes  = document.getElementById('pmAddPayNotes').value.trim();
+    const paymentMethod = _pmAddPayPickedMethod();
     let valid = true;
     if (!weekEndingDate) { _pmShowErr('err-pmAddPayDate','Select the payment date.'); valid = false; }
     if (amount <= 0)     { _pmShowErr('err-pmAddPayAmount','Enter the amount received.'); valid = false; }
+    if (!paymentMethod)  { _pmShowErr('err-pmAddPayMethod','Choose how the client paid.'); valid = false; }
+    else _pmClearErr('err-pmAddPayMethod');
     if (!valid) return;
 
     const btn = document.querySelector('#pmAddPaymentModal .pm-btn-primary');
@@ -6560,6 +7005,7 @@ window.pmSaveManualPayment = async function() {
             amount, totalAmount: amount, amountPaid: amount, paidAmount: amount,
             carryover: 0,
             referenceNumber: ref,
+            paymentMethod,
             notes,
             clientEmail: _pmActiveProject.clientEmail || '',
             clientName:  _pmActiveProject.clientName  || '',

@@ -40,6 +40,13 @@
         return a !== null && b !== null && b - a > OLD_DAYS;
     }
 
+    function fmtDate(ymd) {
+        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
+        if (!m) return '';
+        const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return (+m[3]) + ' ' + MONTHS[+m[2] - 1] + ' ' + m[1];
+    }
+
     // ── Prices and files ─────────────────────────────────────────────
     // "₱1,450.00", "P 145", "PHP145.5", "145-" → a number; anything else → null.
     function parsePrice(text) {
@@ -261,6 +268,8 @@
     function itemLabel(item) {
         return item.name + (item.spec ? ' · ' + item.spec : '') + ' (' + item.unit + ')';
     }
+    // The same without its unit: the PDF has a Unit column of its own.
+    const itemName = (item) => item.name + (item.spec ? ' · ' + item.spec : '');
     const lineLabel = (l) => (l.item ? itemLabel(l.item) : '"' + (l.description || '') + '"');
 
     // The supplier this line is bought from: the saved pick while it has a
@@ -292,9 +301,24 @@
     // ── The buy list (Can buy now lines only; on-hold lines go to hold) ──
     const isHeld = (l) => !!(l.scope && l.scope.state === 'hold');
 
-    function buyList(lines, today) {
+    // opts.extras: the items picked by hand (mq_extras_list, 0139), each in its own
+    // supplier's box. opts.allLines: every open line, for the "Also requested" words,
+    // when `lines` is only one project's. A hand-picked row may have no price.
+    function buyList(lines, today, opts) {
+        const o = opts || {};
         const bySup = new Map();
         const hold = [];
+        const groupOf = (s) => {
+            if (!bySup.has(s.supplier_id)) {
+                bySup.set(s.supplier_id, { supplier_id: s.supplier_id, name: s.name, branch: s.branch || '', contact: s.contact || '',
+                                           supplier_active: s.supplier_active !== false, rows: [], count: 0, subtotal: 0, priced: false });
+            }
+            return bySup.get(s.supplier_id);
+        };
+        const put = (g, row) => {
+            g.rows.push(row);
+            if (row.amount !== null) { g.subtotal = round2(g.subtotal + row.amount); g.priced = true; }
+        };
         let notMatched = 0, noPrices = 0;
         for (const l of lines || []) {
             if (isHeld(l)) {
@@ -306,27 +330,108 @@
             if (!l.item) { notMatched++; continue; }
             const eff = effectivePick(l);
             if (!eff) { noPrices++; continue; }
-            if (!bySup.has(eff.supplier_id)) {
-                bySup.set(eff.supplier_id, { supplier_id: eff.supplier_id, name: eff.name, branch: eff.branch, contact: eff.contact, rows: [], count: 0, subtotal: 0 });
-            }
-            const g = bySup.get(eff.supplier_id);
             const qty = Number(l.still_to_buy);
             const amount = l.units_differ ? null : round2(qty * eff.unit_price);
-            g.rows.push({ line_id: l.line_id, label: lineLabel(l), qty, unit: l.unit, unit_price: eff.unit_price, amount,
+            put(groupOf(eff), { kind: 'request', line_id: l.line_id, catalog_item_id: l.catalog_item_id, item_name: itemName(l.item),
+                          label: lineLabel(l), qty, unit: l.unit, unit_price: eff.unit_price, amount,
                           project_name: l.project_name, scope_name: (l.scope && l.scope.scope_name) || null,
                           saved: eff.saved, picked_by_name: eff.picked_by_name, price_date: eff.price_date,
                           old: !!(today && isOld(eff.price_date, today)) });
-            if (amount !== null) g.subtotal = round2(g.subtotal + amount);
+        }
+        for (const x of o.extras || []) {
+            const qty = Number(x.quantity);
+            const price = x.unit_price === null || x.unit_price === undefined ? null : Number(x.unit_price);
+            // The price is per the item's unit now; the quantity is in the unit it was picked in.
+            const amount = price === null || unitKey(x.unit) !== unitKey(x.item.unit) ? null : round2(qty * price);
+            put(groupOf(x), { kind: 'hand', extra_id: x.id, catalog_item_id: x.catalog_item_id, item_name: itemName(x.item),
+                          label: itemName(x.item) + ' (' + x.unit + ')', qty, unit: x.unit, unit_price: price, amount,
+                          note: x.note || '', also: alsoRequested(x, o.allLines || lines),
+                          added_by_name: x.added_by_name || '', changed_by_name: x.changed_by_name || null,
+                          price_date: x.price_date || null, old: !!(today && price !== null && isOld(x.price_date, today)) });
         }
         const suppliers = Array.from(bySup.values())
             .sort((a, b) => supplierLabel(a).localeCompare(supplierLabel(b)));
         suppliers.forEach(g => {
-            g.rows.sort((a, b) => a.label.localeCompare(b.label) || String(a.project_name).localeCompare(String(b.project_name)));
+            g.rows.sort((a, b) => a.label.localeCompare(b.label) || (a.kind === b.kind ? 0 : a.kind === 'hand' ? 1 : -1) ||
+                String(a.project_name || '').localeCompare(String(b.project_name || '')));
             g.count = g.rows.length;
         });
         const total = round2(suppliers.reduce((s, g) => s + g.subtotal, 0));
         return { suppliers, total, notMatched, noPrices, hold };
     }
+
+    // "Also requested: 50 sheet · 5 sheet (on hold)": the same item on open request
+    // lines, so nobody orders it twice. A line in this supplier's own box needs no
+    // words after it; any other says where it is.
+    function alsoRequested(extra, lines) {
+        const sums = new Map();
+        for (const l of lines || []) {
+            if (!l.item || l.catalog_item_id !== extra.catalog_item_id) continue;
+            const eff = effectivePick(l);
+            const where = isHeld(l) ? 'on hold' : !eff ? 'no supplier price yet' : eff.supplier_id === extra.supplier_id ? '' : supplierLabel(eff);
+            const key = where + '|' + unitKey(l.unit);
+            const s = sums.get(key) || { where, unit: l.unit, qty: 0 };
+            s.qty += Number(l.still_to_buy);
+            sums.set(key, s);
+        }
+        if (!sums.size) return '';
+        return 'Also requested: ' + Array.from(sums.values()).sort((a, b) => (a.where ? 1 : 0) - (b.where ? 1 : 0))
+            .map(s => fmtQty(s.qty) + ' ' + s.unit + (s.where ? ' (' + s.where + ')' : '')).join(' · ');
+    }
+
+    // ── The supplier's PDF: the only data it may hold ────────────────
+    // One box of the buy list, as the supplier sees it: the same item in the same
+    // unit is one line. Built field by field, so no price, estimate, project, scope,
+    // worker, picker or other supplier can reach js/materials-quotation-pdf.js.
+    function pdfModel(group, opts) {
+        const o = opts || {};
+        const lines = new Map();
+        for (const r of group.rows) {
+            const key = r.catalog_item_id + '|' + unitKey(r.unit);
+            const x = lines.get(key) || { item: r.item_name, qty: 0, unit: r.unit, notes: [] };
+            x.qty += r.qty;
+            const note = r.kind === 'hand' ? String(r.note || '').trim() : '';
+            if (note && !x.notes.some(n => n.toLowerCase() === note.toLowerCase())) x.notes.push(note);
+            lines.set(key, x);
+        }
+        const name = [group.name, group.branch].map(s => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]+/g, ' ').replace(/\s+/g, ' ').trim())
+            .filter(Boolean).join(' - ').slice(0, 140).trim();
+        return {
+            supplier: supplierLabel(group), contact: group.contact || '', date: fmtDate(o.today), preparedBy: o.preparedBy || '',
+            fileName: 'Buy list - ' + name + ' - ' + o.today + '.pdf',
+            lines: Array.from(lines.values()).sort((a, b) => a.item.localeCompare(b.item) || a.unit.localeCompare(b.unit))
+                .map(x => ({ item: x.item, qty: fmtQty(x.qty), unit: x.unit, note: x.notes.join('; ') })),
+        };
+    }
+
+    // ── Picking by hand ──────────────────────────────────────────────
+    // "50", "1,200", "12.125"; null for anything else. "1,5" is refused, never 15.
+    function parseQty(text) {
+        const s = String(text === null || text === undefined ? '' : text).trim();
+        if (!/^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,3})?$/.test(s)) return null;
+        const n = Number(s.replace(/,/g, ''));
+        return n > 0 && n <= 1000000 ? n : null;
+    }
+    const fmtQty = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
+
+    // The catalogue for one supplier: every typed word must be in the item (name, size,
+    // unit, category, brand or another name for it). What the supplier has a price for
+    // comes first (prices: item id → anything), then by name.
+    function searchItems(catalog, prices, text, skipIds, limit) {
+        const words = String(text || '').toLowerCase().split(/\s+/).filter(Boolean);
+        const skip = new Set(skipIds || []);
+        const has = (it) => (prices && prices[it.id] ? 0 : 1);
+        const found = (catalog || []).filter(it => {
+            if (!it || it.active === false || skip.has(it.id)) return false;
+            const hay = [it.name, it.spec, it.unit, it.category, it.brand].concat(it.aliases || []).join(' ').toLowerCase();
+            return words.every(w => hay.indexOf(w) >= 0);
+        }).sort((a, b) => has(a) - has(b) || String(a.name).localeCompare(String(b.name)) || String(a.spec || '').localeCompare(String(b.spec || '')));
+        return { list: found.slice(0, limit), more: Math.max(0, found.length - limit) };
+    }
+
+    // "The function isn't there": migration 0139 is not applied yet. Nothing else counts:
+    // any other failure must show, or a short list would pass for the complete one.
+    const isMissingFunction = (err) => !!(err && err.code === 'PGRST202');
 
     // "Wall Works 3 · Needs a scope 1": not-started lines by scope name, the
     // rest by Work Readiness's own word for the reason (words = WR.WORDS).
@@ -352,6 +457,9 @@
         holdTitle: 'On hold: not on this buy list',
         holdText: 'Their scope hasn\'t started, so they\'re left off. They join the buy list when it starts. You can still buy one early: Record purchase asks why. Their estimates aren\'t added up.',
         total: 'All suppliers, estimate:',
+        byHand: 'Picked by hand',
+        handBanner: 'Items picked by hand are added with the quantity typed, and stay until someone removes them.',
+        handEmpty: 'Press + Pick items by hand to start a supplier\'s list.',
         printSub: 'Estimate — not a purchase · only items that can be bought now',
     };
     function missingLine(b) {
@@ -374,12 +482,13 @@
         const e = escHtml;
         const head = o.headerHtml || ('<h1>' + e('Buy list — ' + (o.dateLabel || '')) + '</h1>');
         const supplierHtml = b.suppliers.map(g =>
-            '<h2>' + e(supplierLabel(g) + (g.contact ? ' · ' + g.contact : '') + ' — est. ' + peso(g.subtotal)) + '</h2>' +
+            '<h2>' + e(supplierLabel(g) + (g.contact ? ' · ' + g.contact : '') + ' — ' + (g.priced ? 'est. ' + peso(g.subtotal) : 'no estimate')) + '</h2>' +
             '<table><thead><tr><th class="tick">✓</th><th>Item</th><th class="num">Qty</th><th class="num">Price</th><th class="num">Estimate</th><th>Project</th></tr></thead><tbody>' +
-            g.rows.map(r => '<tr><td class="tick">☐</td><td>' + e(r.label) + (r.old ? ' <em>(old price)</em>' : '') + '</td>' +
+            g.rows.map(r => '<tr><td class="tick">☐</td><td>' + e(r.label) + (r.old ? ' <em>(old price)</em>' : '') +
+                (r.note ? '<div class="muted">' + e(r.note) + '</div>' : '') + '</td>' +
                 '<td class="num">' + e(r.qty + ' ' + r.unit) + '</td><td class="num">' + e(peso(r.unit_price)) + '</td>' +
                 '<td class="num">' + (r.amount === null ? 'no estimate' : e(peso(r.amount))) + '</td>' +
-                '<td>' + e(r.project_name) + (r.scope_name ? '<div class="muted">' + e(r.scope_name) + '</div>' : '') + '</td></tr>').join('') +
+                '<td>' + e(r.kind === 'hand' ? BUY_WORDS.byHand : r.project_name) + (r.scope_name ? '<div class="muted">' + e(r.scope_name) + '</div>' : '') + '</td></tr>').join('') +
             '</tbody></table>').join('');
         return '<div class="mq-paper">' + head +
             '<div class="sub">' + e(BUY_WORDS.printSub) + '</div>' +
@@ -409,6 +518,12 @@
         NO_PRICE: 'This supplier has no current price for this item. Pick another supplier.',
         BAD_NAME: 'Type the supplier\'s name (up to 120 characters).',
         BAD_OPERATION: 'Something went wrong. Reload the page and try again.',
+        // Items picked by hand (0139)
+        NO_ITEMS: 'Pick at least one item.',
+        TOO_MANY_ITEMS: 'One save can hold up to 100 items. Take some off, save, then pick the rest.',
+        BAD_QTY: 'Each quantity must be more than 0 and up to 1,000,000, with at most 3 decimals.',
+        EXTRA_GONE: 'This item is no longer on the buy list. Someone may have removed it.',
+        PDF_LIBRARY: 'The PDF couldn\'t be made. Check the internet connection, then try again.',
     };
     function errorText(err) {
         const text = String((err && (err.message || err.details || err.hint)) || err || '');
@@ -421,7 +536,7 @@
     const pure = { OLD_DAYS, round2, peso, manilaToday, isOld, parsePrice, csvToRows, rowsFromSheet, sourceOf, fileInput, FILE_WORDS, colLetter, hasCells,
                    sheetRows, bookSheets, guessCols, priceSheet, unitKey, catalogueRest, MAX_LINES, newOp, uploadPath, suggestItems,
                    priceWarning, unitWarning, supplierLabel, itemLabel, lineLabel, effectivePick, nextStepText,
-                   isHeld, buyList, holdSummary, BUY_WORDS, missingLine, leftOffLine, escHtml, buyListPaperHtml, ERRORS, errorText };
+                   isHeld, buyList, alsoRequested, pdfModel, parseQty, fmtQty, fmtDate, searchItems, isMissingFunction, holdSummary, BUY_WORDS, missingLine, leftOffLine, escHtml, buyListPaperHtml, ERRORS, errorText };
 
     root.MaterialsQuotationCore = pure;
     if (typeof module !== 'undefined' && module.exports) {

@@ -213,18 +213,28 @@ test('grouped report: the same entries and pesos as the day-by-day rows, and eve
     const g = pa.reportGroups(rep);
     const rows = pa.reportRows(rep).filter(r => r.held == null);
     const all = g.groups.flatMap(x => x.rows);
-    eq(all.length, rows.length, 'one grouped row per entry row');
+    // Owner, 17 Dec 2026: By kind lists every entry, but a void only when its entry is from before these days.
+    const first = rep.from || rep.days[0].day;
+    const hidden = rep.days.reduce((n, d) => n + (d.reversals || []).filter(x => x.entry_day >= first).length, 0);
+    eq(all.length, rows.length - hidden, 'one grouped row per entry row, less the voids of entries listed here');
     const sum = (xs) => Math.round(xs.reduce((s, v) => s + v, 0) * 100) / 100;
-    eq(sum(all.map(r => r.amount)), sum(rows.map(r => (r.amountIn === '' ? 0 : r.amountIn) - (r.amountOut === '' ? 0 : r.amountOut))), 'same pesos');
+    eq(sum(all.filter(r => r.counted).map(r => r.amount)),
+       sum(rows.map(r => (r.amountIn === '' ? 0 : r.amountIn) - (r.amountOut === '' ? 0 : r.amountOut))), 'same pesos');
     eq(g.diff, 0, 'the walk reaches the closing');
     eq(g.groups.reduce((s, x) => s + x.total, 0), g.net);
   }
   const r7 = pa.reportGroups(reps[2]);
   eq(r7.groups.map(x => x.key), ['supplier', 'void'], 'groups keep their order and skip empty kinds');
-  eq(r7.groups[1].rows.map(r => r.amount), [300, -1000], 'a void is signed by its effect on cash held');
-  eq(r7.groups[0].rows[0].tags.map(t => t.text), ['Voided on 22 Oct 2026'], 'voided later: still counted on its day, marked');
+  eq(r7.groups[1].rows.map(r => r.amount), [-1000], 'only the void of an entry from before these days; signed by its effect on cash held');
+  const voided = r7.groups[0].rows[0];
+  eq([voided.counted, voided.tags.map(t => t.text)], [false, ['Voided on 22 Oct 2026 · not counted']], 'voided within these days: listed, not counted');
+  eq([r7.groups[0].total, r7.groups[0].live], [0, 0], 'it adds nothing to its kind');
   eq([r7.multiDay, r7.held, r7.shortDays], [true, 0, []]);
-  eq(r7.outs.map(o => o.key + ' ' + o.amount), ['supplier 300', 'void 1000'], 'a void that took money out is money out');
+  eq(r7.outs.map(o => o.key + ' ' + o.amount), ['void 1000'], 'a void that took money out is money out; a cancelled payment is not');
+  // The same days cut before the void was made: the payment still counts, marked.
+  const r7a = pa.reportGroups({ days: [reps[2].days[0]] });
+  eq([r7a.groups[0].rows[0].counted, r7a.groups[0].rows[0].tags.map(t => t.text), r7a.groups[0].total, r7a.diff],
+     [true, ['Voided on 22 Oct 2026'], -300, 0], 'voided after these days: counted on its day, marked');
   const two = pa.reportGroups(reps[1]);
   eq([two.held, two.shortfall, two.shortDays], [0, 300, []]);
   const lab = pa.reportGroups(reps[3]);

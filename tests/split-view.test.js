@@ -422,17 +422,20 @@ test('the frame is loaded before the Requests scripts, cache-busted', () => {
   const h = src('admin.html');
   // Changed again by Work Readiness (29 Nov 2026).
   ok(h.includes('js/admin.js?v=20261129a'), 'js/admin.js cache-busted');
-  // requests-admin-core.js and requests-admin-detail.js again by the Request redesign (design B, 10 Dec 2026).
-  ok(h.includes('js/requests-admin-core.js?v=20261210a'), 'js/requests-admin-core.js cache-busted');
+  // requests-admin-core.js and requests-admin-detail.js again by the Request redesign (design B, 10 Dec 2026);
+  // requests-admin-core.js again by Office-entered requests (0136, 14 Dec 2026).
+  ok(h.includes('js/requests-admin-core.js?v=20261214a'), 'js/requests-admin-core.js cache-busted');
   // Changed again by the Attendance cards plan (16 Nov 2026).
   for (const f of ['css/attendance-admin.css', 'js/attendance-admin.js', 'js/app-updates-admin.js'])
     ok(h.includes(f + '?v=20261116c'), f + ' cache-busted');
   // Changed again by the Requests Queue and Purchasing updates (PR #48, 25 Nov 2026);
   // split-view.js and requests-admin-detail.js again by Work Readiness (29 Nov 2026);
   // split-view.js and split-view.css again by the video-layout Scopes page (1 Dec 2026: kicker, head buttons, tile hints),
-  // and by Materials Quotation's cards (1 Dec 2026: a card's extra content).
-  for (const [f, v] of [['js/split-view.js', '20261201b'], ['css/split-view.css', '20261201b'],
-                        ['js/requests-admin-queue.js', '20261125a'], ['js/requests-admin-detail.js', '20261210a']])
+  // and by Materials Quotation's cards (1 Dec 2026: a card's extra content);
+  // split-view.js, requests-admin-queue.js and requests-admin-detail.js again by Office-entered requests
+  // (0136, 14 Dec 2026: guardClose, New request, "entered by … (office)").
+  for (const [f, v] of [['js/split-view.js', '20261214a'], ['css/split-view.css', '20261201b'],
+                        ['js/requests-admin-queue.js', '20261214a'], ['js/requests-admin-detail.js', '20261214a']])
     ok(h.includes(f + '?v=' + v), f + ' cache-busted');
   ok(h.indexOf('js/split-view.js') < h.indexOf('js/requests-admin-core.js'), 'order');
   ok(h.indexOf('css/split-view.css') > h.indexOf('css/admin-renovation.css'), 'frame styles after the shared renovation styles');

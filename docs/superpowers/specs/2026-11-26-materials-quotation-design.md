@@ -468,7 +468,7 @@ Readiness (link page §6) come from `WR.WORDS`, never retyped.
 
 - Module (nav and title): **Materials Quotation**
 - Line under the title: **Compare supplier prices for requested materials and tools. See the 3 cheapest for each
-  item, pick where to buy, and print a buy list for each supplier.**
+  item, pick where to buy, and print or download a buy list for each supplier.** ("or download": 19 Dec 2026)
 - Main button: **+ Add supplier prices**
 - Tabs: **Items** · **Buy list** · **Price lists**
 - Help panel, **How Materials Quotation works** (closed until opened):
@@ -586,6 +586,8 @@ search **Item, scope, project or supplier…**; **All weekly batches** ▾ (real
   "Their scope hasn't started, so they're left off. They join the buy list when it starts. You can still buy one
   early: Record purchase asks why. Their estimates aren't added up."
 - Empty: **Nothing that can be bought now has prices yet.**
+- Since 19 Dec 2026 the tab also has **+ Pick items by hand**, **+ Add item** and **Download PDF**: words and rules in
+  `2026-12-19-supplier-buy-list-pdf-design.md`.
 - Button **Print buy list**. Printout: title **Buy list — 1 Dec 2026**; under it **Estimate — not a purchase · only
   items that can be bought now**; a ☐ column; at the end, **Left off: 4 items on hold (Wall Works 3 · Needs a scope
   1). They join the list when their scope starts.**

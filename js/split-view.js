@@ -266,12 +266,13 @@
             '</div>';
         document.body.appendChild(pop);
         pop.addEventListener('click', e => {
-            if (e.target.closest('[data-sv-close]')) { closePop(); return; }
+            if (e.target.closest('[data-sv-close]')) { if (mayClose()) closePop(); return; }
             // A click outside the box closes it — but never drops an open
             // form: a stray click must not lose what was typed.
             // A page that holds typed work (page({ keep: true }), e.g. Record
-            // purchase) is never closed by a stray click either.
-            if (e.target.closest('[data-sv-scrim]')) { if (!popPanel().querySelector('form.sv-form, [data-sv-keep]')) closePop(); return; }
+            // purchase) is never closed by a stray click either — unless it
+            // asks first (guardClose, e.g. New request), and the user agrees.
+            if (e.target.closest('[data-sv-scrim]')) { if (guarded() ? mayClose() : !popPanel().querySelector('form.sv-form, [data-sv-keep]')) closePop(); return; }
             const m = mem[pop.dataset.svKey];
             if (m && e.target.closest('[data-sv-next]')) nextIn(m);
         });
@@ -285,6 +286,8 @@
             if (document.querySelector('.att-modal')) return;
             if (e.key === 'Escape') {
                 e.preventDefault();
+                // A page that asks before closing (guardClose) decides.
+                if (guarded()) { if (mayClose()) closePop(); return; }
                 const back = pop.querySelector('.sv-panel .sv-form-back');
                 if (back) { back.click(); return; }
                 // A kept page (Record purchase) closes only through ✕ or its
@@ -319,6 +322,18 @@
         return fresh;
     }
     function popOwner() { return pop && !pop.hidden ? pop.dataset.svKey : null; }
+
+    // A page that holds typed work may ask before the user closes it with
+    // ✕, Escape or a click outside: fn() returns false to stay open (it
+    // usually asks "Discard …?" only when something was typed). The guard
+    // lives on that panel element, so the next item — a fresh panel — never
+    // inherits it. Closing from code (a save, another screen) never asks.
+    function guardClose(panel, fn) { panel.svGuard = typeof fn === 'function' ? fn : null; }
+    function guarded() { return !!(pop && typeof popPanel().svGuard === 'function'); }
+    function mayClose() {
+        const g = pop && popPanel().svGuard;
+        return typeof g !== 'function' || g() !== false;
+    }
 
     function openPop(key) {
         const p = popEl();
@@ -887,6 +902,6 @@
 
     root.SplitView = Object.assign({}, pure, {
         render, panelHtml, page, section, notice, facts, history, pills, form, nextStep, toast, closePop, open: openItem, error, fill, esc, isPhone,
-        lines, lbtn, table, note,
+        lines, lbtn, table, note, guardClose,
     });
 })(typeof window !== 'undefined' ? window : globalThis);

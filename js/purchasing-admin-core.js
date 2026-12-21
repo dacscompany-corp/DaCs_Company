@@ -704,42 +704,58 @@
     }
     const REPORT_GROUPS = [['in', 'Money in'], ['supplier', 'Paid to suppliers'], ['labor', 'Paid labor'],
                            ['overhead', 'Paid overhead'], ['returned', 'Returned to the owner'], ['void', 'Voids']];
+    // Grouped by kind (the Daily report's By kind view, its summary card and
+    // the Download PDF). Owner, 17 Dec 2026: an entry voided within these days
+    // and its void cancel out — the entry is listed but not counted (counted:
+    // false), and its void is not listed again. A void of an entry from before
+    // these days is still a Void; an entry voided after them still counts.
+    // Day by day, Print and CSV (reportRows) keep every entry and void.
     function reportGroups(rep) {
         const days = (rep && rep.days) || [];
+        const firstDay = (rep && rep.from) || (days.length ? days[0].day : '');
+        const lastDay = days.length ? days[days.length - 1].day : ((rep && rep.to) || '');
+        // The server lists an entry on its own day and its void on the day it was
+        // made (voided_on): both are inside these days exactly when voided_on is.
+        const cancelled = (x) => !!(x && x.voided_on && lastDay && x.voided_on <= lastDay);
         const by = {};
-        REPORT_GROUPS.forEach(([key, title]) => { by[key] = { key, title, total: 0, rows: [] }; });
-        const voidTag = (x) => (x.voided_on ? [{ text: 'Voided on ' + niceDay(x.voided_on), tone: 'grey' }] : []);
-        const add = (key, day, amount, row) => {
+        REPORT_GROUPS.forEach(([key, title]) => { by[key] = { key, title, total: 0, live: 0, rows: [] }; });
+        const voidTag = (x) => (x.voided_on ? [{ text: 'Voided on ' + niceDay(x.voided_on) + (cancelled(x) ? ' · not counted' : ''), tone: 'grey' }] : []);
+        const add = (key, day, amount, row, entry) => {
             const a = round2(amount);
-            by[key].rows.push(Object.assign({ day, amount: a, sub: '', places: [], tags: [] }, row));
-            by[key].total = round2(by[key].total + a);
+            const counted = !cancelled(entry);
+            by[key].rows.push(Object.assign({ day, amount: a, sub: '', places: [], tags: [], counted }, row));
+            if (counted) { by[key].total = round2(by[key].total + a); by[key].live += 1; }
         };
         days.forEach(d => {
             (d.received || []).forEach(x => add('in', d.day, Number(x.amount), { main: 'Petty cash received',
                 sub: [PAY_METHOD[x.method] || x.method || '', x.note || ''].filter(Boolean).join(' — '),
-                tags: (x.disputed ? [{ text: 'Buyer says not received', tone: 'gold' }] : []).concat(voidTag(x)) }));
-            (d.refunds_in || []).forEach(x => add('in', d.day, Number(x.amount), { main: 'Refund received', sub: x.supplier || '', tags: voidTag(x) }));
+                tags: (x.disputed ? [{ text: 'Buyer says not received', tone: 'gold' }] : []).concat(voidTag(x)) }, x));
+            (d.refunds_in || []).forEach(x => add('in', d.day, Number(x.amount), { main: 'Refund received', sub: x.supplier || '', tags: voidTag(x) }, x));
             (d.payments || []).forEach(x => {
                 const items = (x.items || []).join(', ');
                 add('supplier', d.day, -Number(x.amount), { main: items || x.supplier || 'No supplier', sub: items ? (x.supplier || 'No supplier') : '',
                     places: (x.projects || []).concat(x.warehouse ? ['Warehouse'] : []),
-                    tags: (x.purchase_status === 'void' ? [{ text: 'Purchase voided', tone: 'gold' }] : []).concat(voidTag(x)) });
+                    tags: (x.purchase_status === 'void' ? [{ text: 'Purchase voided', tone: 'gold' }] : []).concat(voidTag(x)) }, x);
             });
             groupSpends(d.spends).forEach(x => add(x.kind === 'payroll' ? 'labor' : 'overhead', d.day, -Number(x.amount),
-                { main: x.label || SPEND_LABEL[x.kind] || x.kind, places: x.place ? [x.place] : [], tags: voidTag(x) }));
+                { main: x.label || SPEND_LABEL[x.kind] || x.kind, places: x.place ? [x.place] : [], tags: voidTag(x) }, x));
             (d.returns || []).forEach(x => add('returned', d.day, -Number(x.amount),
-                { main: 'Handed over ' + niceDay(x.handed_on) + (x.handed_to ? ' to ' + x.handed_to : ''), tags: voidTag(x) }));
+                { main: 'Handed over ' + niceDay(x.handed_on) + (x.handed_to ? ' to ' + x.handed_to : ''), tags: voidTag(x) }, x));
             // Signed by the server: voiding money out puts it back (+), voiding money in takes it out (−).
-            (d.reversals || []).forEach(x => add('void', d.day, Number(x.effect),
-                { main: (x.what === 'Petty cash given' ? 'Petty cash received' : x.what) + ' of ' + niceDay(x.entry_day), sub: x.reason || '' }));
+            // The void of an entry inside these days is not listed: that entry is already not counted.
+            (d.reversals || []).forEach(x => {
+                if (firstDay && x.entry_day >= firstDay) return;
+                add('void', d.day, Number(x.effect),
+                    { main: (x.what === 'Petty cash given' ? 'Petty cash received' : x.what) + ' of ' + niceDay(x.entry_day), sub: x.reason || '' });
+            });
         });
         const groups = REPORT_GROUPS.map(([key]) => by[key]).filter(g => g.rows.length);
         const opening = days.length ? Number(days[0].opening) : Number((rep && rep.opening) || 0);
         const closing = days.length ? Number(days[days.length - 1].closing) : Number((rep && rep.closing) || 0);
         const net = round2(groups.reduce((s, g) => s + g.total, 0));
-        // Where the money went: every outflow, a void that took money out included.
+        // Where the money went: every counted outflow, a void that took money out included.
         const outs = ['supplier', 'labor', 'overhead', 'returned', 'void'].map(key => ({ key, amount: round2(
-            by[key].rows.reduce((s, r) => s + (r.amount < 0 ? -r.amount : 0), 0)) })).filter(o => o.amount > 0);
+            by[key].rows.reduce((s, r) => s + (r.counted && r.amount < 0 ? -r.amount : 0), 0)) })).filter(o => o.amount > 0);
         const totalOut = round2(outs.reduce((s, o) => s + o.amount, 0));
         outs.forEach(o => { const p = o.amount / totalOut * 100; o.pct = p; o.pctText = p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; });
         return {
@@ -749,7 +765,7 @@
             openingHeld: Math.max(0, opening), openingShort: Math.max(0, -opening),
             held: Math.max(0, closing), shortfall: Math.max(0, -closing),
             entries: groups.reduce((s, g) => s + g.rows.length, 0),
-            lastDay: days.length ? days[days.length - 1].day : ((rep && rep.to) || ''),
+            lastDay,
             multiDay: days.length > 1 || !!(rep && rep.from && rep.to && rep.from !== rep.to),
             // An earlier day that ended short (the last day is the headline).
             shortDays: days.slice(0, -1).filter(d => Number(d.closing) < 0).map(d => d.day),

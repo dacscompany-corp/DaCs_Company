@@ -307,7 +307,8 @@
         const d = (ev && ev.detail) || {};
         const q = formatQty;
         switch (ev && ev.kind) {
-            case 'submitted':               return 'Sent the request';
+            // 0136: the office typed in a request a worker sent another way.
+            case 'submitted':               return d.entered_for ? 'Entered this request for ' + (d.entered_for_name || 'the worker') : 'Sent the request';
             case 'quantity_changed':        return 'Changed the quantity ' + q(d.from) + ' → ' + q(d.to);
             case 'quantity_conflict':       return 'Offline edit to ' + q(d.proposed) + ' arrived after the quantity had changed to ' + q(d.current) + ' — needs resolution';
             case 'line_cancelled':          return 'Cancelled the item';

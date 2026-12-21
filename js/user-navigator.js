@@ -33,6 +33,11 @@
     let _ojt             = new Set();
     let _ojtLoaded       = false;
     const _ojtRoles      = ['worker', 'teamLeader', 'staff'];
+    // Easy Requests switch (0137): ids of workers on the easy Requests look,
+    // and whether the list loaded (main owner only).
+    let _easy            = new Set();
+    let _easyLoaded      = false;
+    const _easyRoles     = ['worker', 'teamLeader'];
     let _loading         = false;
     let _activeTab       = 'all';
 
@@ -128,6 +133,20 @@
             }
         }
 
+        _easy = new Set();
+        _easyLoaded = false;
+        if (window.currentUserRole === 'owner' && window.sbClient) {
+            try {
+                const { data, error } = await window.sbClient.rpc('req_easy_company_list');
+                if (error) throw error;
+                (data || []).forEach(id => _easy.add(id));
+                _easyLoaded = true;
+            } catch (e) {
+                // Before migration 0137, or not the main owner: no switch.
+                console.warn('UserNavigator: Easy Requests switch unavailable —', e.message || e);
+            }
+        }
+
         _loading = false;
         _showLoading(false);
 
@@ -195,6 +214,14 @@
                   : 'Click to mark this account as an OJT intern.'}"
                   onclick="unToggleOjt('${user.uid}', ${isOjt ? 'false' : 'true'})">OJT: ${isOjt ? 'On' : 'Off'}</button>`
             : '';
+        // The Easy Requests switch (0137): main owner only, for worker / team leader rows.
+        const isEasy = _easy.has(user.uid);
+        const easyBtn = (_easyLoaded && _easyRoles.indexOf(user.role) !== -1)
+            ? `<button class="un-btn-toggle ${isEasy ? 'un-btn-activate' : 'un-btn-deactivate'}" title="${isEasy
+                  ? "Easy Requests: this worker's Requests tab uses the easy look. It changes the next time WorkMate opens. Click to turn off."
+                  : 'Click to give this worker the easy Requests look.'}"
+                  onclick="unToggleEasy('${user.uid}', ${isEasy ? 'false' : 'true'})">Easy Requests: ${isEasy ? 'On' : 'Off'}</button>`
+            : '';
 
         return `<tr data-uid="${user.uid}">
             <td><div class="un-user-cell">
@@ -217,6 +244,7 @@
                 </button>
                 ${buyerBtn}
                 ${ojtBtn}
+                ${easyBtn}
                 ${toggleBtn}
             </div></td>
         </tr>`;
@@ -251,6 +279,25 @@
             const raw = String((e && e.message) || e || '');
             const code = Object.keys(ojtWords).find(k => raw.indexOf(k) !== -1);
             alert('Could not change the OJT switch: ' + (code ? ojtWords[code] : raw));
+        }
+    };
+
+    // Turn a worker's Easy Requests switch on or off (0137, main owner only).
+    window.unToggleEasy = async function (uid, on) {
+        try {
+            const { error } = await window.sbClient.rpc('req_easy_set', { p_user: uid, p_on: !!on });
+            if (error) throw error;
+            if (on) _easy.add(uid); else _easy.delete(uid);
+            if (typeof window.unFilterUsers === 'function') window.unFilterUsers(); else _renderTable(_allUsers);
+        } catch (e) {
+            const easyWords = {
+                NOT_MAIN_OWNER: 'Only the main owner can change the Easy Requests switch.',
+                EASY_ROLE_NOT_ALLOWED: 'Easy Requests is only for workers and team leaders.',
+                USER_NOT_FOUND: 'That person was not found in your company.',
+            };
+            const raw = String((e && e.message) || e || '');
+            const code = Object.keys(easyWords).find(k => raw.indexOf(k) !== -1);
+            alert('Could not change the Easy Requests switch: ' + (code ? easyWords[code] : raw));
         }
     };
 

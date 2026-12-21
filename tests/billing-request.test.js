@@ -9,7 +9,7 @@ const source = fs.readFileSync('js/portal-app.compiled.js', 'utf8');
 const start = source.indexOf('function _pcBillingRequestHTML(');
 assert(start >= 0, 'percentage request renderer exists');
 const end = source.indexOf('\nasync function ', start);
-const ctx = { Date, window: {} };
+const ctx = { Date, window: {}, pfDownpaymentName: require('../js/project-finance.js').pfDownpaymentName };
 vm.createContext(ctx);
 // The real billing names, so the page is checked against what the client will read.
 const NAMES = source.slice(source.indexOf('const FUNDING_LBLS'), source.indexOf('\n', source.indexOf('function _pcBillingWhen(')));
@@ -265,6 +265,45 @@ Object.assign(ctx, {
   ...require('../js/project-finance.js')
 });
 ctx._pcActualsForPeriod = p => ({ directActual: p.cost, indirectActual: 0 });
+// Proof of Payments (20 Dec 2026): the button reads this project's contract amount and how each billing was paid
+// (0142 / 0143, as saved on project_budgets), and passes both on.
+const expenses = fs.readFileSync(require.resolve('../js/expenses-module.js'), 'utf8');
+const payOfStart = expenses.indexOf('window.bpPaymentOf = function');
+const payOfSource = expenses.slice(payOfStart, expenses.indexOf('\n};', payOfStart) + 3);
+const overallStart = source.indexOf('async function _pcOpenOverall(');
+const overallSource = source.slice(overallStart, source.indexOf('\n// The Billing Request button', overallStart));
+const BUDGET_ROWS = [{ id: 'p1', monthlyBudget: 50000, paymentMethod: 'bank_transfer', paymentBank: 'BPI', paymentReference: '437904' }, { id: 'p2', monthlyBudget: 190000 }];
+async function openOverallWith(role, get, folder = () => ({ exists: true, data: () => ({ userId: 'u' }) }), rows = () => BUDGET_ROWS) {
+  const opened = [], alerts = [], reads = [];
+  const env = { console: { error() {} }, window: { currentUserRole: role, alert: m => alerts.push(m),
+    BillingReceipts: { openOverall: (project, contract, payments) => opened.push([project.id, contract, payments]) } },
+    db: { collection: name => ({ doc: id => ({ get: async () => { reads.push([name, id]); return name === 'folders' ? folder() : get(); } }),
+      where: (field, op, value) => ({ get: async () => { reads.push([name, field, op, value]); return { docs: rows().map(r => ({ id: r.id, data: () => r })) }; } }) }) } };
+  vm.createContext(env);
+  vm.runInContext(payOfSource, env);
+  vm.runInContext(overallSource, env);
+  await env._pcOpenOverall({ id: 'f' });
+  return JSON.parse(JSON.stringify({ opened, alerts, reads }));
+}
+const overallChecks = (async () => {
+  const ok = await openOverallWith('owner', () => ({ exists: true, data: () => ({ totalBudget: '950000' }) }));
+  const paid = { p1: { method: 'bank_transfer', bank: 'BPI', reference: '437904', receiptPath: '' } };
+  assert.deepEqual(ok, { opened: [['f', 950000, paid]], alerts: [], reads: [['folderBudgets', 'f'], ['folders', 'f'], ['projectBudgets', 'userId', '==', 'u']] },
+    'the contract amount is passed as a number, with the payments that are recorded');
+  const none = await openOverallWith('owner', () => ({ exists: false }));
+  assert.deepEqual(none.opened, [['f', 0, paid]], 'no contract yet: the page still opens, without percentages');
+  const failed = await openOverallWith('owner', () => { throw new Error('offline'); });
+  assert.deepEqual([failed.opened, failed.alerts.length], [[], 1], 'a failed read says so and opens nothing');
+  for (const [why, folder, rows] of [['the payments cannot be read', undefined, () => { throw new Error('offline'); }], ['the project is gone', () => ({ exists: false }), undefined],
+    ['the project has no owner', () => ({ exists: true, data: () => ({}) }), undefined]]) {
+    const bad = await openOverallWith('owner', () => ({ exists: true, data: () => ({ totalBudget: 1 }) }), folder, rows);
+    assert.deepEqual([bad.opened, bad.alerts.length], [[], 1], why + ': says so, never opens with payments missing');
+  }
+  const staff = await openOverallWith('staff', () => { throw new Error('never read'); });
+  assert.deepEqual([staff.opened, staff.reads, staff.alerts], [[], [], []], 'owner accounts only: staff read nothing');
+})();
+overallChecks.catch(error => { console.error(error); process.exit(1); });
+
 const drillStart = source.indexOf('function BillingPeriodsDrill(');
 vm.runInContext(source.slice(drillStart, source.indexOf('\nfunction RecentEntries(', drillStart)), ctx);
 const props = { project: { id: 'f', name: 'P' }, childMonths: [
@@ -281,8 +320,10 @@ const labelOf = button => button.children.find(c => typeof c === 'string');
 
 ctx.window.currentUserRole = 'owner';
 const calls = [];
-ctx.window.BillingReceipts = { openReceipt: (project, id) => calls.push(['receipt', id]), openOverall: project => calls.push(['overall', project.id]) };
+ctx.window.BillingReceipts = {};
 ctx._pcStartBillingRequest = (project, allocated) => calls.push(['request', project.id, allocated]);
+ctx._pcOpenReceipt = (project, id) => calls.push(['receipt', id]);
+ctx._pcOpenOverall = project => calls.push(['overall', project.id]);
 const buttons = documentButtons(ctx.BillingPeriodsDrill(props));
 assert.deepEqual(buttons.map(labelOf), ['Overall Billing Acknowledgement', 'Billing Request', 'Acknowledgement Receipt'],
   'two page buttons, and one receipt button for the client billing; none on the Cover card');

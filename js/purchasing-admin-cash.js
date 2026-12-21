@@ -576,16 +576,19 @@
         if (gen !== ui.reportGen) return;
         // Print keeps the day-by-day rows; the screen opens grouped by kind (design B, 9 Dec 2026).
         const table = reportTable(rep);
-        const notes = ((rep.pending_returns || []).length ? '<p class="req-muted">Returns waiting for your confirmation (not in the balance yet): ' +
-               rep.pending_returns.map(r => esc(PA.peso(r.amount) + ' handed over ' + r.handed_on)).join(', ') + '</p>' : '') +
-            '<p class="req-muted">A voided entry stays on its own day, marked; the void is a row on the day it was made, so a past day\'s closing never changes.</p>';
+        const waiting = (rep.pending_returns || []).length ? '<p class="req-muted">Returns waiting for your confirmation (not in the balance yet): ' +
+               rep.pending_returns.map(r => esc(PA.peso(r.amount) + ' handed over ' + r.handed_on)).join(', ') + '</p>' : '';
         const draw = () => {
             const body = host.querySelector('[data-r-body]');
             const byDay = st.view === 'day';
+            // By kind nets out what was voided within these days (owner, 17 Dec 2026); Day by day keeps every row.
+            const voidNote = byDay
+                ? '<p class="req-muted">A voided entry stays on its own day, marked; the void is a row on the day it was made, so a past day\'s closing never changes.</p>'
+                : '<p class="req-muted">An entry voided within these days is crossed out and not counted. Voids lists only entries from before these days. Day by day shows every entry and void.</p>';
             body.innerHTML = '<div class="att-seg pur-dr-view" role="group" aria-label="Show the report">' +
                     '<button type="button" class="att-seg-btn' + (byDay ? '' : ' is-on') + '" data-view="kind" aria-pressed="' + !byDay + '">By kind</button>' +
                     '<button type="button" class="att-seg-btn' + (byDay ? ' is-on' : '') + '" data-view="day" aria-pressed="' + byDay + '">Day by day</button>' +
-                '</div>' + (byDay ? table : reportGrouped(rep)) + notes;
+                '</div>' + (byDay ? table : reportGrouped(rep)) + waiting + voidNote;
             body.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { st.view = b.dataset.view; draw(); }));
         };
         draw();
@@ -613,6 +616,8 @@
         });
         // Download PDF (owner, 9 Dec 2026): the same report in the petty cash
         // report's design, js/petty-cash-pdf.js. Up to 7 days; read only.
+        // Since 17 Dec it leaves out an entry voided within these days, like
+        // the summary card, and its balance section holds the card's lines.
         const pdf = host.querySelector('[data-pdf]');
         const PP = root.PettyCashPdf;
         const range = PP ? PP.pcpRange(rep.from, rep.to) : { ok: false };
@@ -656,27 +661,9 @@
     function reportGrouped(rep) {
         const g = PA.reportGroups(rep);
         if (!g.groups.length) return '<div class="att-empty">Nothing in these days. Opening and closing: ' + esc(PA.peso(g.openingHeld)) + '.</div>';
-        const m = (v) => '<span class="pur-dr-m">' + esc(v) + '</span>';
-        const walkRow = (label, value, cls) => '<div class="pur-dr-wr' + (cls ? ' ' + cls : '') + '"><span>' + esc(label) + '</span>' + m(value) + '</div>';
-        const shortList = g.shortDays.slice(0, 5).map(d => PA.niceDay(d, false)).join(', ') + (g.shortDays.length > 5 ? ' and ' + (g.shortDays.length - 5) + ' more' : '');
-        const rail = '<aside class="pur-dr-rail">' +
-            '<div><div class="pur-dr-k">Cash held at the end of ' + esc(PA.niceDay(g.lastDay)) + '</div><div class="pur-dr-held pur-dr-m">' + esc(PA.peso(g.held)) + '</div></div>' +
-            (g.shortfall > 0 ? '<div class="pur-dr-short"><strong>Unreconciled shortfall ' + esc(PA.peso(g.shortfall)) + '</strong>' +
-                '<span>Money out is ' + esc(PA.peso(g.shortfall)) + ' more than this buyer held.</span></div>' : '') +
-            (g.shortDays.length ? '<p class="pur-dr-note">Also short at the end of ' + esc(shortList) + '. See Day by day.</p>' : '') +
-            '<div class="pur-dr-walk">' +
-                walkRow('Opening', PA.peso(g.openingHeld) + (g.openingShort > 0 ? ' (short ' + PA.peso(g.openingShort) + ')' : '')) +
-                g.groups.map(x => walkRow((x.total < 0 ? '− ' : '+ ') + x.title, PA.peso(Math.abs(x.total)), x.key === 'in' ? 'is-in' : '')).join('') +
-                walkRow('Closing', PA.peso(g.held), 'is-total') +
-                (g.diff !== 0 ? '<p class="pur-dr-diff">These entries differ from the closing by ' + esc(PA.peso(Math.abs(g.diff))) + '. Please report it.</p>' : '') +
-            '</div>' +
-            (g.totalOut > 0 ? '<div><div class="pur-dr-k">Where the money went</div>' +
-                '<div class="pur-dr-bar" role="img" aria-label="' + esc('Money out: ' + g.outs.map(o => DR_SHORT[o.key] + ' ' + o.pctText).join(', ')) + '">' +
-                    g.outs.map(o => '<span style="width:' + o.pct.toFixed(2) + '%;background:' + DR_COLOR[o.key] + '"></span>').join('') + '</div>' +
-                '<div class="pur-dr-legend">' + g.outs.map(o => '<span><i style="background:' + DR_COLOR[o.key] + '"></i>' +
-                    esc(DR_SHORT[o.key] + ' ' + o.pctText) + '</span>').join('') + '</div></div>' : '') +
-            '</aside>';
-        const row = (x, r) => '<div class="pur-dr-row' + (r.tags.some(t => t.tone === 'gold') ? ' is-flag' : '') + '">' +
+        const rail = reportRail(g);
+        // A row voided within these days stays listed, crossed out and not counted.
+        const row = (x, r) => '<div class="pur-dr-row' + (r.tags.some(t => t.tone === 'gold') ? ' is-flag' : '') + (r.counted === false ? ' is-void' : '') + '">' +
             (g.multiDay ? '<span class="pur-dr-day">' + esc(PA.niceDay(r.day, false)) + '</span>' : '') +
             '<span class="pur-dr-main"><span>' + esc(r.main) + '</span>' + (r.sub ? '<span class="pur-dr-sub">· ' + esc(r.sub) + '</span>' : '') +
                 r.tags.map(t => '<span class="pur-dr-tag' + (t.tone === 'gold' ? ' pur-dr-tag--gold' : '') + '">' + esc(t.text) + '</span>').join('') + '</span>' +
@@ -687,6 +674,34 @@
                 '<span class="pur-dr-sum pur-dr-m">' + esc(signedPeso(x.total)) + '</span></div>' +
             x.rows.map(r => row(x, r)).join('') + '</section>').join('') + '</div>';
         return '<div class="pur-dr">' + rail + groups + '</div>';
+    }
+
+    // The rail: cash held at the end, the walk from opening to closing and
+    // where the money went (g = PA.reportGroups(rep)). The Download PDF's
+    // "How much petty cash is left" (js/petty-cash-pdf.js) shows the same
+    // lines from the same reportGroups.
+    function reportRail(g) {
+        const m = (v) => '<span class="pur-dr-m">' + esc(v) + '</span>';
+        const walkRow = (label, value, cls) => '<div class="pur-dr-wr' + (cls ? ' ' + cls : '') + '"><span>' + esc(label) + '</span>' + m(value) + '</div>';
+        const shortList = g.shortDays.slice(0, 5).map(d => PA.niceDay(d, false)).join(', ') + (g.shortDays.length > 5 ? ' and ' + (g.shortDays.length - 5) + ' more' : '');
+        return '<aside class="pur-dr-rail">' +
+            '<div><div class="pur-dr-k">Cash held at the end of ' + esc(PA.niceDay(g.lastDay)) + '</div><div class="pur-dr-held pur-dr-m">' + esc(PA.peso(g.held)) + '</div></div>' +
+            (g.shortfall > 0 ? '<div class="pur-dr-short"><strong>Unreconciled shortfall ' + esc(PA.peso(g.shortfall)) + '</strong>' +
+                '<span>Money out is ' + esc(PA.peso(g.shortfall)) + ' more than this buyer held.</span></div>' : '') +
+            (g.shortDays.length ? '<p class="pur-dr-note">Also short at the end of ' + esc(shortList) + '. See Day by day.</p>' : '') +
+            '<div class="pur-dr-walk">' +
+                walkRow('Opening', PA.peso(g.openingHeld) + (g.openingShort > 0 ? ' (short ' + PA.peso(g.openingShort) + ')' : '')) +
+                // A kind whose entries were all voided in these days adds nothing: no line for it.
+                g.groups.filter(x => x.live > 0).map(x => walkRow((x.total < 0 ? '− ' : '+ ') + x.title, PA.peso(Math.abs(x.total)), x.key === 'in' ? 'is-in' : '')).join('') +
+                walkRow('Closing', PA.peso(g.held), 'is-total') +
+                (g.diff !== 0 ? '<p class="pur-dr-diff">These entries differ from the closing by ' + esc(PA.peso(Math.abs(g.diff))) + '. Please report it.</p>' : '') +
+            '</div>' +
+            (g.totalOut > 0 ? '<div><div class="pur-dr-k">Where the money went</div>' +
+                '<div class="pur-dr-bar" role="img" aria-label="' + esc('Money out: ' + g.outs.map(o => DR_SHORT[o.key] + ' ' + o.pctText).join(', ')) + '">' +
+                    g.outs.map(o => '<span style="width:' + o.pct.toFixed(2) + '%;background:' + DR_COLOR[o.key] + '"></span>').join('') + '</div>' +
+                '<div class="pur-dr-legend">' + g.outs.map(o => '<span><i style="background:' + DR_COLOR[o.key] + '"></i>' +
+                    esc(DR_SHORT[o.key] + ' ' + o.pctText) + '</span>').join('') + '</div></div>' : '') +
+            '</aside>';
     }
 
     // ── A buyer: My cash ─────────────────────────────────────────────

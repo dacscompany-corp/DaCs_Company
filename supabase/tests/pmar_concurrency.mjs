@@ -27,10 +27,15 @@ const server = new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', passwo
 const cfg = { host: 'localhost', port, user: 'postgres', password: 'pw', database: 'postgres' };
 
 // --with-0118: the same races through 0118's pmar_issue_described / pmar_reissue_described.
-const WITH118 = process.argv.includes('--with-0118');
+// --with-0138: the same races through 0138's pmar_issue_paid_via / pmar_reissue_paid_via.
+const WITH141 = process.argv.includes('--with-0141');
+const WITH138 = WITH141 || process.argv.includes('--with-0138');
+const WITH118 = WITH138 || process.argv.includes('--with-0118');
+const M138 = WITH138 ? fs.readFileSync(new URL('../migrations/0138_receipt_paid_via.sql', import.meta.url), 'utf8') : '';
+const M141 = WITH141 ? fs.readFileSync(new URL('../migrations/0141_payment_method.sql', import.meta.url), 'utf8') : '';
 const M117 = WITH118 ? fs.readFileSync(new URL('../migrations/0117_pc_receipt_payment_line.sql', import.meta.url), 'utf8') : '';
 const M118 = WITH118 ? fs.readFileSync(new URL('../migrations/0118_receipt_description.sql', import.meta.url), 'utf8') : '';
-console.log('\nPM Billing Documents — races (0116' + (WITH118 ? ' + 0118' : '') + ' on PostgreSQL)');
+console.log('\nPM Billing Documents — races (0116' + (WITH118 ? ' + 0118' : '') + (WITH138 ? ' + 0138' : '') + (WITH141 ? ' + 0141' : '') + ' on PostgreSQL)');
 await server.initialise();
 await server.start();
 const admin = new pg.Client(cfg);
@@ -39,7 +44,7 @@ try {
   for (const part of PMAR_SETUP) await admin.query(part);
   await admin.query(M114);
   await admin.query(M116);
-  if (WITH118) { await admin.query(M117); await admin.query(M118); }
+  if (WITH118) { await admin.query(M117); await admin.query(M118); if (WITH138) await admin.query(M138); if (WITH141) await admin.query(M141); }
   await seed((sql) => admin.query(sql));
   await seedReceipts((sql) => admin.query(sql));
   await seedPm((sql) => admin.query(sql));
@@ -62,8 +67,9 @@ try {
     try { return { ok: true, r: (await promise).rows[0].r }; }
     catch (e) { return { ok: false, code: e.code, msg: e.message }; }
   };
-  const ISSUE = WITH118 ? `select pmar_issue_described($1, 'Sample Client', 'Ana', 'Typed line') r` : `select pmar_issue($1, 'Sample Client', 'Ana') r`;
-  const REISSUE = WITH118 ? `select pmar_reissue_described($1, 'changed', 'Sample Client', 'Ana', 'Typed line') r` : `select pmar_reissue($1, 'changed', 'Sample Client', 'Ana') r`;
+  // 0141: the payment has no method yet, so each call carries the one-time pick (the first one is saved).
+  const ISSUE = WITH141 ? `select pmar_issue_method($1, 'Sample Client', 'Ana', 'Typed line', 'bdo') r` : WITH138 ? `select pmar_issue_paid_via($1, 'Sample Client', 'Ana', 'Typed line', 'bdo') r` : WITH118 ? `select pmar_issue_described($1, 'Sample Client', 'Ana', 'Typed line') r` : `select pmar_issue($1, 'Sample Client', 'Ana') r`;
+  const REISSUE = WITH141 ? `select pmar_reissue_method($1, 'changed', 'Sample Client', 'Ana', 'Typed line', 'bdo') r` : WITH138 ? `select pmar_reissue_paid_via($1, 'changed', 'Sample Client', 'Ana', 'Typed line', 'bdo') r` : WITH118 ? `select pmar_reissue_described($1, 'changed', 'Sample Client', 'Ana', 'Typed line') r` : `select pmar_reissue($1, 'changed', 'Sample Client', 'Ana') r`;
   const BAR_ISSUE = `select bar_issue($1, 'MH', 'Ana') r`;
   // a runs first and stays open; b must wait on a lock until a commits.
   const pair = async (a, b) => {

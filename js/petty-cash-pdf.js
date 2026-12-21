@@ -9,7 +9,11 @@
 // a day's spent = its purchase payments + labor/overhead paid from petty
 // cash; petty cash left = the report's closing.
 //
-// Pure parts (node-testable): pcpRange, pcpPurchaseIds, pcpModel.
+// Owner, 17 Dec 2026: an entry voided within these days is left out, with
+// its void (pcpLive — the summary card's rule), and "How much petty cash is
+// left" holds the summary card's lines (PA.reportGroups), not every entry.
+//
+// Pure parts (node-testable): pcpRange, pcpLive, pcpPurchaseIds, pcpModel.
 // ════════════════════════════════════════════════════════════════════
 (function (root) {
     'use strict';
@@ -20,6 +24,10 @@
     const peso = (n) => PA.peso(n);
 
     const MAX_DAYS = 7;
+    // Where the money went: the summary card's colours and words for each kind
+    // of money out (purchasing-admin-cash.js DR_COLOR / DR_SHORT).
+    const KIND_COLOR = { supplier: '#2F5689', labor: '#1F6F6B', overhead: '#B07A12', returned: '#4E3F86', void: '#8E8E93' };
+    const KIND_SHORT = { supplier: 'Suppliers', labor: 'Labor', overhead: 'Overhead', returned: 'Returned', void: 'Voids' };
     const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
     const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -54,10 +62,31 @@
         return { ok: true, days: days, reason: '' };
     }
 
-    // Each purchase paid from petty cash in the report, once.
+    // Owner, 17 Dec 2026: an entry voided within these days is left out, and so
+    // is its void — the rule PA.reportGroups applies to the Daily report's
+    // summary card, so the PDF never counts a peso the card does not. A void of
+    // an entry from before these days stays (the Voids line); an entry voided
+    // after them stays, marked Voided. left_out: how many entries were dropped.
+    function pcpLive(rep) {
+        const days = (rep && rep.days) || [];
+        const firstDay = (rep && rep.from) || (days.length ? days[0].day : '');
+        const lastDay = days.length ? days[days.length - 1].day : ((rep && rep.to) || '');
+        const keep = (x) => !(x && x.voided_on && lastDay && x.voided_on <= lastDay);
+        let leftOut = 0;
+        const only = (list) => { const kept = (list || []).filter(keep); leftOut += (list || []).length - kept.length; return kept; };
+        const live = Object.assign({}, rep, { days: days.map(d => Object.assign({}, d, {
+            received: only(d.received), refunds_in: only(d.refunds_in), payments: only(d.payments),
+            spends: only(d.spends), returns: only(d.returns),
+            reversals: (d.reversals || []).filter(x => !(firstDay && x.entry_day >= firstDay)),
+        })) });
+        live.left_out = leftOut;
+        return live;
+    }
+
+    // Each purchase paid from petty cash in the report and still counted, once.
     function pcpPurchaseIds(rep) {
         const seen = [];
-        ((rep && rep.days) || []).forEach(d => (d.payments || []).forEach(x => {
+        pcpLive(rep).days.forEach(d => (d.payments || []).forEach(x => {
             if (x.purchase_id && !seen.includes(x.purchase_id)) seen.push(x.purchase_id);
         }));
         return seen;
@@ -191,43 +220,32 @@
     // The report (pur_cash_report) + its purchases (pur_purchase by id; null =
     // could not be read) → everything the PDF shows. today: 'YYYY-MM-DD'.
     function pcpModel(rep, purchases, today) {
-        const ledger = [], spentDays = [], asc = [], missing = [];
-        let received = 0, refunds = 0, returns = 0, paidOut = 0, anyVoid = false;
+        // "How much petty cash is left" holds the summary card's lines: its own
+        // figures, from the whole report (reportGroups does the leaving out).
+        const g = PA.reportGroups(rep);
+        rep = pcpLive(rep);
+        const spentDays = [], asc = [], missing = [], receivedOn = [];
+        let received = 0, refunds = 0, returns = 0, paidOut = 0, markedVoid = false;
 
-        ((rep && rep.days) || []).forEach(d => {
-            (d.received || []).forEach(x => {
-                received = round2(received + Number(x.amount));
-                if (x.voided_on) anyVoid = true;
-                ledger.push({ sign: '+', day: d.day, amount: round2(x.amount),
-                    text: 'Petty cash received · ' + methodWord(x.method) + ' · ' + shortDay(d.day) + (x.disputed ? ' (buyer says not received)' : '') });
-            });
-            (d.refunds_in || []).forEach(x => {
-                refunds = round2(refunds + Number(x.amount));
-                if (x.voided_on) anyVoid = true;
-                ledger.push({ sign: '+', day: d.day, amount: round2(x.amount), text: 'Refund from ' + (x.supplier || 'supplier') + ' · ' + shortDay(d.day) });
-            });
-            (d.reversals || []).forEach(x => {
-                anyVoid = true;
-                const what = x.what === 'Petty cash given' ? 'Petty cash received' : x.what;
-                ledger.push({ sign: Number(x.effect) >= 0 ? '+' : '−', day: d.day, amount: round2(Math.abs(Number(x.effect))),
-                              text: 'Correction: ' + what + ' of ' + shortDay(x.entry_day) + ' voided' });
-            });
+        rep.days.forEach(d => {
+            (d.received || []).forEach(x => { received = round2(received + Number(x.amount)); receivedOn.push(d.day); });
+            (d.refunds_in || []).forEach(x => { refunds = round2(refunds + Number(x.amount)); });
             const spent = round2((d.payments || []).reduce((t, x) => t + Number(x.amount), 0) +
                                  (d.spends || []).reduce((t, x) => t + Number(x.amount), 0));
             if ((d.payments || []).length || (d.spends || []).length) {
                 const built = dayCards(d, purchases, missing);
-                if ((d.payments || []).some(x => x.voided_on) || (d.spends || []).some(x => x.voided_on)) anyVoid = true;
+                // Still here with a void date: it was voided after these days.
+                if ((d.payments || []).some(x => x.voided_on) || (d.spends || []).some(x => x.voided_on)) markedVoid = true;
                 paidOut = round2(paidOut + spent);
                 spentDays.push({ day: d.day, spent: spent });
                 asc.push({ day: d.day, spent: spent, cards: built.cards, breakdown: built.breakdown });
-                ledger.push({ sign: '−', day: d.day, amount: spent, text: 'Spent on ' + shortDay(d.day) });
             }
-            (d.returns || []).forEach(x => {
-                returns = round2(returns + Number(x.amount));
-                if (x.voided_on) anyVoid = true;
-                ledger.push({ sign: '−', day: d.day, amount: round2(x.amount), text: 'Returned to the owner · ' + shortDay(d.day) });
-            });
+            (d.returns || []).forEach(x => { returns = round2(returns + Number(x.amount)); });
         });
+        // The card's lines: + Money in, − Paid to suppliers / labor / overhead,
+        // − Returned to the owner, ± Voids — a kind whose entries were all voided has none.
+        const walk = g.groups.filter(x => x.live > 0).map(x => ({ key: x.key, sign: x.total < 0 ? '−' : '+', label: x.title,
+                                                                  amount: round2(Math.abs(x.total)) }));
 
         // By project: a row per card key across the days, largest first.
         const rows = [], byKey = {};
@@ -242,8 +260,10 @@
         spentDays.forEach(d => { totals.byDay[d.day] = d.spent; });
 
         const opening = round2(rep && rep.opening), closing = round2(rep && rep.closing);
-        const base = opening + received;
         const left = Math.max(0, closing);
+        // The bar and ring: what is left, then where the money went (the card's kinds).
+        const outs = g.outs.map(o => ({ key: o.key, label: KIND_SHORT[o.key] || o.key, color: KIND_COLOR[o.key] || '#8E8E93', amount: o.amount }));
+        const whole = round2(left + g.totalOut);
         const to = rep && rep.to;
         const lastSection = asc.find(s => s.day === to);
 
@@ -254,7 +274,10 @@
         }));
 
         const notes = missing.slice();
-        if (anyVoid) notes.push('A voided entry stays on its own day, marked Voided; its correction is on the day it was voided, so a past day never changes.');
+        if (rep.left_out) notes.push('Entries voided within these days are left out, and so are their voids.');
+        if (markedVoid) notes.push('An entry voided after these days still counts here, marked Voided.');
+        if (walk.some(w => w.key === 'void')) notes.push('Voids are entries from before these days that were voided within them.');
+        if (g.diff !== 0) notes.push('These entries differ from the closing by ' + peso(Math.abs(g.diff)) + '. Please report it.');
         const waiting = (rep && rep.pending_returns) || [];
         if (waiting.length) notes.push('Returns waiting for your confirmation (not in the balance yet): ' +
             waiting.map(r => peso(r.amount) + ' handed over ' + shortDay(r.handed_on)).join(', ') + '.');
@@ -264,12 +287,13 @@
             buyer: (rep && rep.name) || '', from: rep && rep.from, to: to, rangeText: rangeText(rep && rep.from, to),
             opening: opening, received: received, refunds: refunds, paidOut: paidOut, returns: returns,
             left: left, shortfall: Math.max(0, -closing),
-            pctLeft: base > 0 ? Math.min(100, Math.max(0, Math.round(100 * left / base))) : 0,
+            pctLeft: whole > 0 ? Math.round(100 * left / whole) : 0,
+            walk: walk, outs: outs, whole: whole, receivedOn: receivedOn,
             spentDays: spentDays,
             last: { day: to, label: to === today ? 'Spent today' : 'Spent on ' + shortDay(to),
                     spent: lastSection ? lastSection.spent : 0, places: lastSection ? lastSection.cards.length : 0,
                     placesText: placesText(lastSection ? lastSection.cards : []) },
-            ledger: ledger, projects: rows, totals: totals, sections: sections, notes: notes,
+            projects: rows, totals: totals, sections: sections, notes: notes,
         };
     }
 
@@ -281,7 +305,6 @@
     const SHEET_W = 794, SHEET_H = 1118, FOOT_H = 44;
     const PCP_USABLE = SHEET_H - FOOT_H;
     const PCP_TOP_PAD = 30;   // a sheet with no hero or band starts this far down
-    const LEDGER_ONE_BLOCK = 24;   // more ledger lines than this: one unit per line
 
     const PCP_CSS = [
         '*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}',
@@ -314,19 +337,15 @@
         '.pcp-sec-head h2{font-size:17px;color:#0f172a;margin:0;font-weight:700;letter-spacing:-.01em}',
         '.pcp-meta{font-size:11px;color:#64748b}',
         '.pcp-meter{background:#f6f8f7;border:1px solid #e2e8f0;border-radius:12px;padding:13px 19px;display:grid;grid-template-columns:1fr 196px;gap:22px;align-items:center}',
-        '.pcp-bar{height:12px;border-radius:999px;background:#fde2e2;overflow:hidden;display:flex}',
-        '.pcp-bar-left{background:linear-gradient(90deg,#15803d,#22c55e)}.pcp-bar-used{background:#f87171}',
-        '.pcp-legend{display:flex;gap:19px;margin:11px 0 6px;font-size:11px}',
-        '.pcp-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}.pcp-dot.g{background:#16a34a}.pcp-dot.r{background:#f87171}',
+        '.pcp-bar{height:12px;border-radius:999px;background:#e2e8f0;overflow:hidden;display:flex}',
+        '.pcp-bar>div{height:100%}.pcp-bar-left{background:linear-gradient(90deg,#15803d,#22c55e)}',
+        '.pcp-legend{display:flex;flex-wrap:wrap;gap:4px 19px;margin:11px 0 6px;font-size:11px}',
+        '.pcp-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:middle}.pcp-dot.g{background:#16a34a}',
         '.pcp-flow{font-size:11.5px}',
         '.pcp-flow div{display:flex;justify-content:space-between;gap:10px;padding:3px 0;border-bottom:1px dashed #e2e8f0}',
         '.pcp-flow .in b{color:#15803d;font-weight:600}.pcp-flow .out b{color:#b91c1c;font-weight:600}',
         '.pcp-flow .end{border-bottom:0;font-weight:700;color:#0f172a}',
         '.pcp-ring{display:flex;justify-content:center}',
-        '.pcp-meter-top{border-bottom:0;border-radius:12px 12px 0 0;padding-bottom:4px}',
-        '.pcp-lcont{background:#f6f8f7;border:1px solid #e2e8f0;border-bottom:0;border-radius:12px 12px 0 0;height:8px}',
-        '.pcp-lrow{background:#f6f8f7;border-left:1px solid #e2e8f0;border-right:1px solid #e2e8f0;padding:0 237px 0 19px}',
-        '.pcp-lfoot{border-bottom:1px solid #e2e8f0;border-radius:0 0 12px 12px;padding-bottom:10px}',
         // Spent per day
         '.pcp-strip{display:grid;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden}',
         '.pcp-strip>div{padding:11px 17px;border-right:1px solid #e2e8f0;border-top:1px solid #e2e8f0;margin-top:-1px}',
@@ -395,13 +414,22 @@
         return a.getDate() + '–' + b.getDate() + ' ' + mon(b) + ' ' + b.getFullYear();
     }
 
-    // The ring: green for what is left, red for the rest.
-    function ringSvg(pct) {
-        const r = 40, c = 2 * Math.PI * r, g = (c * pct) / 100;
+    // The ring: green for what is left, then each kind of money out in the
+    // bar's colours, clockwise from the top; the share left in the middle.
+    function ringSvg(m) {
+        const r = 40, c = 2 * Math.PI * r;
+        let at = 0;
+        const arc = (amount, color) => {
+            const len = m.whole > 0 ? c * amount / m.whole : 0;
+            const s = len > 0 ? '<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="' + esc(color) + '" stroke-width="16" stroke-dasharray="' +
+                len.toFixed(2) + ' ' + c.toFixed(2) + '" stroke-dashoffset="' + (-at).toFixed(2) + '" transform="rotate(-90 60 60)"/>' : '';
+            at += len;
+            return s;
+        };
+        const pct = m.pctLeft;
         return '<svg width="120" height="120" viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">' +
-            '<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="#f87171" stroke-width="16"/>' +
-            (pct > 0 ? '<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="#16a34a" stroke-width="16" stroke-dasharray="' +
-                       g.toFixed(2) + ' ' + c.toFixed(2) + '" transform="rotate(-90 60 60)"/>' : '') +
+            '<circle cx="60" cy="60" r="' + r + '" fill="none" stroke="#e2e8f0" stroke-width="16"/>' +
+            arc(m.left, '#16a34a') + m.outs.map(o => arc(o.amount, o.color)).join('') +
             '<text x="60" y="61" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="20" font-weight="800" fill="#0f5c3f">' + pct + '%</text>' +
             '<text x="60" y="78" text-anchor="middle" font-family="Inter,Segoe UI,sans-serif" font-size="9" fill="#64748b" letter-spacing="1">LEFT</text></svg>';
     }
@@ -415,8 +443,8 @@
     function summaryUnits(m) {
         const us = [];
         const isToday = m.last.label === 'Spent today';
-        const receipts = m.ledger.filter(l => l.sign === '+' && /^Petty cash received/.test(l.text));
-        const rDays = receipts.map(l => shortDay(l.day)).filter((d, i, a) => a.indexOf(d) === i);
+        const receipts = m.receivedOn;
+        const rDays = receipts.map(shortDay).filter((d, i, a) => a.indexOf(d) === i);
         const nDays = m.spentDays.length;
         const kpi = (cls, label, val, valCls, note) => '<div class="pcp-kpi' + (cls ? ' ' + cls : '') + '"><div class="lbl">' + esc(label) +
             '</div><div class="val' + (valCls ? ' ' + valCls : '') + '">' + esc(val) + '</div><div class="note">' + note + '</div></div>';
@@ -434,32 +462,26 @@
             kpi('', m.last.label, peso(m.last.spent), '', esc(shortDay(m.last.day) + ' · ' + m.last.placesText)) +
             '</div></div>'));
 
+        // The summary card's lines (owner, 17 Dec 2026): Opening, each kind's
+        // total, Petty cash left — never every receipt and correction.
         const lines = ['<div><span>Opening</span><b>' + esc(money(m.opening)) + '</b></div>']
-            .concat(m.ledger.map(l => '<div class="' + (l.sign === '+' ? 'in' : 'out') + '"><span>' + esc(l.sign + ' ' + l.text) + '</span><b>' +
-                                      esc((l.sign === '−' ? '−' : '') + peso(l.amount)) + '</b></div>'));
+            .concat(m.walk.map(w => '<div class="' + (w.sign === '+' ? 'in' : 'out') + '"><span>' + esc(w.sign + ' ' + w.label) + '</span><b>' +
+                                    esc((w.sign === '−' ? '−' : '') + peso(w.amount)) + '</b></div>'));
         const ends = ['<div class="end"><span>Petty cash left</span><b>' + esc(peso(m.left)) + '</b></div>']
             .concat(m.shortfall > 0 ? ['<div class="end"><span class="pcp-red">Unreconciled shortfall ' + esc(peso(m.shortfall)) + '</span><b></b></div>'] : []);
-        const ledHead = (title) => '<div class="pcp-sec-head"><h2>' + title + '</h2><span class="pcp-meta">Opening ' +
-            esc(money(m.opening)) + ' → Closing ' + esc(peso(m.left)) + '</span></div>';
-        const meterTop = '<div class="pcp-bar"><div class="pcp-bar-left" style="width:' + m.pctLeft + '%"></div>' +
-            '<div class="pcp-bar-used" style="width:' + (100 - m.pctLeft) + '%"></div></div>' +
-            '<div class="pcp-legend"><span><i class="pcp-dot g"></i>Left ' + esc(peso(m.left)) + '</span><span><i class="pcp-dot r"></i>Spent ' +
-            esc(peso(m.paidOut)) + '</span></div>';
-        if (m.ledger.length <= LEDGER_ONE_BLOCK) {
-            us.push(unit('block', 0, null,
-                '<div class="pcp-u pcp-sec">' + ledHead('How much petty cash is left') +
-                '<div class="pcp-meter"><div>' + meterTop + '<div class="pcp-flow">' + lines.concat(ends).join('') + '</div></div>' +
-                '<div class="pcp-ring">' + ringSvg(m.pctLeft) + '</div></div></div>'));
-        } else {
-            // Too many lines for one page: a line per unit, so the list continues
-            // on the next sheet under a repeated heading and its end is never cut.
-            us.push(unit('cardHead', 0, 'ledger',
-                '<div class="pcp-u pcp-sec">' + ledHead('How much petty cash is left') +
-                '<div class="pcp-meter pcp-meter-top"><div>' + meterTop + '</div><div class="pcp-ring">' + ringSvg(m.pctLeft) + '</div></div></div>',
-                '<div class="pcp-u pcp-sec">' + ledHead('How much petty cash is left · continued') + '<div class="pcp-lcont"></div></div>'));
-            lines.forEach(h => us.push(unit('row', 0, 'ledger', '<div class="pcp-u"><div class="pcp-flow pcp-lrow">' + h + '</div></div>')));
-            us.push(unit('cardFoot', 0, 'ledger', '<div class="pcp-u"><div class="pcp-flow pcp-lrow pcp-lfoot">' + ends.join('') + '</div></div>'));
-        }
+        // The bar: what is left, then where the money went, one colour per kind.
+        const share = (n) => (m.whole > 0 ? 100 * n / m.whole : 0).toFixed(2) + '%';
+        const meterTop = m.whole > 0 ? '<div class="pcp-bar">' +
+            (m.left > 0 ? '<div class="pcp-bar-left" style="width:' + share(m.left) + '"></div>' : '') +
+            m.outs.map(o => '<div style="width:' + share(o.amount) + ';background:' + esc(o.color) + '"></div>').join('') + '</div>' +
+            '<div class="pcp-legend"><span><i class="pcp-dot g"></i>Left ' + esc(peso(m.left)) + '</span>' +
+            m.outs.map(o => '<span><i class="pcp-dot" style="background:' + esc(o.color) + '"></i>' + esc(o.label + ' ' + peso(o.amount)) + '</span>').join('') +
+            '</div>' : '';
+        us.push(unit('block', 0, null,
+            '<div class="pcp-u pcp-sec"><div class="pcp-sec-head"><h2>How much petty cash is left</h2><span class="pcp-meta">Opening ' +
+            esc(money(m.opening)) + ' → Closing ' + esc(peso(m.left)) + '</span></div>' +
+            '<div class="pcp-meter"><div>' + meterTop + '<div class="pcp-flow">' + lines.concat(ends).join('') + '</div></div>' +
+            '<div class="pcp-ring">' + ringSvg(m) + '</div></div></div>'));
 
         if (nDays) {
             const cols = Math.min(nDays, 4);
@@ -723,7 +745,8 @@
         }
     }
 
-    const api = { pcpRange: pcpRange, pcpPurchaseIds: pcpPurchaseIds, pcpModel: pcpModel,
+    const api = { pcpRange: pcpRange, pcpLive: pcpLive, pcpPurchaseIds: pcpPurchaseIds, pcpModel: pcpModel,
+                  KIND_COLOR: KIND_COLOR, KIND_SHORT: KIND_SHORT,
                   pcpUnits: pcpUnits, pcpPaginate: pcpPaginate, pcpSheetHtml: pcpSheetHtml,
                   PCP_CSS: PCP_CSS, PCP_USABLE: PCP_USABLE, PCP_TOP_PAD: PCP_TOP_PAD, PCP_SHEET_H: SHEET_H,
                   shortDay: shortDay, weekdayDay: weekdayDay, shortRange: shortRange,

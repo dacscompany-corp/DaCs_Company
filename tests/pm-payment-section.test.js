@@ -124,12 +124,51 @@ test('Add Payment defaults to today and says Payment date', () => {
   assert(modal.includes('Payment date') && !modal.includes('Payment for week of'));
   assert(modal.includes('id="pmAddPayPhoto"') && modal.includes('accept="image/*"'));
 });
-function fillPayment(ctx, el, photo) {
+function fillPayment(ctx, el, photo, method = 'bdo') {
   ctx.pmOpenAddPaymentModal();
   el('pmAddPayDate').value = '2026-11-18';
   el('pmAddPayAmount').value = '50000';
+  if (method) el('pmAddPayMethod-' + method).checked = true;
   if (photo) ctx.pmAddPayPhotoChanged({ files: [{ name: 'slip.jpg', type: 'image/jpeg', size: 1000 }] });
 }
+// 0141 (owner, 19 Dec 2026): how the client paid is chosen on the payment.
+test('Add Payment asks for the payment method: BDO, GCash, Cash, Cheque, none picked', () => {
+  const modal = ADMIN.slice(ADMIN.indexOf('id="pmAddPaymentModal"'), ADMIN.indexOf('id="pmSelfPayReviewModal"'));
+  assert(modal.includes('Payment method'), 'the label');
+  const values = (modal.match(/name="pmAddPayMethod"[^>]*value="([a-z]+)"/g) || []).map(m => m.match(/value="([a-z]+)"/)[1]);
+  assert.deepStrictEqual(values, ['bdo', 'gcash', 'cash', 'cheque']);
+  for (const k of values) assert(modal.includes('id="pmAddPayMethod-' + k + '"'), k);
+  assert(!/name="pmAddPayMethod"[^>]*checked/.test(modal), 'nothing picked at first');
+  for (const label of ['>BDO<', '>GCash<', '>Cash<', '>Cheque<']) assert(modal.includes(label), label);
+  assert(modal.includes('Reference / Cheque no. (optional)'), 'the reference label');
+  assert(modal.includes('id="err-pmAddPayMethod"'));
+  const { ctx, el } = setup();
+  el('pmAddPayMethod-gcash').checked = true;
+  ctx.pmOpenAddPaymentModal();
+  for (const k of values) assert.strictEqual(el('pmAddPayMethod-' + k).checked, false, 'opening clears ' + k);
+});
+test('Add Payment without a method saves nothing and uploads nothing', async () => {
+  const { ctx, el, log } = setup();
+  fillPayment(ctx, el, true, null);
+  await ctx.pmSaveManualPayment();
+  assert.strictEqual(log.adds.length, 0);
+  assert.strictEqual(log.uploads.length, 0);
+  assert.strictEqual(el('err-pmAddPayMethod').textContent, 'Choose how the client paid.');
+});
+test('the picked method is saved on the payment', async () => {
+  const { ctx, el, log } = setup();
+  fillPayment(ctx, el, false, 'cheque');
+  await ctx.pmSaveManualPayment();
+  assert.strictEqual(log.adds.length, 1);
+  assert.strictEqual(log.adds[0].paymentMethod, 'cheque');
+});
+test('the Payment list shows the method beside who recorded it', () => {
+  const { ctx, el } = setup();
+  ctx._pmPayRenderTable([{ ...ROWS[0], paymentMethod: 'bdo' }, ROWS[1]]);
+  const html = el('pm-pay-tbody').innerHTML;
+  assert(html.includes('Recorded by admin · BDO'), 'v1');
+  assert(html.includes('>Self payment<') && !html.includes('Self payment ·'), 'p1 has no method');
+});
 test('Add Payment with a photo uploads to paymentReceipts and saves proofUrl', async () => {
   const { ctx, el, log } = setup();
   fillPayment(ctx, el, true);

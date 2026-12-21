@@ -83,6 +83,8 @@ const FOLDERS = {
   // 0116: PM payment photos — the generic office rule (owner / staff), the same access as the
   // payment rows themselves; never clients. 0116 adds no storage rule.
   paymentReceipts: 'admin',
+  // 0142: the receipt of a Project Control billing — the owner account whose billing it is, nobody else.
+  billingReceipts: 'billingOwner',
   // 0127: uploaded supplier price lists (Materials Quotation) — the generic office rule
   // (owner / staff), like tools; workers and clients never. 0127 adds no storage rule.
   supplierPrices: 'admin',
@@ -269,6 +271,19 @@ test('PM sharing receipts: main owner writes, owner-role of the company reads (0
   ok(upd.includes("split_part(name, '/', 1) = 'pettyCash' then false"), 'pettyCash overwrite rule kept');
 });
 
+test('billing receipts (0142): the owner account the billing belongs to, before every other rule; never overwritten', () => {
+  const r = lastFn('uploads_can_read');
+  const w = lastFn('uploads_can_write');
+  ok(r.includes("v_folder = 'billingReceipts' then\n    return coalesce(is_owner(), false) and split_part(p_name, '/', 2) = v_uid::text;"), 'read rule for billingReceipts missing or reshaped');
+  ok(w.includes("v_folder = 'billingReceipts' then\n    return coalesce(is_owner(), false)\n       and p_name ~ ('^billingReceipts/' || v_uid::text"), 'write rule for billingReceipts missing or reshaped');
+  ok(r.indexOf("v_folder = 'billingReceipts'") < r.indexOf('p_owner_id = v_uid::text then return true'), 'read: billingReceipts must precede the uploader read-back');
+  for (const f of [r, w]) ok(f.indexOf("v_folder = 'billingReceipts'") < f.indexOf('if is_owner() or is_staff() then return true'), 'billingReceipts must precede the generic office rule');
+  const sql = allRules();
+  const from = sql.lastIndexOf('create policy "uploads_admin_update"');
+  const upd = sql.slice(from, sql.indexOf(');', from) + 2);
+  ok(upd.split("split_part(name, '/', 1) = 'billingReceipts' then false").length === 3, 'billingReceipts must be false in BOTH the USING and the WITH CHECK clause');
+});
+
 test('PM payment photos follow the office rule, like the payment rows (0116 adds no storage rule)', () => {
   const r = lastFn('uploads_can_read');
   const w = lastFn('uploads_can_write');
@@ -289,7 +304,7 @@ function uploadFolders() {
     /storage\.ref\(\s*[`'"]([A-Za-z][\w-]*)\//g,          // storage.ref('folder/…')
     /const path\s*=\s*[`'"]([A-Za-z][\w-]*)\//g,           // const path = `folder/…`
     /\b(?:store|contracts):\s*'([A-Za-z][\w-]*)'/g,        // expenses-module agreement config
-    /\b(?:expense|payroll|purchase|petty_cash|pm_sharing|payment):\s*'([A-Za-z][\w-]*)'/g, // receipt-storage.js FOLDER map
+    /\b(?:expense|payroll|purchase|petty_cash|pm_sharing|payment|billing):\s*'([A-Za-z][\w-]*)'/g, // receipt-storage.js FOLDER map
   ];
   for (const f of files) {
     const src = fs.readFileSync(f, 'utf8');
@@ -309,7 +324,7 @@ test('the scan still finds the known upload sites (guards against a silent regex
   const found = uploadFolders();
   for (const f of ['expenseInbox', 'weeklyBillReceipts', 'procurementReceipts', 'signatures', 'signed-terms',
                    'quotations', 'reimbursementReceipts', 'workerAgreementGlobal', 'workerAgreements',
-                   'expenseReceipts', 'payrollReceipts', 'purchases', 'pettyCash', 'pmSharing', 'paymentReceipts']) {
+                   'expenseReceipts', 'payrollReceipts', 'purchases', 'pettyCash', 'pmSharing', 'paymentReceipts', 'billingReceipts']) {
     ok(found.has(f), 'scan no longer sees uploads to ' + f);
   }
 });

@@ -65,6 +65,7 @@ let expFolders        = [];   // { id, name, description, totalBudget }
 // so totalBudget / monthlyBudget resolve to 0 everywhere.
 let _folderBudgetMap  = {};   // folderId  -> totalBudget
 let _projectBudgetMap = {};   // projectId -> monthlyBudget
+let _bpPayMap         = {};   // projectId -> { method, bank, reference, receiptPath } (0142/0143, owner only)
 // Allocation percentages include the confidential target margin reserve, so
 // they must never be loaded into staff-visible folder or period objects.
 let _pcPolicyMap      = {};   // folderId  -> allocation policy
@@ -305,6 +306,15 @@ function pcRenderBillingPreview(mode) {
         const value = document.getElementById(mode + 'Allocation' + id);
         if (value) value.textContent = _pcFormatAllocationAmount(values[index]);
     });
+    // Add shows the project's own percentages as text; Edit has its input boxes for them.
+    if (mode === 'createProject') {
+        const pcts = [policy.directPct, policy.indirectPct, policy.targetMarginPct].map(Number);
+        ['DirectPct', 'IndirectPct', 'ReservePct'].forEach((id, index) => {
+            const text = document.getElementById('createProjectAllocation' + id);
+            if (text) text.textContent = pcts[index] + '%';
+        });
+        _pcRenderAllocationBar('createProject', pcts.map(value => ({ value })));
+    }
 }
 
 function _pcPrepareCreateFolderAllocation() {
@@ -559,6 +569,7 @@ function refreshCategoryDropdown() {
     const sel = document.getElementById('expCategory');
     if (!sel) return;
     sel.innerHTML = _expCategoryOptionsHtml(sel.value);
+    window.AddExpenseUI && window.AddExpenseUI.refresh();   // Add Expense's category buttons (js/add-expense-ui.js)
 }
 
 function renderCategoryManager() {
@@ -659,7 +670,11 @@ function loadProjects() {
             .where('userId', '==', _uid())
             .onSnapshot(snap => {
                 _projectBudgetMap = {};
-                snap.docs.forEach(d => { _projectBudgetMap[d.id] = d.data().monthlyBudget || 0; });
+                _bpPayMap = {};
+                snap.docs.forEach(d => {
+                    _projectBudgetMap[d.id] = d.data().monthlyBudget || 0;
+                    _bpPayMap[d.id] = window.bpPaymentOf(d.data());
+                });
                 expProjects.forEach(p => { p.monthlyBudget = _projectBudgetMap[p.id] || 0; });
                 _renderAllPanels();
             }, err => console.error('projectBudgets listener:', err));
@@ -709,9 +724,9 @@ function loadProjects() {
     _projectsUnsub = db.collection('projects')
         .where('userId', '==', _uid())
         .onSnapshot(snap => {
-            expProjects = snap.docs
+            expProjects = pfNumberDownpayments(snap.docs
                 .map(d => ({ id: d.id, ...d.data(), monthlyBudget: _projectBudgetMap[d.id] || 0,
-                    ...(_pcIsOwner() ? { allocationPolicy: d.data().fundingType === 'president' ? null : (_pcAllocationMap[d.id] || null) } : {}) }))
+                    ...(_pcIsOwner() ? { allocationPolicy: d.data().fundingType === 'president' ? null : (_pcAllocationMap[d.id] || null) } : {}) })))
                 .sort((a, b) => {
                     const months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
                     if (b.year !== a.year) return (b.year||0) - (a.year||0);
@@ -988,7 +1003,7 @@ function renderProjectPanel(containerId) {
                                 ? '<span class="exp-funding-tag exp-funding-final">🏁 Final Payment</span>'
                                 : _ft === 'mobilization'
                                     ? '<span class="exp-funding-tag exp-funding-mobilization">🚧 Mobilization</span>'
-                                    : '<span class="exp-funding-tag exp-funding-client">💰 Downpayment</span>';
+                                    : '<span class="exp-funding-tag exp-funding-client">💰 ' + pfDownpaymentName(p) + '</span>';
                     var budgetDisplay = isPresCover
                         ? (p._spent > 0
                             ? '<span class="exp-proj-cover-amount">&#8369;' + formatNum(p._spent) + '</span>'
@@ -1125,10 +1140,210 @@ function openEditProjectModal(projectId) {
     const budgetEl = document.getElementById('editProjBudget');
     if (budgetEl) budgetEl.value = isPresident ? '' : (p.monthlyBudget ? Number(p.monthlyBudget).toLocaleString('en-PH', {minimumFractionDigits:2, maximumFractionDigits:2}) : '');
     _pcPrepareEditProjectAllocation(p);
+    _bpPayOpen('editProject', _bpPayMap[p.id]);
+    const firstBox = document.getElementById('editProjectFirst');
+    if (firstBox) firstBox.checked = false;
     onEditFundingTypeChange();
     openExpModal('editProjectModal');
 }
 
+// ── How the client paid a billing (0142, owner 20 Dec 2026) ──────────────
+// Payment method, reference number and a receipt photo, in Add and Edit billing period
+// (mode = 'createProject' / 'editProject'). Saved on project_budgets beside the amount they
+// describe: owner accounts only, all optional. Labels only, outside the money model: they never
+// change an amount, Spent, Earned or Profit. A Cover period has no client payment, so it asks for none.
+const BP_PAY_METHODS = [['bank_transfer', 'Bank Transfer'], ['gcash', 'GCash'], ['cash', 'Cash'], ['cheque', 'Cheque']];
+// 0143: a bank transfer names its bank — Add Expense's list; any other bank is typed.
+const BP_PAY_BANKS = ['BDO', 'BPI', 'Metrobank'];
+window.bpPayMethodLabel = function (tag, bank) {
+    const m = BP_PAY_METHODS.find(x => x[0] === tag);
+    if (!m) return '';
+    return tag === 'bank_transfer' && bank ? m[1] + ' (' + bank + ')' : m[1];
+};
+// A budget row's payment details, or null when none is recorded.
+window.bpPaymentOf = function (row) {
+    const pay = { method: (row && row.paymentMethod) || '', bank: (row && row.paymentBank) || '', reference: (row && row.paymentReference) || '', receiptPath: (row && row.paymentReceiptPath) || '' };
+    return pay.method || pay.reference || pay.receiptPath ? pay : null;
+};
+// Per window: what was saved when it opened, the photo chosen since, and where that photo was stored.
+const _bpPay = {};
+const _bpPayEl = (mode, id) => document.getElementById(mode + 'Pay' + id);
+
+function _bpPayOpen(mode, saved) {
+    const old = _bpPay[mode];
+    if (old && old.preview) URL.revokeObjectURL(old.preview);
+    _bpPay[mode] = { saved: saved || { method: '', bank: '', reference: '', receiptPath: '' }, file: null, preview: '', storedPath: '', removed: false };
+    const box = _bpPayEl(mode, '');
+    if (box) box.hidden = !_pcIsOwner();
+    BP_PAY_METHODS.forEach(([k]) => { const r = _bpPayEl(mode, 'Method-' + k); if (r) r.checked = k === _bpPay[mode].saved.method; });
+    const bank = _bpPay[mode].saved.bank || '', listed = BP_PAY_BANKS.includes(bank);
+    [...BP_PAY_BANKS, 'other'].forEach(b => { const r = _bpPayEl(mode, 'Bank-' + b); if (r) r.checked = b === (listed ? bank : bank && 'other'); });
+    const typed = _bpPayEl(mode, 'BankOther');
+    if (typed) typed.value = listed ? '' : bank;
+    const ref = _bpPayEl(mode, 'Ref');
+    if (ref) ref.value = _bpPay[mode].saved.reference;
+    const input = _bpPayEl(mode, 'Photo');
+    if (input) input.value = '';
+    _bpPayError(mode, '');
+    window.bpPayMethodChanged(mode);
+    _bpPayShowPhoto(mode);
+}
+// where: 'Err' under the photo, 'BankErr' under the banks.
+function _bpPayError(mode, text, where) {
+    const el = _bpPayEl(mode, where || 'Err');
+    if (!el) return;
+    el.textContent = text; el.hidden = !text;
+    if (text && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });   // the window's body scrolls
+}
+function _bpPayPicked(mode) {
+    const m = BP_PAY_METHODS.find(([k]) => { const r = _bpPayEl(mode, 'Method-' + k); return !!(r && r.checked); });
+    return m ? m[0] : '';
+}
+window.bpPayMethodChanged = function (mode) {
+    const picked = _bpPayPicked(mode);
+    const clear = _bpPayEl(mode, 'MethodClear');
+    if (clear) clear.hidden = !picked;
+    const banks = _bpPayEl(mode, 'BankBox');
+    if (banks) banks.hidden = picked !== 'bank_transfer';
+    window.bpPayBankChanged(mode);
+};
+// "Other bank" opens the name box; byHand moves the cursor there.
+window.bpPayBankChanged = function (mode, byHand) {
+    const other = _bpPayEl(mode, 'Bank-other'), typed = _bpPayEl(mode, 'BankOther');
+    if (typed) typed.hidden = !(other && other.checked);
+    if (byHand && typed && !typed.hidden) typed.focus();
+    _bpPayError(mode, '', 'BankErr');
+};
+// The bank of a bank transfer, '' for any other method.
+function _bpPayBank(mode) {
+    if (_bpPayPicked(mode) !== 'bank_transfer') return '';
+    const listed = BP_PAY_BANKS.find(b => _bpPayEl(mode, 'Bank-' + b)?.checked);
+    if (listed) return listed;
+    return _bpPayEl(mode, 'Bank-other')?.checked ? String(_bpPayEl(mode, 'BankOther')?.value || '').trim().slice(0, 60) : '';
+}
+window.bpPayClearMethod = function (mode) {
+    BP_PAY_METHODS.forEach(([k]) => { const r = _bpPayEl(mode, 'Method-' + k); if (r) r.checked = false; });
+    window.bpPayMethodChanged(mode);
+};
+// The photo now in the window: the one just chosen, else the saved one, else the Upload button.
+function _bpPayShowPhoto(mode) {
+    const s = _bpPay[mode];
+    const savedPath = s.removed ? '' : s.saved.receiptPath;
+    const url = s.preview || (savedPath ? window.DacsReceipts.publicUrl(savedPath) : '');
+    const row = _bpPayEl(mode, 'Receipt'), upload = _bpPayEl(mode, 'Upload');
+    if (row) row.hidden = !url;
+    if (upload) upload.hidden = !!url;
+    const link = _bpPayEl(mode, 'ReceiptLink'), img = _bpPayEl(mode, 'ReceiptImg'), name = _bpPayEl(mode, 'ReceiptName');
+    if (link) { if (url) link.href = url; else link.removeAttribute('href'); }
+    if (img) { if (url) img.src = url; else img.removeAttribute('src'); }
+    if (name) name.textContent = s.file ? s.file.name : (url ? 'Receipt saved' : '');
+}
+window.bpPayPhotoChanged = function (mode, input) {
+    const s = _bpPay[mode];
+    const file = (input && input.files && input.files[0]) || null;
+    if (!s || !file) return;   // the file picker was cancelled: keep what is there
+    input.value = '';          // choosing the same file again still counts as a change
+    if (!/^image\//.test(file.type || '')) { _bpPayError(mode, 'Please choose a photo or screenshot (JPG or PNG).'); return; }
+    if (s.preview) URL.revokeObjectURL(s.preview);
+    s.file = file; s.preview = URL.createObjectURL(file); s.storedPath = '';
+    _bpPayError(mode, '');
+    _bpPayShowPhoto(mode);
+};
+// Takes away the photo just chosen, or marks the saved one to be removed on Save.
+window.bpPayRemovePhoto = function (mode) {
+    const s = _bpPay[mode];
+    if (!s) return;
+    if (s.preview) URL.revokeObjectURL(s.preview);
+    if (!s.file) s.removed = true;
+    s.file = null; s.preview = ''; s.storedPath = '';
+    _bpPayError(mode, '');
+    _bpPayShowPhoto(mode);
+};
+// The payment fields to save with the amount: only the ones that changed, so a billing saved
+// without touching them sends nothing. The photo is stored first; if that fails, nothing is saved.
+async function _bpPayPatch(mode) {
+    const s = _bpPay[mode];
+    if (!s || !_pcIsOwner()) return {};
+    const method = _bpPayPicked(mode), bank = _bpPayBank(mode);
+    if (method === 'bank_transfer' && !bank) {
+        const other = _bpPayEl(mode, 'Bank-other')?.checked;
+        throw Object.assign(new Error(other ? 'Type the bank\'s name.' : 'Choose which bank.'), { where: 'BankErr' });
+    }
+    const reference = String(_bpPayEl(mode, 'Ref')?.value || '').trim().slice(0, 100);
+    if (s.file && !s.storedPath) {
+        const R = window.DacsReceipts;
+        const path = R.receiptPath('billing', _uid());
+        const { error } = await window.sbClient.storage.from('uploads')
+            .upload(path, await R.compressToBlob(s.file), { upsert: false, contentType: 'image/jpeg' });
+        if (error) throw new Error('Couldn\'t upload the receipt photo: ' + (error.message || error));
+        s.storedPath = path;   // kept, so pressing Save again does not upload it twice
+    }
+    const receiptPath = s.storedPath || (s.removed ? '' : s.saved.receiptPath);
+    const patch = {};
+    // The database checks the two together, so a changed bank always travels with its method.
+    const savedBank = s.saved.bank || '';
+    if (method !== s.saved.method || bank !== savedBank) patch.paymentMethod = method || null;
+    if (bank !== savedBank) patch.paymentBank = bank || null;
+    if (reference !== s.saved.reference) patch.paymentReference = reference || null;
+    if (receiptPath !== s.saved.receiptPath) patch.paymentReceiptPath = receiptPath || null;
+    return patch;
+}
+// A plain reason when the columns are not there yet, else ''.
+function _bpPayNeedsUpdate(err) {
+    return /payment_(method|bank|reference|receipt_path)/.test(String((err && err.message) || err || ''))
+        ? 'Saving payment details needs database update 0143 applied first.' : '';
+}
+
+// The amount box's label, shared by Add and Edit billing period.
+// No "(₱)" here — the field carries its own peso glyph.
+const _FUNDING_AMOUNT_LABELS = { mobilization:'Mobilization amount', downpayment:'Downpayment amount',
+                                 progress:'Progress billing amount', final:'Final payment amount' };
+// What a Downpayment will be called with the month and year now in the window: "Downpayment" when it is
+// the project's first, else "Partial Downpayment 1", 2, … (pfNumberDownpayments). Named on the choice
+// itself and on the amount box, in both windows. "Make this one the Downpayment" (0145) swaps them.
+function _bpDownpaymentNames(mode) {
+    const add = mode === 'createProject';
+    const own = add ? null : expProjects.find(p => p.id === document.getElementById('editProjectId').value);
+    const month = document.getElementById(add ? 'projMonth' : 'editProjMonth').value;
+    const year  = Number(document.getElementById(add ? 'projYear' : 'editProjYear').value) || 0;
+    const me = { id: own ? own.id : '', folderId: add ? _pendingFolderId : (own && own.folderId), fundingType: 'downpayment',
+                 createdAt: own && own.createdAt, downpaymentFirstAt: own && own.downpaymentFirstAt,
+                 month, year: month && year ? year : 9999 };   // no date yet = the latest
+    const all = pfNumberDownpayments([...expProjects.filter(p => p !== own).map(p => ({ ...p })), me]);
+    const name = pfDownpaymentName(me);
+    // What the present Downpayment becomes if this one takes its place.
+    const first = name === 'Downpayment' ? null : all.find(p => p.folderId === me.folderId && p.fundingType === 'downpayment' && !p.partialNo);
+    me.downpaymentFirstAt = '9999-12-31T00:00:00Z';
+    pfNumberDownpayments(all);
+    return { name, first, firstBecomes: first && pfDownpaymentName(first) };
+}
+window.bpNameDownpayment = function (mode) {
+    const add = mode === 'createProject', el = id => document.getElementById(mode + id);
+    const names = _bpDownpaymentNames(mode), box = el('First'), wrap = el('FirstWrap'), note = el('FirstNote');
+    const picked = document.querySelector('input[name="' + (add ? 'fundingType' : 'editFundingType') + '"]:checked')?.value;
+    const offer = picked === 'downpayment' && !!names.first;
+    if (wrap) wrap.hidden = !offer;
+    if (box && !offer) box.checked = false;
+    if (note && offer) {
+        const f = names.first, amount = _pcIsOwner() && Number(f.monthlyBudget) > 0
+            ? ' (₱' + Number(f.monthlyBudget).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ')' : '';
+        note.textContent = 'The ' + [f.month, f.year].filter(Boolean).join(' ') + ' one' + amount + ' becomes ' + names.firstBecomes + '.';
+    }
+    const name = box && box.checked ? 'Downpayment' : names.name, partial = name !== 'Downpayment';
+    const title = el('DownName'), sub = el('DownSub');
+    if (title) title.textContent = name;
+    if (sub) sub.textContent = partial ? 'Another part of the downpayment' : "Client's first payment";
+    const label = document.getElementById(add ? 'projBudgetLabel' : 'editProjBudgetLabel');
+    if (label && picked === 'downpayment') label.textContent = name + ' amount';
+};
+// Saved only when ticked: the time of the choice, and the newest choice wins (pfNumberDownpayments).
+function _bpFirstPatch(mode) {
+    return document.getElementById(mode + 'First')?.checked
+        ? { downpaymentFirstAt: firebase.firestore.FieldValue.serverTimestamp() } : {};
+}
+function _bpFirstNeedsUpdate(err) {
+    return /downpayment_first_at/.test(String(err?.message || '')) ? 'Choosing the Downpayment needs database update 0145 first.' : '';
+}
 function onEditFundingTypeChange() {
     const sel = document.querySelector('input[name="editFundingType"]:checked');
     const type = sel ? sel.value : 'mobilization';
@@ -1138,10 +1353,8 @@ function onEditFundingTypeChange() {
     const input = document.getElementById('editProjBudget');
     if (grp)   grp.style.display   = isPresident ? 'none' : '';
     if (input) input.required      = !isPresident;
-    // No "(₱)" here — the redesigned field carries its own peso glyph.
-    const labels = { mobilization:'Mobilization amount', downpayment:'Downpayment amount',
-                     progress:'Progress billing amount', final:'Final payment amount' };
-    if (label) label.textContent = labels[type] || 'Total monthly budget';
+    if (label) label.textContent = _FUNDING_AMOUNT_LABELS[type] || 'Total monthly budget';
+    window.bpNameDownpayment('editProject');
     pcRenderBillingPreview('editProject');
 }
 
@@ -1187,6 +1400,11 @@ async function handleEditProject(e) {
 
     try {
         showExpLoading('editProjectBtn', true);
+        let pay = {};
+        if (!isPresident) {
+            try { pay = await _bpPayPatch('editProject'); }
+            catch (err) { _bpPayError('editProject', err.message, err.where); return; }   // nothing saved yet
+        }
         // `isPresident` used to be written here and there is NO is_president
         // column on `projects` (see 0001: month, year, funding_type,
         // billing_number…), so every edit failed the whole update — including
@@ -1197,12 +1415,12 @@ async function handleEditProject(e) {
         // is how all six readers already decide it. A second copy could drift
         // out of step with the funding type it duplicates.
         await db.collection('projects').doc(id).update({
-            month, year, fundingType: funding
+            month, year, fundingType: funding, ..._bpFirstPatch('editProject')
         });
         // Update confidential fund allocated in the owner-only collection.
         if (window.currentUserRole !== 'staff') {
             await db.collection('projectBudgets').doc(id)
-                .set({ userId: _uid(), monthlyBudget: budget }, { merge: true });
+                .set({ userId: _uid(), monthlyBudget: budget, ...pay }, { merge: true });
         }
         if (_pcIsOwner() && !isPresident) {
             // A cover period keeps its snapshot dormant. Read the raw map here
@@ -1219,7 +1437,7 @@ async function handleEditProject(e) {
         closeExpModal('editProjectModal');
     } catch(err) {
         console.error('handleEditProject:', err);
-        showExpNotif('Failed to update project.', 'error');
+        showExpNotif(_bpPayNeedsUpdate(err) || _bpFirstNeedsUpdate(err) || 'Failed to update project.', 'error');
     } finally {
         showExpLoading('editProjectBtn', false);
     }
@@ -1410,7 +1628,7 @@ function _updateBillingSummary(projects) {
         const ai = typeOrder.indexOf(a.fundingType || 'downpayment');
         const bi = typeOrder.indexOf(b.fundingType || 'downpayment');
         if (ai !== bi) return ai - bi;
-        return (a.billingNumber || 0) - (b.billingNumber || 0);
+        return (a.billingNumber || 0) - (b.billingNumber || 0) || (a.partialNo || 0) - (b.partialNo || 0);
     });
 
     // Fund balance per billing = Fund Allocated − cost CHARGED to that billing,
@@ -1461,7 +1679,7 @@ function _updateBillingSummary(projects) {
         const isCover = row.cover;
         const label   = ft === 'progress'
             ? info.icon + ' ' + info.label + ' #' + (p.billingNumber || '?')
-            : info.icon + ' ' + info.label;
+            : info.icon + ' ' + (ft === 'downpayment' ? pfDownpaymentName(p) : info.label);
         const chip    = isCover
             ? PF_LABELS.companyFronted + ' ' + money(row.companyFrontedCents)
             : PF_LABELS.fundBalance + ' ' + signed(row.balanceCents);
@@ -2395,12 +2613,16 @@ function openCreateMonthModal(folderId, defaultFundingType) {
     _pendingFolderId = folderId;
     const folder = expFolders.find(f => f.id === folderId);
     const label  = document.getElementById('createProjectFolderLabel');
-    if (label) label.textContent = folder ? `📁 ${folder.name}` : '';
+    if (label) label.textContent = folder ? folder.name : '';
     document.getElementById('createProjectForm').reset();
+    _bpPayOpen('createProject', null);
     if (defaultFundingType) {
         const radio = document.querySelector(`input[name="fundingType"][value="${defaultFundingType}"]`);
-        if (radio) { radio.checked = true; onFundingTypeChange(); }
+        if (radio) radio.checked = true;
     }
+    // Always: reset() puts the choice back but not what follows from it, so the amount's label was
+    // wrong on the first open, and its box stayed hidden after Cover Expenses was picked last time.
+    onFundingTypeChange();
 
     // Load payment requests for the folder's client into the selector
     const wrap   = document.getElementById('pmPrSelectWrap');
@@ -2463,6 +2685,8 @@ window.onFillFromPaymentRequest = function () {
         if (yearMatch) yearInput.value = yearMatch[1];
     }
 
+    window.bpNameDownpayment('createProject');
+
     // Always fill amount (this is the main purpose of the feature)
     const budgetInput = document.getElementById('projBudget');
     if (budgetInput && amount) {
@@ -2482,14 +2706,14 @@ function onFundingTypeChange() {
     if (budgetGroup) budgetGroup.style.display = isCover ? 'none' : '';
     if (budgetInput) { budgetInput.required = !isCover; if (isCover) budgetInput.value = ''; }
 
-    const labels = { mobilization: 'Mobilization Amount (₱)', downpayment: 'Downpayment Amount (₱)', progress: 'Progress Billing Amount (₱)', final: 'Final Payment Amount (₱)' };
-    if (budgetLabel) budgetLabel.textContent = labels[val] || 'Amount (₱)';
+    if (budgetLabel) budgetLabel.textContent = _FUNDING_AMOUNT_LABELS[val] || 'Amount';
+    window.bpNameDownpayment('createProject');
 
     if (hint) {
         if (val === 'progress') {
             const fid   = _pendingFolderId;
             const count = expProjects.filter(p => p.folderId === (fid || null) && p.fundingType === 'progress').length;
-            hint.textContent = '📋 This will be Progress Billing #' + (count + 1);
+            hint.textContent = 'This will be Progress Billing #' + (count + 1);
             hint.style.display = '';
         } else {
             hint.style.display = 'none';
@@ -2515,7 +2739,8 @@ async function handleCreateProject(e) {
         billingNumber = expProjects.filter(p => p.folderId === (folderId || null) && p.fundingType === 'progress').length + 1;
     }
 
-    const dupe = expProjects.find(p =>
+    // A client may pay two parts of a downpayment in one month, and each part has its own name.
+    const dupe = fundingType !== 'downpayment' && expProjects.find(p =>
         p.month === month && p.year === year && p.folderId === (folderId || null)
         && p.fundingType === fundingType
     );
@@ -2526,10 +2751,16 @@ async function handleCreateProject(e) {
     let createdBudget = false;
     try {
         showExpLoading('createProjectBtn', true);
+        let pay = {};
+        if (!isPresident) {
+            try { pay = await _bpPayPatch('createProject'); }
+            catch (err) { _bpPayError('createProject', err.message, err.where); return; }   // nothing created yet
+        }
         const data = {
             userId: _uid(), month, year,
             fundingType: fundingType,
             ...(billingNumber !== null && { billingNumber }),
+            ..._bpFirstPatch('createProject'),
             folderId: folderId || null,
             createdAt: firebase.firestore.FieldValue.serverTimestamp()
         };
@@ -2538,12 +2769,12 @@ async function handleCreateProject(e) {
         // Fund allocated is confidential — stored in the owner-only
         // projectBudgets collection, never on the staff-readable project doc.
         if (_pcIsOwner()) {
-            await db.collection('projectBudgets').doc(ref.id).set({ userId: _uid(), monthlyBudget: budget });
+            await db.collection('projectBudgets').doc(ref.id).set({ userId: _uid(), monthlyBudget: budget, ...pay });
             createdBudget = true;
             if (!isPresident) await _pcInsertInitialAllocation(ref.id, pcFolderPolicy(folderId));
         }
         if (folderId) _expandedFolders.add(folderId);
-        showExpNotif('Month added!', 'success');
+        showExpNotif('Billing period added!', 'success');
         document.getElementById('createProjectForm').reset();
         _pendingFolderId = null;
         closeExpModal('createProjectModal');
@@ -2554,7 +2785,7 @@ async function handleCreateProject(e) {
             // Snapshot rows cascade when their newly-created parent period is deleted.
             await db.collection('projects').doc(createdProjectId).delete().catch(() => {});
         }
-        showExpNotif('Error: ' + err.message, 'error');
+        showExpNotif(_bpPayNeedsUpdate(err) || _bpFirstNeedsUpdate(err) || 'Error: ' + err.message, 'error');
     } finally {
         showExpLoading('createProjectBtn', false);
     }
@@ -3524,6 +3755,8 @@ window.expTogglePaidNow = function () {
     show('expPaidPersonRow', paying && (src === 'petty_cash' || src === 'own_money') && !!(people && people.options.length));
     const how = document.getElementById('expPaidHow');
     if (how && !how.dataset.touched) how.value = _expPayHowOf(document.getElementById('expPaymentMethod')?.value);
+    // Add Expense's buttons and summary (js/add-expense-ui.js) — also after _expSetupPaidNow fills "Whose money".
+    window.AddExpenseUI && window.AddExpenseUI.refresh();
 };
 let _expPaidNowSeq = 0;
 // Each time Add Expense opens: shown only to accounts that may record payments, set back to "Not paid yet".
@@ -4948,6 +5181,8 @@ window.editExpTogglePaidNow = function () {
     show('editExpPaidPersonWrap', paying && (src === 'petty_cash' || src === 'own_money') && !!(people && people.options.length));
     const how = document.getElementById('editExpPaidHow');
     if (how && !how.dataset.touched) how.value = _expPayHowOf(document.getElementById('editExpPaymentMethod')?.value);
+    // Edit Expense's buttons and summary (js/add-expense-ui.js) — also after the payment is read.
+    window.AddExpenseUI && window.AddExpenseUI.refresh();
 };
 // Every opening: hidden and back to "Not paid yet" until the payment is read.
 function _editExpResetPaidNow() {
@@ -5156,6 +5391,7 @@ async function openEditExpenseModal(id) {
     });
 
     openExpModal('editExpenseModal');
+    window.AddExpenseUI && window.AddExpenseUI.opened('editExpenseModal');   // buttons + summary for this expense
     if (_canSupplier) _expLoadSuppliers();
     if (_canPayment) _editExpLoadPayment(_editingPurchase.purchase.id, _seq);
 }
@@ -5520,6 +5756,7 @@ function openExpModal(id)  {
         const box = inv && inv.closest('.aer-inv');
         if (box) box.style.display = window.currentStockOn ? 'none' : '';
         if (inv && window.currentStockOn) { inv.checked = false; window.expToggleInventoryFields(); }
+        window.AddExpenseUI && window.AddExpenseUI.refresh();   // the date filled in above
         _expSetupPaidNow();
         _expCheckPending();
     }
@@ -5680,7 +5917,7 @@ function _updateExpSplitPreview() {
 }
 
 function _fundingLabel(m) {
-    const map = { mobilization: '🚧 Mobilization', downpayment: '💰 Downpayment', progress: '📋 Billing #' + (m.billingNumber || '?'), final: '🏁 Final Payment', president: '🏦 Cover Expenses' };
+    const map = { mobilization: '🚧 Mobilization', downpayment: '💰 ' + pfDownpaymentName(m), progress: '📋 Billing #' + (m.billingNumber || '?'), final: '🏁 Final Payment', president: '🏦 Cover Expenses' };
     return map[m.fundingType] || m.fundingType || '';
 }
 
@@ -7008,6 +7245,7 @@ function _pcFundingLabel(project, index) {
     const labels = { mobilization:'Mobilization', downpayment:'Downpayment', progress:'Progress Billing',
         final:'Final Payment', president:'Cover Expenses' };
     const type = project.fundingType || 'downpayment';
+    if (type === 'downpayment') return pfDownpaymentName(project);
     return (labels[type] || type) + (type === 'progress' ? ' #' + (project.billingNumber || index || '?') : '');
 }
 
@@ -7024,7 +7262,7 @@ function _pcPrintFundingSummary(model) {
     let itemNumber = 1;
     const headers = ['Item No.','Description','Billing Period','Qty','Unit','Received','Material & Consumables','Labor & Equipment','Overhead','Spent','Balance'];
     [...sections].sort(([a],[b]) => order.indexOf(a) - order.indexOf(b)).forEach(([type, items]) => {
-        items.sort((a,b) => (a.project.billingNumber || 0) - (b.project.billingNumber || 0));
+        items.sort((a,b) => (a.project.billingNumber || 0) - (b.project.billingNumber || 0) || (a.project.partialNo || 0) - (b.project.partialNo || 0));
         const label = _pcFundingLabel({fundingType:type}).replace(/ #\?$/, '');
         const keys = ['budget','mats','labor','overhead','totalSpent','remaining'];
         const rows = items.map(({row,project}, i) => [String(itemNumber++),_pcFundingLabel(project, i + 1),_pcPrintPeriodLabel(project),'1','lot',...keys.map(key => row[key])]);

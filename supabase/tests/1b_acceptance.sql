@@ -214,8 +214,10 @@ begin
            and name = current_setting('v1b.p_appr')) = 1,
     'a worker reads the approved photo';
   assert (select count(*) from storage.objects where bucket_id = 'item-gallery'
-           and name in (current_setting('v1b.p_ret'), current_setting('v1b.p_unrec'), current_setting('v1b.p_oth'), current_setting('v1b.p_bare'))) = 0,
-    'a worker never reads a retired, unrecorded, other-company, or no-history item''s photo';
+           and name in (current_setting('v1b.p_ret'), current_setting('v1b.p_unrec'), current_setting('v1b.p_oth'))) = 0,
+    'a worker never reads a retired, unrecorded, or other-company photo';
+  assert (select count(*) from storage.objects where bucket_id = 'item-gallery' and name = current_setting('v1b.p_bare')) = 1,
+    '0140: a worker reads the approved cover of any active item on the list, with no history of it';
   assert (select count(*) from pr_item_refs) = 0 and (select count(*) from pr_gallery_photos) = 0, 'no direct reads of the new tables';
   begin
     insert into pr_item_refs (owner_id, catalog_item_id, folder_id, work_folder_id, description, date_precision, created_by)

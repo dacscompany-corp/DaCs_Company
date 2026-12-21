@@ -8,6 +8,7 @@
 // purchases/ (0097): only those who may buy in that company.
 // pettyCash/ (0102): a petty-cash return photo — the main owner and the buyer who uploaded it.
 // pmSharing/ (0110): PM sharing personal-item receipts — the main owner writes, owner-role accounts of that company read.
+// billingReceipts/ (0142): the receipt of a Project Control billing — that owner account only; path only, js/expenses-module.js uploads it.
 // paymentReceipts/ (0116): a photo of a client's PM payment — the general office rule (owner / staff), like the payment rows; path only, js/pm-admin.js uploads it.
 // ════════════════════════════════════════════════════════════════════
 (function (root) {
@@ -17,7 +18,7 @@
   // 'pm_sharing' (0110): a PM sharing personal-item receipt — path only; js/pm-sharing-items.js
   //   uploads it itself (no receipt_uploads ledger row: the item row holds the path).
   const FOLDER = { expense: 'expenseReceipts', payroll: 'payrollReceipts', purchase: 'purchases', petty_cash: 'pettyCash',
-                   pm_sharing: 'pmSharing', payment: 'paymentReceipts' };
+                   pm_sharing: 'pmSharing', payment: 'paymentReceipts', billing: 'billingReceipts' };
   const PUB_RE = /\/storage\/v1\/object\/public\/uploads\/([^?#"'\s<>)]+)/;
   const PUB_RE_G = /https?:\/\/[^"'\s<>)]*\/storage\/v1\/object\/public\/uploads\/[^"'\s<>)]+/g;
 
@@ -44,6 +45,9 @@
     const m = String(url || '').match(PUB_RE);
     return m ? decodeURIComponent(m[1]) : null;
   }
+
+  // The stored-format link of a path; supabase-config.js §11b signs it wherever it is shown or opened.
+  function publicUrl(path) { return root.sbClient.storage.from('uploads').getPublicUrl(path).data.publicUrl; }
 
   // Same processing receipts always had (max 900 px, JPEG 0.75), as a Blob.
   function compressToBlob(file, max, quality) {
@@ -93,5 +97,5 @@
     return out;
   }
 
-  root.DacsReceipts = { FOLDER, newId, receiptPath, isInlinePhoto, storagePathOf, compressToBlob, uploadReceipt, signHtml };
+  root.DacsReceipts = { FOLDER, newId, receiptPath, isInlinePhoto, storagePathOf, publicUrl, compressToBlob, uploadReceipt, signHtml };
 })(window);

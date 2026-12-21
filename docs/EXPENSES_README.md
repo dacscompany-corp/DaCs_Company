@@ -167,7 +167,7 @@ Each billing month has one of these five funding types:
 | Value | Display Label | Icon | Budget Required | Counted as Client Billing |
 |-------|--------------|------|-----------------|--------------------------|
 | `mobilization` | Mobilization | 🚧 | Yes | Yes |
-| `downpayment` | Downpayment | 💰 | Yes | Yes |
+| `downpayment` | Downpayment, then Partial Downpayment 1, 2, … | 💰 | Yes | Yes |
 | `progress` | Progress Billing #N | 📋 | Yes | Yes |
 | `final` | Final Payment | 🏁 | Yes | Yes |
 | `president` | Cover Expenses | 🏦 | No (budget = 0) | No |
@@ -306,23 +306,31 @@ mobilization → downpayment → progress (by billingNumber) → final → presi
 
 ## Add Month Modal
 
-### Funding Source Grid (2×3)
-
-```
-[ 🚧 Mobilization    ]  [ 📋 Progress Billing ]
-[ 🏁 Final Payment   ]  [ 🏦 Cover Expenses   ]
-[ 💰 Downpayment     ]
-```
+Titled **Add billing period** since 20 Dec 2026, in the same layout as **Edit billing period** (the `.epr-*` styles in
+`admin.html`, beside `editProjectModal`, serve both). Four steps: which month, where the money came from, how much came in,
+and how it will be split. Step 4 is owner-only and shows the project's own percentages and amounts; they are changed in Edit.
 
 ### Dynamic Behavior
 
-| Selection | Budget Input Label | Budget Input Visible | Hint Shown |
+| Selection | Amount label | Steps 3 and 4 shown | Hint shown |
 |-----------|-------------------|---------------------|------------|
-| Mobilization | Mobilization Amount (₱) | Yes | No |
-| Downpayment | Downpayment Amount (₱) | Yes | No |
-| Progress Billing | Progress Billing Amount (₱) | Yes | Yes: *"📋 This will be Progress Billing #N"* |
-| Final Payment | Final Payment Amount (₱) | Yes | No |
+| Mobilization | Mobilization amount | Yes | No |
+| Downpayment | Downpayment amount, or Partial Downpayment N amount | Yes | No (the choice itself shows the name) |
+| Progress Billing | Progress billing amount | Yes | Yes: *"This will be Progress Billing #N"* |
+| Final Payment | Final payment amount | Yes | No |
 | Cover Expenses | — | **No** | No |
+
+Step 3 also holds the **payment details** (0142, owner only, all optional), the same in Add and Edit: payment method
+(a Bank Transfer also asks which bank, 0143), reference number and a receipt photo. The `bpPay*` functions in `js/expenses-module.js` serve both windows and save them
+on `projectBudgets` beside the amount.
+
+A project's first downpayment is Downpayment and each one after it is **Partial Downpayment 1, 2, …**, by billing month and then
+by when it was added (`pfNumberDownpayments` in `js/project-finance.js`; worked out, never stored). `bpNameDownpayment()` shows
+the name in both windows as the month and year change. **Make this one the Downpayment** (0145, shown only on a partial) swaps
+the names: it saves `downpaymentFirstAt` and moves no cost. Two downpayments may share a month; other types may not.
+
+`openCreateMonthModal()` always runs `onFundingTypeChange()`, so a form reset never leaves the label or the amount box
+from the last time the window was open.
 
 ---
 

@@ -293,6 +293,12 @@
 .dacs-portal-scope .drill.pc-bp .pc-bp-alloc-text strong { color: var(--bp-ink); }
 .dacs-portal-scope .drill.pc-bp .pc-allocation-bands { margin-top: 0; }
 
+/* How the client paid (0142): method, reference and the receipt photo. */
+.dacs-portal-scope .drill.pc-bp .pc-bp-paid { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; font-size: 13px; color: var(--bp-muted); }
+.dacs-portal-scope .drill.pc-bp .pc-bp-paid > span { min-width: 0; overflow-wrap: anywhere; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-paid a { font-weight: 600; color: #1A5C3A; }
+.dacs-portal-scope .drill.pc-bp .pc-bp-paid a:focus-visible { outline: 3px solid #86C2A2; outline-offset: 2px; }
+
 /* Card footer: counts on the left, the two documents on the right. */
 .dacs-portal-scope .drill.pc-bp .pc-bp-foot {
   margin-top: auto; /* cards in a row are the same height; the footers line up */
@@ -449,7 +455,33 @@ body .lcm-card.br-dlg * { font-family: 'Inter', system-ui, -apple-system, 'Segoe
   color: #15231B;
 }
 .br-dlg .br-input::placeholder { color: #8A968F; }
+/* Paid via (0138; 0141: Project Management, four cards in two rows, shown only when the payment has
+   no method yet): none picked at first; the picked one turns green. */
+.br-dlg .br-via { margin: 0; padding: 0; border: 0; min-width: 0; }
+.br-dlg .br-via > legend { padding: 0; }
+.br-dlg .br-via-opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.br-dlg .br-via-opt {
+  position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  min-height: 56px; padding: 8px 12px; box-sizing: border-box; cursor: pointer;
+  border: 1.5px solid #D3DCD5; border-radius: 10px; background: #fff;
+}
+.br-dlg .br-via-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.br-dlg .br-via-name { font-size: 14px; font-weight: 700; color: #15231B; }
+.br-dlg .br-via-no { font-size: 12.5px; color: #56655C; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.br-dlg .br-via-opt:hover { border-color: #A9BBAF; }
+.br-dlg .br-via-opt:has(input:checked) { border-color: #1A5C3A; background: #EEF6F1; box-shadow: 0 0 0 3px rgba(26, 92, 58, .15); }
+.br-dlg .br-via-opt:has(input:focus-visible) { outline: 3px solid #86C2A2; outline-offset: 2px; }
+.br-dlg .br-via-hint { margin-top: 8px; }
+/* 0141: the payment already says how the client paid - shown, not asked. */
+.br-dlg .br-via-known {
+  display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 12px;
+  margin-top: 14px; padding: 10px 12px; border: 1px solid #D3DCD5; border-radius: 10px; background: #F6F9F7;
+}
+.br-dlg .br-via-known > .br-label { margin: 0; }
+.br-dlg .br-via-known-v { font-size: 14px; color: #15231B; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.br-dlg .br-via-known > .br-hint { grid-column: 1 / -1; margin-top: 4px; }
 @media (max-width: 520px) {
+  .br-dlg .br-via-opts { grid-template-columns: 1fr; }
   .br-dlg .br-row2 { grid-template-columns: 1fr; }
   .lcm-card.br-dlg .lcm-head { padding: 18px 18px 12px; }
   .lcm-card.br-dlg .lcm-body { padding: 2px 18px 18px; }

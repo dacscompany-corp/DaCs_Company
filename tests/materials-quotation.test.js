@@ -267,10 +267,10 @@ atest('B2 the frame: title, line, main button, help panel, tabs (spec §13.1)', 
   await RA.views.reqQuotation(host());
   const cfg = seen.cfg;
   eq([cfg.key, cfg.title, cfg.primary.label], ['reqQuotation', 'Materials Quotation', 'Add supplier prices']);
-  eq(cfg.sub, 'Compare supplier prices for requested materials and tools. See the 3 cheapest for each item, pick where to buy, and print a buy list for each supplier.');
+  eq(cfg.sub, 'Compare supplier prices for requested materials and tools. See the 3 cheapest for each item, pick where to buy, and print or download a buy list for each supplier.');
   eq(cfg.how.title, 'How Materials Quotation works');
-  eq(cfg.how.rows.map(r => r[0]), ['Where prices come from', 'Which price counts', 'Can buy now · On hold', 'Picking a supplier', 'Old price', 'Not money']);
-  eq(cfg.how.rows[5][1], 'Prices, picks and the buy list are estimates. Nothing is bought or paid until a purchase is recorded in Purchasing.');
+  eq(cfg.how.rows.map(r => r[0]), ['Where prices come from', 'Which price counts', 'Can buy now · On hold', 'Picking a supplier', 'Picking items by hand', 'Old price', 'Not money']);
+  eq(cfg.how.rows[6][1], 'Prices, picks and the buy list are estimates. Nothing is bought or paid until a purchase is recorded in Purchasing.');
   eq(cfg.tabs.map(t => t.label), ['Items', 'Buy list', 'Price lists']);
   eq(cfg.tab, 'items');
   eq(cfg.search.placeholder, 'Item, scope, project or supplier…');
@@ -838,7 +838,7 @@ test('F1 only js/materials-quotation*.js call an mq_ function (js/ and admin.htm
   }
 });
 test('F2 js/materials-quotation*.js reach Work Readiness only through WR helpers', () => {
-  for (const f of ['js/materials-quotation.js', 'js/materials-quotation-core.js']) {
+  for (const f of ['js/materials-quotation.js', 'js/materials-quotation-core.js', 'js/materials-quotation-pdf.js']) {
     const src = read(f);
     assert(!/\bwr_[a-z_]+/.test(src.replace(/\/\/[^\n]*/g, '')), f + ' names a wr_ function');
   }
@@ -1087,6 +1087,419 @@ test('G12 the same unit written another way is not a mismatch (pc = piece, bags 
   for (const [s, u] of same) eq(C.unitWarning(s, { unit: u }), '', s + ' = ' + u);
   eq(C.unitWarning('box', { unit: 'pc' }), 'The supplier sells per box; this item is per pc. Type the price per pc, or pick another item.');
   eq(C.unitWarning('m', { unit: 'roll' }) !== '', true, 'a meter is not a roll');
+});
+
+// ════ H. Picked by hand + the supplier's PDF: the rules (0139) ════════
+// Spec: docs/superpowers/specs/2026-12-19-supplier-buy-list-pdf-design.md
+console.log('\nH. Picked by hand: the rules');
+// A row as mq_extras_list returns it.
+function mkExtra(o = {}) {
+  return Object.assign({
+    id: 'x1', supplier_id: 's9', name: 'Excelcon', branch: '', contact: '0918 000 0000', supplier_active: true,
+    catalog_item_id: 'g1', item: { name: 'Gypsum Board', spec: '9mm, 4x8 ft', unit: 'sheet' }, unit: 'sheet', quantity: 20, note: '',
+    unit_price: null, price_date: null, added_by_name: 'Ana Reyes', added_at: '2026-12-19T01:00:00Z', changed_by_name: null, changed_at: null,
+  }, o);
+}
+// A requested gypsum board that Excelcon has a price for.
+function gypLine(o = {}) {
+  return mkLine(Object.assign({ line_id: 'g', catalog_item_id: 'g1', unit: 'sheet', still_to_buy: 50, project_name: 'Sample Residence', requester_name: 'Mario Santos',
+    item: { name: 'Gypsum Board', spec: '9mm, 4x8 ft', unit: 'sheet' },
+    top: [{ supplier_id: 's9', name: 'Excelcon', branch: '', contact: '0918 000 0000', unit_price: 450, price_date: '2026-12-01', brand: '', supplier_text: '', added_by_name: 'Ana Reyes' }] }, o));
+}
+const TODAY = '2026-12-19';
+
+test('H1 buyList puts requested and hand-picked rows in one box per supplier', () => {
+  const out = C.buyList([gypLine(), mkLine({ line_id: 'a' })], TODAY, { extras: [
+    mkExtra({ unit_price: 450, price_date: '2026-12-01', note: 'matte', changed_by_name: 'Ben Cruz' }),
+    mkExtra({ id: 'x2', supplier_id: 's8', name: 'New Supplier', contact: '', catalog_item_id: 'f1', item: { name: 'Furring', spec: '5 m', unit: 'length' }, unit: 'length', quantity: 120 }) ] });
+  eq(out.suppliers.map(g => [g.name, g.count, g.subtotal, g.priced]), [['Excelcon', 2, 31500, true], ['New Supplier', 1, 0, false], ['Wilcon', 1, 5160, true]]);
+  eq(out.total, 36660, 'hand-picked estimates are in the total');
+  const ex = out.suppliers[0].rows;
+  eq(ex.map(r => [r.kind, r.label, r.qty, r.unit, r.unit_price, r.amount]),
+     [['request', 'Gypsum Board · 9mm, 4x8 ft (sheet)', 50, 'sheet', 450, 22500], ['hand', 'Gypsum Board · 9mm, 4x8 ft (sheet)', 20, 'sheet', 450, 9000]]);
+  eq([ex[1].extra_id, ex[1].note, ex[1].added_by_name, ex[1].changed_by_name], ['x1', 'matte', 'Ana Reyes', 'Ben Cruz']);
+  const alone = out.suppliers[1].rows[0];
+  eq([alone.unit_price, alone.amount, alone.old], [null, null, false], 'no price: no estimate');
+  eq(C.buyList([gypLine()], TODAY).suppliers[0].rows.length, 1, 'without extras it works as before');
+});
+test('H2 a hand-picked row keeps the unit it was picked in; another unit now means no estimate', () => {
+  const g = C.buyList([], TODAY, { extras: [mkExtra({ unit_price: 100, price_date: '2026-09-01', item: { name: 'Gypsum Board', spec: '', unit: 'box' } })] }).suppliers[0];
+  eq([g.rows[0].label, g.rows[0].unit, g.rows[0].amount, g.rows[0].old], ['Gypsum Board (sheet)', 'sheet', null, true]);
+});
+test('H3 pdfModel: the same item in the same unit is one line, quantities added; other units stay apart', () => {
+  const group = C.buyList([gypLine(), gypLine({ line_id: 'g2', still_to_buy: 10, project_name: 'Sample Clinic' }), gypLine({ line_id: 'g3', unit: 'box', units_differ: true, still_to_buy: 2 })],
+    TODAY, { extras: [mkExtra({ unit: 'sheets', quantity: 20.5, note: 'Matte' }), mkExtra({ id: 'x2', quantity: 0.1, note: 'matte' }),
+                      mkExtra({ id: 'x3', catalog_item_id: 'a0', item: { name: 'Access Panel', spec: '', unit: 'pc' }, unit: 'pc', quantity: 0.2, note: 'white' })] }).suppliers[0];
+  const m = C.pdfModel(group, { today: TODAY, preparedBy: 'Ana Reyes' });
+  eq(m.lines, [{ item: 'Access Panel', qty: '0.2', unit: 'pc', note: 'white' },
+               { item: 'Gypsum Board · 9mm, 4x8 ft', qty: '2', unit: 'box', note: '' },
+               { item: 'Gypsum Board · 9mm, 4x8 ft', qty: '80.6', unit: 'sheet', note: 'matte' }]);
+  eq([m.supplier, m.contact, m.date, m.preparedBy, m.fileName], ['Excelcon', '0918 000 0000', '19 Dec 2026', 'Ana Reyes', 'Buy list - Excelcon - 2026-12-19.pdf']);
+  eq(Object.keys(m).sort(), ['contact', 'date', 'fileName', 'lines', 'preparedBy', 'supplier']);
+  eq(C.pdfModel(C.buyList([], TODAY, { extras: [mkExtra({ quantity: 0.1 }), mkExtra({ id: 'b', quantity: 0.2 })] }).suppliers[0], { today: TODAY }).lines[0].qty, '0.3', 'no 0.30000000000000004');
+});
+test('H4 nothing private reaches the PDF: no price, project, scope, worker, picker, other supplier or on-hold item', () => {
+  const held = gypLine({ line_id: 'held', catalog_item_id: 'h1', item: { name: 'Held Item', spec: '', unit: 'pc' }, scope: { state: 'hold', why: 'not_started', sub_item_id: 's', scope_name: 'Wall Works' } });
+  const b = C.buyList([gypLine({ scope: { state: 'now', why: 'started', sub_item_id: 'c', scope_name: 'Ceiling Works' } }), held, mkLine({ line_id: 'a' })], TODAY,
+    { extras: [mkExtra({ unit_price: 451, price_date: '2026-12-01', added_by_name: 'Picker Person', changed_by_name: 'Changer Person' })] });
+  const text = JSON.stringify(C.pdfModel(b.suppliers.find(g => g.name === 'Excelcon'), { today: TODAY, preparedBy: 'Office Person' }));
+  for (const no of ['450', '451', '22500', '₱', 'Sample Residence', 'Ceiling', 'Mario', 'Picker', 'Changer', 'Wilcon', 'Cement', 'Held Item', 'line_id', 'price', 'amount'])
+    assert(!text.includes(no), no + ' is in the PDF data');
+});
+test('H5 the file name is safe and tells branches apart', () => {
+  const name = (o) => C.pdfModel(C.buyList([], TODAY, { extras: [mkExtra(o)] }).suppliers[0], { today: TODAY }).fileName;
+  eq(name({ name: 'A/B: "C" <D>|E?*\\F', branch: ' Malolos ' }), 'Buy list - A B C D E F - Malolos - 2026-12-19.pdf');
+  eq(name({ name: 'Excelcon Industries Philippines, Inc.' }), 'Buy list - Excelcon Industries Philippines, Inc. - 2026-12-19.pdf');
+});
+test('H6 alsoRequested: where the same item is also requested', () => {
+  const also = (lines, o) => C.buyList(lines, TODAY, { extras: [mkExtra(o)] }).suppliers.find(g => g.name === 'Excelcon').rows.find(r => r.kind === 'hand').also;
+  eq(also([gypLine(), gypLine({ line_id: 'g2', still_to_buy: 5 })]), 'Also requested: 55 sheet');
+  eq(also([gypLine({ top: [{ supplier_id: 's1', name: 'Wilcon', branch: 'Malolos', unit_price: 400, price_date: '2026-12-01' }] })]), 'Also requested: 50 sheet (Wilcon – Malolos)');
+  eq(also([gypLine({ top: [] })]), 'Also requested: 50 sheet (no supplier price yet)');
+  eq(also([gypLine({ scope: { state: 'hold', why: 'not_started', scope_name: 'Wall Works' } })]), 'Also requested: 50 sheet (on hold)');
+  eq(also([gypLine(), gypLine({ line_id: 'g2', still_to_buy: 5, top: [] })]), 'Also requested: 50 sheet · 5 sheet (no supplier price yet)');
+  eq(also([mkLine()]), '');
+  // A project filter hides the line from the box, but the warning still looks at every line.
+  const out = C.buyList([], TODAY, { extras: [mkExtra()], allLines: [gypLine()] });
+  eq(out.suppliers[0].rows.map(r => r.also), ['Also requested: 50 sheet']);
+});
+test('H7 searchItems: every word, any order; what this supplier sells first; switched-off items never', () => {
+  const cat = [
+    { id: '1', kind: 'material', name: 'Gypsum Board – Regular', spec: '12mm, 4x8 ft', unit: 'sheet', category: 'Ceiling', active: true, aliases: ['drywall'] },
+    { id: '2', kind: 'material', name: 'Gypsum Board – Regular', spec: '9mm, 4x8 ft', unit: 'sheet', category: 'Ceiling', active: true },
+    { id: '3', kind: 'material', name: 'A Gypsum Screw', spec: '', unit: 'pc', active: true },
+    { id: '4', kind: 'tool', name: 'Drywall Saw', spec: '', unit: 'pc', active: true },
+    { id: '5', kind: 'material', name: 'Gypsum Off', spec: '', unit: 'pc', active: false }];
+  const priced = { 2: { unit_price: 450 } };
+  const ids = (t, skip, n) => C.searchItems(cat, priced, t, skip || [], n || 10).list.map(i => i.id);
+  eq(ids('gypsum'), ['2', '3', '1']);
+  eq(ids('9MM board'), ['2']);
+  eq(ids('drywall'), ['4', '1'], 'other names count, and tools too');
+  eq(ids('gypsum', ['2']), ['3', '1']);
+  eq(C.searchItems(cat, priced, '', [], 2), { list: [cat[1], cat[2]], more: 2 });
+  eq(ids('zzz'), []);
+});
+test('H8 parseQty, fmtQty and isMissingFunction', () => {
+  eq(['50', ' 1,200 ', '12.125', '0', '-1', '1.2345', '1000001', 'abc', '1,5', '', null].map(C.parseQty), [50, 1200, 12.125, null, null, null, null, null, null, null, null]);
+  eq([C.fmtQty(1200), C.fmtQty(0.1 + 0.2), C.fmtQty(50)], ['1,200', '0.3', '50']);
+  eq([{ code: 'PGRST202' }, { code: 'PGRST301' }, { message: 'Failed to fetch' }, { message: 'OFFICE_ONLY', code: 'P0001' }, null].map(C.isMissingFunction), [true, false, false, false, false]);
+});
+test('H9 one plain sentence per new refusal, and the paper shows hand-picked rows', () => {
+  for (const c of ['NO_ITEMS', 'TOO_MANY_ITEMS', 'BAD_QTY', 'EXTRA_GONE']) {
+    const t = C.errorText({ message: c });
+    assert(t && !t.includes(c) && !t.startsWith('Something went wrong:'), c);
+  }
+  const h = C.buyListPaperHtml(C.buyList([], TODAY, { extras: [mkExtra({ note: 'matte <b>' })] }), { dateLabel: '19 Dec 2026' });
+  assert(h.includes('Picked by hand') && h.includes('matte &lt;b&gt;') && h.includes('no estimate') && !/null|NaN|undefined/.test(h), h.slice(0, 900));
+});
+
+// ════ I. The supplier's PDF (js/materials-quotation-pdf.js) ═══════════
+console.log('\nI. The supplier\'s PDF');
+// Loads the real file with a jsPDF that writes down every call, page by page.
+function loadPdf(extra) {
+  const sb = Object.assign({ console, Promise, setTimeout, clearTimeout, location: { origin: 'https://example.test' } }, extra || {});
+  sb.window = sb; sb.globalThis = sb;
+  vm.createContext(sb);
+  vm.runInContext(read('js/materials-quotation-pdf.js'), sb, { filename: 'materials-quotation-pdf.js' });
+  return sb;
+}
+function FakeJsPDF(opts) {
+  const d = this;
+  Object.assign(d, { opts, page: 1, pages: 1, size: 10, calls: [], saved: [], images: 0 });
+  const chain = (f) => function () { if (f) f.apply(null, arguments); return d; };
+  for (const k of ['setFont', 'setTextColor', 'setDrawColor', 'setFillColor', 'setLineWidth', 'line', 'rect', 'setProperties']) d[k] = chain();
+  d.setFontSize = chain((n) => { d.size = n; });
+  d.text = chain((t, x, y, o) => (Array.isArray(t) ? t : [t]).forEach((one, i) => {
+    assert(typeof one === 'string', 'text must be a string, got ' + typeof one);
+    d.calls.push({ page: d.page, text: one, x, y: y + i * d.size * 0.42, size: d.size, align: o && o.align });
+  }));
+  d.splitTextToSize = (t, w) => { const n = Math.max(1, Math.floor(w / (d.size * 0.19))); const out = []; let line = '';
+    for (const word of String(t).split(' ')) { if (line && (line + ' ' + word).length > n) { out.push(line); line = word; } else line = line ? line + ' ' + word : word; }
+    out.push(line); return out; };
+  d.addPage = chain(() => { d.pages++; d.page = d.pages; });
+  d.setPage = chain((n) => { d.page = n; });
+  d.getNumberOfPages = () => d.pages;
+  d.getImageProperties = () => ({ width: 200, height: 100 });
+  d.addImage = chain(() => { d.images++; });
+  d.save = chain((n) => d.saved.push(n));
+}
+const mkModel = (o) => Object.assign({ supplier: 'Excelcon', contact: '0918 000 0000', date: '19 Dec 2026', preparedBy: 'Ana Reyes', fileName: 'Buy list - Excelcon - 2026-12-19.pdf',
+  lines: [{ item: 'Gypsum Board · 9mm', qty: '70', unit: 'sheet', note: 'matte finish' }, { item: 'Furring', qty: '1,200', unit: 'length', note: '' }] }, o);
+const FOOTER = 'This is a request for quotation, not a purchase order.';
+
+test('I1 one page: letterhead, titles, To, date, prepared by, six headings, the lines, the footer', () => {
+  const d = loadPdf().MaterialsQuotationPdf.build(FakeJsPDF, mkModel(), 'data:image/png;base64,x');
+  eq([d.opts.format, d.opts.unit, d.opts.orientation, d.pages, d.images], ['a4', 'mm', 'portrait', 1, 1]);
+  const t = d.calls.map(c => c.text);
+  for (const w of ['DAC\'S BUILDING DESIGN SERVICES', 'Buy list', 'Request for quotation', 'Excelcon', '0918 000 0000', '19 Dec 2026', 'Ana Reyes',
+    '#', 'Item', 'Qty', 'Unit', 'Unit price', 'Total', '1', 'Gypsum Board · 9mm', '70', 'sheet', 'matte finish', '2', 'Furring', '1,200', 'length', FOOTER, 'Page 1 of 1'])
+    assert(t.includes(w), w + ' is missing from: ' + t.join(' | '));
+  const bare = loadPdf().MaterialsQuotationPdf.build(FakeJsPDF, mkModel({ contact: '', preparedBy: '' }), null);
+  assert(!bare.calls.some(c => /Prepared by/i.test(c.text)) && bare.images === 0, 'no name, no logo: left out');
+});
+test('I2 a long list: more pages, the heading row on each, every line once, nothing over the footer', () => {
+  const lines = Array.from({ length: 120 }, (_, i) => ({ item: 'Item no ' + (i + 1) + (i % 7 === 0 ? ' with a much longer name that runs on to a second line of the item column, code ABC-123' : ''), qty: '5', unit: 'pc', note: i % 11 === 0 ? 'white' : '' }));
+  const d = loadPdf().MaterialsQuotationPdf.build(FakeJsPDF, mkModel({ lines }), null);
+  assert(d.pages >= 4, 'pages: ' + d.pages);
+  for (let p = 1; p <= d.pages; p++) {
+    const on = d.calls.filter(c => c.page === p);
+    eq(['#', 'Item', 'Qty', 'Unit', 'Unit price', 'Total'].map(h => on.filter(c => c.text === h).length), [1, 1, 1, 1, 1, 1], 'headings on page ' + p);
+    assert(on.some(c => c.text === 'Page ' + p + ' of ' + d.pages) && on.some(c => c.text === FOOTER), 'footer on page ' + p);
+    const foot = on.find(c => c.text === FOOTER).y;
+    assert(on.every(c => c.y <= foot && c.y > 0), 'something is below the footer on page ' + p);
+    assert(on.filter(c => c.text !== FOOTER && !/^Page \d/.test(c.text)).every(c => c.y < foot - 3), 'a row touches the footer on page ' + p);
+    assert(p === 1 || on.some(c => /Excelcon/.test(c.text)), 'page ' + p + ' says whose list it is');
+  }
+  for (let i = 1; i <= 120; i++) eq(d.calls.filter(c => c.text === String(i) && c.x < 20).length, 1, 'line ' + i);
+});
+test('I3 a long name wraps, and the next row starts below it', () => {
+  const long = Array.from({ length: 26 }, () => 'board').join(' ');
+  const d = loadPdf().MaterialsQuotationPdf.build(FakeJsPDF, mkModel({ lines: [{ item: long, qty: '1', unit: 'pc', note: long }, { item: 'Next', qty: '2', unit: 'pc', note: '' }] }), null);
+  const parts = d.calls.filter(c => /^board/.test(c.text));
+  assert(parts.length >= 4, 'wrapped: ' + parts.length);
+  assert(d.calls.find(c => c.text === 'Next').y > Math.max(...parts.map(c => c.y)) + 2, 'the next row is below');
+});
+test('I4 pdfText: only characters the PDF can show', () => {
+  const f = loadPdf().MaterialsQuotationPdf.pdfText;
+  eq(f('25mm Φ, 14mm² – 3” × 2 · 270° ‘A’ ½'), '25mm Ø, 14mm² – 3” × 2 · 270° ‘A’ ½');
+  eq(f('₱5 12″ 4′ ≤ ≥ a\u00a0b\tc\nd'), 'PHP 5 12" 4\' <= >= a b c d');
+  eq([f('木 ok'), f(null), f(5)], ['? ok', '', '5']);
+});
+atest('I5 download: saves under the file name; no logo is fine; no library ends with a plain refusal', async () => {
+  let doc = null;
+  const Rec = function (o) { FakeJsPDF.call(this, o); doc = this; };
+  const ok = loadPdf({ _dacsEnsureJsPDF: async () => Rec, _dacsImgDataUrl: async () => { throw new Error('no logo'); } });
+  await ok.MaterialsQuotationPdf.download(mkModel());
+  eq([doc.saved, doc.images], [['Buy list - Excelcon - 2026-12-19.pdf'], 0]);
+  const codeOf = async (sb) => { try { await sb.MaterialsQuotationPdf.download(mkModel()); return 'no error'; } catch (e) { return e.message; } };
+  eq(await codeOf(loadPdf({ _dacsEnsureJsPDF: async () => { throw new Error('offline?'); }, _dacsImgDataUrl: async () => null })), 'PDF_LIBRARY');
+  eq(await codeOf(loadPdf({})), 'PDF_LIBRARY');
+  const waits = [];
+  const never = loadPdf({ _dacsEnsureJsPDF: () => new Promise(() => {}), _dacsImgDataUrl: async () => null, setTimeout: (f, ms) => { waits.push(ms); return setTimeout(f, 0); } });
+  eq([await codeOf(never), Math.max(...waits)], ['PDF_LIBRARY', 30000], 'a loader that never answers');
+  assert(/internet/.test(C.errorText({ message: 'PDF_LIBRARY' })), 'a plain sentence for it');
+});
+test('I6 the PDF file reaches no server and knows no price, estimate or project', () => {
+  const src = read('js/materials-quotation-pdf.js').replace(/\/\/[^\n]*/g, '');
+  assert(!/\brpc\b|sbClient|\bmq_|\bwr_|\bpur_/.test(src), 'calls the server');
+  assert(!/unit_price|amount|subtotal|project|scope_name|estimate|picked_by|added_by/.test(src), 'names a private field');
+  const html = read('admin.html');
+  const at = (f) => html.search(new RegExp('src="js/' + f.replace('.', '\\.') + '\\?v='));
+  assert(at('materials-quotation-core.js') < at('materials-quotation-pdf.js') && at('materials-quotation-pdf.js') < at('materials-quotation.js') && at('print-utils.js') > 0, 'script order in admin.html');
+});
+
+// ════ T. The Buy list tab: pick by hand, Change, Remove, Download PDF ═
+console.log('\nT. The Buy list tab with items picked by hand');
+const HAND = () => [mkExtra({ unit_price: 450, price_date: daysAgo(5), note: 'matte <x>', changed_by_name: 'Ben Cruz' }),
+  mkExtra({ id: 'x2', supplier_id: 's8', name: 'Quote Only', contact: '', catalog_item_id: 'f1', item: { name: 'Furring', spec: '5 m', unit: 'length' }, unit: 'length', quantity: 120 })];
+async function openHand(answers, extra, before) {
+  const pdfs = [];
+  const s = loadScreen(Object.assign({ pr_office_batches: [], mq_list: [gypLine({ project_id: 'p1' }), mkLine({ line_id: 'a', top: [recent()], project_id: 'p2', project_name: 'Sample Clinic' })], mq_extras_list: HAND() }, answers || {}),
+    { extra: Object.assign({ MaterialsQuotationPdf: { download: async (m) => { pdfs.push(m); } } }, extra || {}) });
+  s.RA.officeName = async () => 'Ana Reyes';
+  await s.RA.views.reqQuotation(host());
+  if (before) before(s);
+  if (s.seen.cfg) { s.seen.cfg.onTab('buy'); await ticks(); }
+  const el = fakeEl();
+  if (s.seen.cfg) s.seen.cfg.onCustom(el);
+  const press = async (act, d) => { const b = fakeBtn(Object.assign({ mqB: act }, d || {})); await el.handlers.click({ target: { closest: (q) => q === '[data-mq-b]' ? b : null } }); await ticks(); return b; };
+  return Object.assign(s, { el, pdfs, press });
+}
+atest('T1 the box: both kinds of rows, who picked, Change, Remove, + Add item, Download PDF', async () => {
+  const s = await openHand();
+  const h = s.el.innerHTML;
+  const boxes = h.split('<div class="mq-supbox').slice(1);
+  eq(boxes.length, 3);
+  const ex = boxes[0];
+  assert(ex.includes('Excelcon') && ex.includes('2 items') && ex.includes('est. ₱31,500.00'), ex.slice(0, 500));
+  assert(ex.includes('Picked by hand') && ex.includes('Ana Reyes') && ex.includes('changed by Ben Cruz') && ex.includes('matte &lt;x&gt;') && ex.includes('Also requested: 50 sheet'), 'the hand-picked row');
+  assert(/data-mq-b="change" data-extra="x1"/.test(ex) && /data-mq-b="remove" data-extra="x1"/.test(ex), 'Change and Remove');
+  assert(/data-mq-b="additem" data-sup="s9"/.test(ex) && /data-mq-b="pdf" data-sup="s9"[^>]*>[\s\S]*?Download PDF/.test(ex), 'the box buttons');
+  eq((ex.match(/data-mq-b="change"/g) || []).length, 1, 'a requested row has no Change');
+  const quote = boxes[1];
+  assert(quote.includes('Quote Only') && quote.includes('no estimate') && !/₱0\.00|null|NaN|undefined/.test(quote), 'no price: no estimate, never ₱0.00');
+  assert(/data-mq-hand/.test(s.seen.cfg.toolbar) && s.seen.cfg.toolbar.includes('Pick items by hand'), 'the toolbar button');
+  assert(h.includes('₱36,660.00'), 'the total counts hand-picked estimates');
+  eq(s.seen.cfg.tabs.find(t => t.id === 'buy').count, 3);
+});
+atest('T2 only hand-picked items: the tab still has a list; nothing at all says how to start', async () => {
+  const one = await openHand({ mq_list: [] });
+  assert(one.el.innerHTML.includes('Quote Only') && !one.el.innerHTML.includes('Nothing that can be bought now has prices yet.'), 'boxes from hand-picked items alone');
+  const none = await openHand({ mq_list: [], mq_extras_list: [] });
+  assert(none.el.innerHTML.includes('Nothing that can be bought now has prices yet.') && none.el.innerHTML.includes('Press + Pick items by hand'), none.el.innerHTML);
+});
+atest('T3 0139 not applied: the tab works as today, without the pick buttons; Download PDF stays', async () => {
+  const s = await openHand({ mq_extras_list: () => { throw Object.assign(new Error('Could not find the function public.mq_extras_list'), { code: 'PGRST202' }); } });
+  const h = s.el.innerHTML;
+  assert(h.includes('Excelcon') && h.includes('Wilcon') && /data-mq-b="pdf"/.test(h), 'requested items and the PDF button');
+  assert(!/data-mq-b="(additem|change|remove)"/.test(h) && !/data-mq-hand/.test(s.seen.cfg.toolbar) && !/by hand/i.test(h), 'no pick buttons or words');
+  assert(!s.seen.cfg.how.rows.some(r => /by hand/i.test(r[0])), 'nor in the help');
+  eq(s.seen.errors, []);
+});
+atest('T4 any other failure shows the error and draws no list: a short list must not pass for the complete one', async () => {
+  const s = await openHand({ mq_extras_list: () => { throw new Error('Failed to fetch'); } });
+  // RA.fail writes "Something went wrong: " before it, so it is not sent twice.
+  eq([s.seen.renders.length, s.seen.errors], [0, ['Failed to fetch']]);
+});
+atest('T5 Download PDF: loads the list again, then builds that supplier\'s newest list only', async () => {
+  let n = 0;
+  const s = await openHand({ mq_extras_list: () => (++n === 1 ? HAND() : [mkExtra({ quantity: 35 })]) });
+  await s.press('pdf', { sup: 's9' });
+  eq([s.seen.calls.filter(c => c === 'mq_list').length, s.seen.calls.filter(c => c === 'mq_extras_list').length], [2, 2]);
+  eq(s.pdfs, [{ supplier: 'Excelcon', contact: '0918 000 0000', date: C.fmtDate(C.manilaToday()), preparedBy: 'Ana Reyes', fileName: 'Buy list - Excelcon - ' + C.manilaToday() + '.pdf',
+    lines: [{ item: 'Gypsum Board · 9mm, 4x8 ft', qty: '85', unit: 'sheet', note: '' }] }]);
+  assert(/Excelcon/.test(s.seen.toasts[0]) && !/filter/.test(s.seen.toasts[0]), s.seen.toasts[0]);
+});
+atest('T6 Download PDF: nothing left, no signal, and no PDF library each say so and make no PDF', async () => {
+  let n = 0;
+  const gone = await openHand({ mq_list: () => (++n === 1 ? [gypLine()] : []), mq_extras_list: [] });
+  await gone.press('pdf', { sup: 's9' });
+  eq([gone.pdfs.length, gone.seen.toasts], [0, ['Nothing is left on this supplier\'s list.']]);
+  let m = 0;
+  const off = await openHand({ mq_list: () => { if (++m > 1) throw new Error('Failed to fetch'); return [gypLine()]; } });
+  const b = await off.press('pdf', { sup: 's9' });
+  eq([off.pdfs.length, off.seen.toasts, b.disabled], [0, ['Something went wrong: Failed to fetch'], false]);
+  const lib = await openHand({}, { MaterialsQuotationPdf: { download: async () => { throw new Error('PDF_LIBRARY'); } } });
+  await lib.press('pdf', { sup: 's9' });
+  eq(lib.seen.toasts, [C.ERRORS.PDF_LIBRARY]);
+});
+atest('T7 a filter on: the tab and the message both say the list may not be complete', async () => {
+  const s = await openHand({}, {}, (x) => { x.seen.cfg.onToolbar(fakeEl({ '[data-mq-folder]': [x.folder = fakeBtn()] })); x.folder.handlers.change({ target: { value: 'p2' } }); });
+  const h = s.el.innerHTML;
+  assert(/project filter is on/.test(h), 'the note on the tab');
+  assert(h.includes('Excelcon') && h.includes('Quote Only') && h.includes('Wilcon'), 'hand-picked items show under every filter');
+  assert(!h.includes('Sample Residence') && h.includes('Also requested: 50 sheet'), 'the hidden request is still mentioned');
+  await s.press('pdf', { sup: 's9' });
+  eq(s.pdfs[0].lines.map(l => l.qty), ['20'], 'exactly what the box shows');
+  assert(/project filter is on/.test(s.seen.toasts[0]), s.seen.toasts[0]);
+  assert(!/filter is on/.test((await openHand()).el.innerHTML), 'no note without a filter');
+});
+const pickOf = (s, o) => s.sb.MaterialsQuotation.PickByHand(o || {});
+const PICK = { mq_suppliers: [{ id: 's9', name: 'Excelcon', branch: '', contact: '' }, { id: 's8', name: 'Quote Only', branch: '', contact: '' }],
+  pr_office_catalog: [{ id: 'g1', kind: 'material', name: 'Gypsum Board', spec: '9mm', unit: 'sheet', active: true }, { id: 'f1', kind: 'material', name: 'Furring', spec: '5 m', unit: 'length', active: true }, { id: 'z', kind: 'material', name: 'Off', unit: 'pc', active: false }],
+  mq_extra_prices: (a) => (a.p_supplier === 's9' ? [{ catalog_item_id: 'g1', unit_price: 450, price_date: daysAgo(3) }] : []), mq_extra_add: { saved: 2, replayed: false } };
+atest('T8 picking: one row per item, each needs a quantity, one save sends them all', async () => {
+  const s = await openHand(PICK);
+  const p = pickOf(s, { supplierId: 's9' });
+  await p.load();
+  eq([p.st.catalog.length, p.st.prices.g1.unit_price], [2, 450], 'active items, and this supplier\'s prices');
+  eq(p.problem(), C.ERRORS.NO_ITEMS);
+  p.add('g1'); p.add('f1'); p.add('g1');
+  eq(p.st.rows.map(r => r.item.id), ['g1', 'f1'], 'twice is once');
+  eq(p.problem(), 'Type a quantity for Gypsum Board · 9mm.');
+  p.setRow('g1', { qty: '1,200', note: ' matte ' });
+  p.setRow('f1', { qty: '1,5' });
+  assert(p.problem().startsWith('Check the quantity for Furring · 5 m.'), p.problem());
+  p.setRow('f1', { qty: '12.5' });
+  eq(p.problem(), '');
+  eq(await p.save(), 'Added 2 items to Excelcon\'s buy list.');
+  const sent = s.seen.args.mq_extra_add[0];
+  eq([sent.p_supplier, sent.p_lines], ['s9', [{ catalog_item_id: 'g1', quantity: 1200, note: 'matte' }, { catalog_item_id: 'f1', quantity: 12.5, note: '' }]]);
+  const q = pickOf(s); await q.load(); q.add('g1'); q.setRow('g1', { qty: '1' });
+  eq(q.problem(), C.ERRORS.BAD_SUPPLIER, 'a supplier first');
+});
+atest('T9 a lost answer: the same items are sent again with the same op id; a refusal may be corrected', async () => {
+  let n = 0;
+  const s = await openHand(Object.assign({}, PICK, { mq_extra_add: () => { n++; if (n === 1) throw new Error('Failed to fetch'); if (n === 3) throw Object.assign(new Error('BAD_ITEM'), { code: 'P0001' }); return { saved: 1, replayed: n === 2 }; } }));
+  const p = pickOf(s, { supplierId: 's9' });
+  await p.load(); p.add('g1'); p.setRow('g1', { qty: '5' });
+  let err = null; try { await p.save(); } catch (e) { err = e; }
+  assert(/No answer from the server/.test(p.said(err)) && p.st.sent, p.said(err));
+  p.setRow('g1', { qty: '99' }); p.add('f1');
+  eq([p.st.rows.length, p.st.rows[0].qty], [1, '5'], 'frozen until the answer is known');
+  await p.save();
+  const a = s.seen.args.mq_extra_add;
+  eq(a[0], a[1], 'the same save, sent twice');
+  eq(p.st.sent, null);
+  const r = pickOf(s, { supplierId: 's9' });
+  await r.load(); r.add('g1'); r.setRow('g1', { qty: '5' });
+  try { await r.save(); } catch (e) { err = e; }
+  eq([r.said(err), r.st.sent], [C.ERRORS.BAD_ITEM, null]);
+  r.setRow('g1', { qty: '6' });
+  eq(r.st.rows[0].qty, '6', 'a refusal saved nothing, so it can be corrected');
+});
+atest('T10 a slow price list never lands on the next supplier', async () => {
+  const waits = {};
+  const s = await openHand(Object.assign({}, PICK, { mq_extra_prices: (a) => new Promise(r => { waits[a.p_supplier] = r; }) }));
+  const p = pickOf(s); await p.load();
+  const one = p.setSupplier('s9'); const two = p.setSupplier('s8');
+  await ticks();
+  waits.s8([]); await two;
+  waits.s9([{ catalog_item_id: 'g1', unit_price: 450, price_date: daysAgo(3) }]); await one;
+  eq([p.st.supplierId, Object.keys(p.st.prices)], ['s8', []]);
+});
+atest('T11 the pop-up: priced items first, what is already listed, leaving asks only when something is picked', async () => {
+  const asked = [];
+  let answer = false;
+  const s = await openHand(PICK, { confirm: (t) => { asked.push(t); return answer; } });
+  let guard = null;
+  s.sb.SplitView.guardClose = (panel, f) => { guard = f; };
+  await s.press('additem', { sup: 's9' });
+  s.seen.cfg.onSelect(s.seen.cfg.selectedId, fakeEl(), {});
+  await ticks();
+  const page = s.seen.pages[s.seen.pages.length - 1];
+  eq([page.title, page.keep, page.wide], ['Pick items by hand', true, true]);
+  const body = s.seen.pageBody;
+  const h = body.innerHTML;
+  assert(/<option value="s9" selected>Excelcon<\/option>/.test(h), 'the box\'s supplier is chosen');
+  assert(h.indexOf('Gypsum Board') < h.indexOf('Furring') && h.includes('₱450.00') && h.includes('No price yet'), 'priced first');
+  assert(h.includes('On the list now: 70 sheet'), 'what is already on this list');
+  eq(guard(), true, 'nothing picked: just closes');
+  eq(asked.length, 0);
+  const click = async (d) => { body.onclick({ target: { closest: (q) => q === '[data-mq-k]' ? fakeBtn(d) : null } }); await ticks(); };
+  await click({ mqK: 'add', item: 'f1' });
+  eq([guard(), asked.length], [false, 1], 'one picked: asks, and stays on No');
+  answer = true;
+  eq(guard(), true);
+  let stopped = 0;
+  const search = { dataset: { mqSearch: '' }, value: 'furr' };
+  body.onkeydown({ key: 'Escape', target: search, preventDefault() {}, stopPropagation() { stopped++; } });
+  eq([search.value, stopped], ['', 1], 'Escape in the search clears it, and does not close the pop-up');
+  await click({ mqK: 'save' });
+  assert(!s.seen.calls.includes('mq_extra_add'), 'no quantity: not sent');
+  body.oninput({ target: { dataset: { row: 'f1', f: 'qty' }, value: '12' } });
+  await click({ mqK: 'save' });
+  eq(s.seen.args.mq_extra_add.length, 1);
+  assert(s.seen.toasts.includes('Added 1 item to Excelcon\'s buy list.'), s.seen.toasts.join('|'));
+  assert(s.seen.calls.filter(c => c === 'mq_extras_list').length >= 2, 'the list is loaded again');
+});
+atest('T12 Change and Remove: the values go to the server; someone else got there first says so', async () => {
+  const s = await openHand({ mq_extra_change: {}, mq_extra_remove: {} });
+  await s.press('change', { extra: 'x1' });
+  s.seen.cfg.onSelect(s.seen.cfg.selectedId, fakeEl(), {});
+  const f = s.seen.forms[0];
+  assert(f.title.includes('Gypsum Board') && f.body.includes('value="20"') && f.body.includes('matte &lt;x&gt;') && f.body.includes('sheet') && /prints on the PDF/.test(f.body), f.body);
+  let err = null;
+  try { await f.onSubmit({ qty: { value: '0' }, note: { value: '' } }); } catch (e) { err = e; }
+  eq([f.errorMessage(err), s.seen.calls.includes('mq_extra_change')], [C.ERRORS.BAD_QTY, false]);
+  await f.onSubmit({ qty: { value: '1,250.5' }, note: { value: ' gloss ' } });
+  eq(s.seen.args.mq_extra_change, [{ p_extra: 'x1', p_quantity: 1250.5, p_note: 'gloss' }]);
+  eq(f.errorMessage({ message: 'EXTRA_GONE', code: 'P0001' }), C.ERRORS.EXTRA_GONE);
+  await s.press('remove', { extra: 'x2' });
+  s.seen.cfg.onSelect(s.seen.cfg.selectedId, fakeEl(), {});
+  const r = s.seen.forms[1];
+  assert(r.warn && r.sub.includes('Furring') && r.sub.includes('120 length') && r.sub.includes('Quote Only'), r.sub);
+  await r.onSubmit({});
+  eq(s.seen.args.mq_extra_remove, [{ p_extra: 'x2' }]);
+});
+atest('T13 Print buy list holds the hand-picked rows too', async () => {
+  const s = await openHand();
+  const pr = fakeBtn({});
+  s.seen.cfg.onToolbar(fakeEl({ '[data-mq-print]': [pr] }));
+  pr.handlers.click(); await ticks();
+  s.seen.cfg.onSelect(s.seen.cfg.selectedId, fakeEl(), {});
+  const h = s.seen.pageBody.innerHTML;
+  assert(h.includes('Quote Only — no estimate') && h.includes('Picked by hand') && h.includes('matte &lt;x&gt;'), h.slice(0, 600));
+});
+atest('T14 at the server\'s 500-item limit the tab and the download both say requested items may be missing', async () => {
+  const many = (n) => Array.from({ length: n }, (_, i) => gypLine({ line_id: 'm' + i }));
+  const ok = await openHand({ mq_list: many(499) });
+  assert(!/only the first 500/i.test(ok.el.innerHTML) && ok.el.innerHTML.includes('Excelcon'), 'no warning under the limit');
+  const s = await openHand({ mq_list: many(500) });
+  assert(/only the first 500 requested items/i.test(s.el.innerHTML), 'said on the tab');
+  await s.press('pdf', { sup: 's9' });
+  eq(s.pdfs.length, 1);
+  assert(/only the first 500 requested items/i.test(s.seen.toasts[0]), s.seen.toasts[0]);
 });
 
 Promise.all(pending).then(() => {

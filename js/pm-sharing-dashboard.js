@@ -573,16 +573,14 @@
     }
     // Printed project name: the name, plus a short id only when the name is duplicated (the date lives in the subline).
     const printTitle = (r, all) => baseLabel(r) + (all.filter(x => baseLabel(x) === baseLabel(r)).length > 1 ? ' · ' + String(r.id).slice(0, 6) : '');
-    // Status pill colours [background, text] and legend wording, shared by the printed sheet and the PDF file.
+    // Status pill colours [background, text], shared by the printed sheet and the PDF file.
     const TONES = { ready: ['#EAF2EC', '#1A5C3A'], reserve_review: ['#FBF2DC', '#8A5F0C'], unpaid_balance: ['#FBF2DC', '#8A5F0C'],
                     shortfall: ['#F8E7E4', '#8F352C'], changed_since_closeout: ['#EEF2F6', '#44525F'],
                     items_exceed_share: ['#F8E7E4', '#8F352C'] };
-    const MEAN = { unpaid_balance: 'Counted with what has been paid so far.', shortfall: 'Costs and reserve exceed what was paid. The loss lowers both shares.',
-                   changed_since_closeout: 'Payments or costs changed after closeout. Check the change.',
-                   items_exceed_share: "Personal items are more than one person's share; that figure is a minus.", reserve_review: 'No warranty reserve recorded at closeout; left out of the totals.' };
-    const BASIS = 'Net share = client paid − project costs − warranty reserve recorded at closeout, split per project at its agreed percentage. Amounts in PHP.';
     const REVIEW_NOTE = '. No warranty reserve was recorded at closeout, so this project is left out of the totals until it is.';
     // ONE model for the printed sheet AND the downloaded PDF, so the two can never show different figures.
+    // Both label paidCents "Project Contract" (owner, 20 Dec 2026). The figure is still what the client paid, so it
+    // equals the contract only once the project is fully paid. The screen keeps "Client paid", the CSV "Collected".
     function sheetModel() {
         const m = buildModel(S.results, S.filters), t = m.totals, p = P(), f = S.filters;
         const when = S.asOf ? fmtWhen(S.asOf) : '';
@@ -607,22 +605,15 @@
         }) : [];
         const subline = (r) => (r.clientName || '') + ' · ' + (r.completionKey ? 'Completed ' : '') + completedText(r)
             + (byPartner.size > 1 || !r.partnerEmail ? ' · ' + (r.partnerEmail || 'No partner assigned') : '');
-        // legend: Ready + statuses present
-        const all = m.rows.concat(m.review);
-        const present = (fl) => all.some(r => flagsOf(r).indexOf(fl) !== -1);
-        const legendRows = [['ready', 'Payments, costs and reserve are final.']].concat(['unpaid_balance', 'shortfall', 'changed_since_closeout', 'reserve_review', 'items_exceed_share']
-            .filter(present).map(fl => [fl, MEAN[fl] + (fl === 'unpaid_balance' ? all.filter(r => flagsOf(r).indexOf(fl) !== -1)
-                .map(r => ' ' + printTitle(r, m.all) + ': ' + p.pesos(r.outstandingCents) + ' unpaid.').join('') : '')]));
-        return { m, t, p, f, when, dateText, partnerText, share, ownPct, parPct, netLabel, lossRows, partnerLines, subline, legendRows,
+        return { m, t, p, f, when, dateText, partnerText, share, ownPct, parPct, netLabel, lossRows, partnerLines, subline,
                  hasRows: m.rows.length + m.review.length > 0,
-                 paidPct: t.paidCents ? (t.netCents / t.paidCents * 100).toFixed(1) + '%' : '—',
                  title: (r) => printTitle(r, m.all) };
     }
     const statusWord = (fl) => fl === 'ready' ? 'Ready' : CHIP[fl];
     // Layout 2a (side panel): green summary panel on the left, one block per project on the right.
     function print() {
         if (!canSee() || !S.data) return;
-        const { m, t, p, f, when, dateText, partnerText, share, ownPct, parPct, netLabel, lossRows, partnerLines, subline, legendRows, hasRows, paidPct } = sheetModel();
+        const { m, t, p, f, when, dateText, partnerText, share, ownPct, parPct, netLabel, lossRows, partnerLines, subline, hasRows } = sheetModel();
         const ppill = (fl) => '<span class="pill" style="background:' + TONES[fl][0] + ';color:' + TONES[fl][1] + '">' + esc(statusWord(fl)) + '</span>';
         const amt = (c) => esc(p.pesos(c)).replace('₱', '');                  // table figures: no peso sign (also after a minus)
         const partnerList = partnerLines.length ? '<div class="plist">' + partnerLines.map(l =>
@@ -645,12 +636,11 @@
                   + '<div class="ln netln"><span class="k b">Net to partners</span><span class="v' + (t.partnerAfterCents < 0 ? ' negc' : '') + '">' + esc(p.pesos(t.partnerAfterCents)) + '</span></div>'
                 : '<div class="ln"><span class="k">Partners' + (share ? ' · ' + esc(p.fmtPct(parPct)) + '%' : '') + '</span><span class="v' + (t.partnerAfterCents < 0 ? ' negc' : '') + '">' + esc(p.pesos(t.partnerAfterCents)) + '</span></div>')
             + partnerList + '</div></div>'
-            + '<div class="calc"><div class="ln"><span>Client paid</span><span class="n">' + esc(p.pesos(t.paidCents)) + '</span></div>'
+            + '<div class="calc"><div class="ln"><span>Project Contract</span><span class="n">' + esc(p.pesos(t.paidCents)) + '</span></div>'
             + '<div class="ln"><span>− Project costs</span><span class="n">' + amt(t.costCents) + '</span></div>'
             + '<div class="ln"><span>− Warranty reserve</span><span class="n">' + amt(t.reserveCents) + '</span></div>'
             + '<div class="ln tot"><span>= ' + netLabel + '</span><span class="n">' + esc(p.pesos(t.netCents)) + '</span></div></div>'
             + '<div class="hero"><div class="eyebrow">' + netLabel + '</div><div class="big">' + esc(p.pesos(t.netCents)) + '</div>'
-            + '<div class="soft">' + esc(paidPct + ' of client payments · ' + plural(t.count, 'project', 'projects')) + '</div>'
             + (t.shortfallCents < 0 ? '<div class="soft">' + esc('Includes a ' + p.pesos(-t.shortfallCents) + ' loss on ' + plural(lossRows, 'project', 'projects') + '.') + '</div>' : '')
             + '</div>' + meta + '</aside>';
 
@@ -668,13 +658,13 @@
             return '<div class="proj"><div class="ph"><div><div class="nm">' + esc(printTitle(r, m.all)) + '</div>'
                 + '<div class="sb">' + esc(subline(r)) + '</div></div>'
                 + '<div class="pills">' + (fl.length ? fl.map(ppill).join(' ') : ppill('ready')) + '</div></div>'
-                + '<div class="row">' + cell('Client paid', amt(r.paidCents)) + cell('Costs', amt(r.costCents)) + cell('Reserve', amt(r.reserve.cents))
+                + '<div class="row">' + cell('Project Contract', amt(r.paidCents)) + cell('Costs', amt(r.costCents)) + cell('Reserve', amt(r.reserve.cents))
                 + cell(neg ? 'Net loss' : 'Net share', amt(r.balanceCents), 'hl' + (neg ? ' negc' : ''))
                 + shareCell('Dacs ' + esc(p.fmtPct(r.ownerPct)) + '%', r.ownerAfterCents, r.ownerItemsCents)
                 + shareCell('Partner ' + esc(p.fmtPct(r.partnerPct)) + '%', r.partnerAfterCents, r.partnerItemsCents)
                 + '</div></div>';
         };
-        const totals = '<div class="row totrow">' + cell('Total paid', amt(t.paidCents)) + cell('Total costs', amt(t.costCents)) + cell('Total reserve', amt(t.reserveCents))
+        const totals = '<div class="row totrow">' + cell('Total contract', amt(t.paidCents)) + cell('Total costs', amt(t.costCents)) + cell('Total reserve', amt(t.reserveCents))
             + cell(netLabel, amt(t.netCents), 'solid') + cell('Dacs', amt(t.ownerAfterCents), 'r green') + cell('Partners' + (t.partnerItemsCents ? ', net of expenses' : ''), amt(t.partnerAfterCents), 'r') + '</div>';
 
         const reviewHtml = m.review.length ? '<div class="avoid"><h3>Not counted yet</h3>' + m.review.map(r =>
@@ -682,13 +672,9 @@
             + '<div class="grey">' + esc('Paid ' + p.pesos(r.paidCents) + ' − costs ' + p.pesos(r.costCents) + ' − estimated reserve ' + p.pesos(r.reserve.cents)
               + REVIEW_NOTE) + '</div></div>').join('') + '</div>' : '';
 
-        const legend = '<div class="legend avoid">' + legendRows.map(x =>
-            '<b style="color:' + TONES[x[0]][1] + '">' + esc(statusWord(x[0])) + '</b><span>' + esc(x[1]) + '</span>').join('')
-            + '<b>Basis</b><span>' + esc(BASIS) + '</span></div>';
-
         const main = '<main class="main"><div class="mh"><span class="h">Results by project</span><span class="grey">Amounts in PHP</span></div>'
             + (m.rows.length ? m.rows.map(projHtml).join('') + totals : '<p class="grey">No counted projects.</p>')
-            + reviewHtml + legend + '</main>';
+            + reviewHtml + '</main>';
 
         // Any paper, either orientation: no forced @page size. The layout follows the printable width
         // through container queries (print media-width queries missed Letter portrait):
@@ -700,7 +686,7 @@
         // drop to a second line (4 columns).
         const FOUR = '.main{grid-template-columns:repeat(4,minmax(min-content,1fr))}'
             + '.row{grid-template-columns:repeat(4,minmax(0,1fr));grid-template-columns:subgrid}.row>.c:nth-child(n+5){grid-column:span 2}';
-        const css = '@page{margin:10mm 10mm 14mm}*{box-sizing:border-box}'
+        const css = '@page{margin:10mm}*{box-sizing:border-box}'
             + 'body{margin:0;font-family:Barlow,Helvetica,Arial,sans-serif;font-size:10pt;color:#1C1C1E;font-variant-numeric:tabular-nums;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
             + '.n{white-space:nowrap}.grey{color:#6C6C70}.green{color:#1A5C3A}.negc{color:#8F352C!important}.avoid{break-inside:avoid}'
             + '.layout{display:grid;grid-template-columns:minmax(2.6in,30%) minmax(0,1fr);gap:0.3in;align-items:start}'
@@ -732,12 +718,7 @@
             + '.c.solid{background:#1A5C3A;color:#fff;padding:2px 7px;margin:-2px 0}.c.solid .k{color:#fff}'
             + 'h3{font-family:"Playfair Display",Georgia,serif;font-size:12pt;font-weight:600;margin:14px 0 6px}'
             + '.rcard{border:1px solid #E5E5E5;border-radius:6px;padding:8px 10px;display:flex;flex-direction:column;gap:3px;margin-bottom:6px;font-size:9pt}'
-            + '.legend{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;margin-top:12px;font-size:8.5pt;color:#3A3A3C;line-height:1.4}'
-            + '.foot{display:flex;justify-content:space-between;gap:12px;font-size:8pt;color:#6C6C70;padding-top:6px;border-top:1px solid #E5E5E5;margin-top:18px}'
-            + '.sheet{width:100%;border-collapse:collapse;table-layout:fixed}.sheet>thead>tr>td,.sheet>tbody>tr>td,.sheet>tfoot>tr>td{display:block;padding:0}.foot-space{height:0.6in}'
             + '@media screen{body{background:#E9E9E6;padding:24px 0}.page{max-width:11in;min-height:8.5in;margin:0 auto;padding:0.4in;background:#fff;box-shadow:0 2px 12px rgba(0,0,0,.12)}}'
-            + '@media print{.foot{position:fixed;bottom:4mm;left:0;right:0;margin:0;background:#fff}.sheet{display:table}.sheet>thead{display:table-header-group}'
-            +   '.sheet>tfoot{display:table-footer-group}.sheet>thead>tr>td,.sheet>tbody>tr>td,.sheet>tfoot>tr>td{display:table-cell}}@media screen{.foot-space{display:none}}'
             + '.page{container:page/inline-size}'
             + '@container page (max-width:9in){.layout{grid-template-columns:minmax(0,1fr);gap:0.22in}'
             +   '.panel{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"brand split" "hero split" "meta calc";gap:14px 0.3in;align-items:start;padding:0.24in 0.26in}'
@@ -748,8 +729,7 @@
         // Empty state keeps the brand and the filters, so the page still says what was asked for.
         const content = '<div class="layout">' + (hasRows ? panel + main
             : '<aside class="panel bare">' + brand + meta + '</aside><main class="main"><p>No completed projects match these filters.</p></main>') + '</div>';
-        const body = '<div class="page"><table class="sheet"><thead><tr><td></td></tr></thead><tbody><tr><td>' + content
-            + '</td></tr></tbody><tfoot><tr><td><div class="foot-space"></div></td></tr></tfoot></table><div class="foot"><span>Profit Sharing · DAC\'s Building Design Services · As of ' + esc(when) + '</span><span>' + esc(INTERNAL) + '</span></div></div>';
+        const body = '<div class="page">' + content + '</div>';
         const w = window.open('', '_blank', 'width=1100,height=800');
         if (!w) return;
         w.document.write('<!DOCTYPE html><html><head><meta charset="utf-8"><title>Profit Sharing</title>'
@@ -888,7 +868,7 @@
         const { m, t, p } = d;
         const F = font ? 'Roboto' : 'helvetica';
         const GREEN = '#1A5C3A', INK = '#1C1C1E', GREY = '#6C6C70', SOFT = '#CFE3D7', RED = '#8F352C', WHITE = '#FFFFFF';
-        const PW = o.pw, PH = o.ph, ML = 10, MR = 10, TOP = 10, BOTTOM = PH - 17;   // the footer sits below BOTTOM
+        const PW = o.pw, PH = o.ph, ML = 10, MR = 10, TOP = 10, BOTTOM = PH - 12;   // page numbers (two pages or more) sit below BOTTOM
         const PX = ML, PWID = Math.round((PW - ML - MR) * 0.3), MX = PX + PWID + 8, MW = PW - MR - MX;
         // jsPDF's built-in faces are WinAnsi: no ₱ and no − (U+2212).
         const tx = (s) => font ? String(s) : String(s).replace(/₱/g, 'PHP ').replace(/−/g, '-');
@@ -977,7 +957,7 @@
 
             // the worked-out lines
             rule('#5F8C73', x, y, x + w, 0.2);
-            [['Client paid', peso(t.paidCents)], ['− Project costs', amt(t.costCents)], ['− Warranty reserve', amt(t.reserveCents)]].forEach(([k, v], i) => {
+            [['Project Contract', peso(t.paidCents)], ['− Project costs', amt(t.costCents)], ['− Warranty reserve', amt(t.reserveCents)]].forEach(([k, v], i) => {
                 if (i) rule('#3C7455', x, y, x + w, 0.2);
                 set(8.5, 'normal', WHITE); text(k, x, y + 4.6); right(v, x + w, y + 4.6);
                 y += 6.6;
@@ -992,8 +972,7 @@
             set(size, 'bold', WHITE);
             while (W(peso(t.netCents)) > w && size > 12) set(--size, 'bold', WHITE);
             y += lh(size) * 0.95; text(peso(t.netCents), x, y);
-            y += 5; set(8, 'normal', SOFT); text(d.paidPct + ' of client payments · ' + plural(t.count, 'project', 'projects'), x, y);
-            if (t.shortfallCents < 0) { y += 4; text('Includes a ' + peso(-t.shortfallCents) + ' loss on ' + plural(d.lossRows, 'project', 'projects') + '.', x, y); }
+            if (t.shortfallCents < 0) { y += 5; set(8, 'normal', SOFT); text('Includes a ' + peso(-t.shortfallCents) + ' loss on ' + plural(d.lossRows, 'project', 'projects') + '.', x, y); }
             y += 8;
             return meta(x, y, w) + 5;
         }
@@ -1003,11 +982,11 @@
         const shareCell = (k, after, items) => items
             ? { k, right: true, brk: { share: amt(after + items), items: '(' + amt(items) + ')', net: amt(after) }, neg: after < 0 }
             : { k, right: true, v: amt(after), neg: after < 0 };
-        const rowCells = (r) => [{ k: 'Client paid', v: amt(r.paidCents) }, { k: 'Costs', v: amt(r.costCents) }, { k: 'Reserve', v: amt(r.reserve.cents) },
+        const rowCells = (r) => [{ k: 'Project Contract', v: amt(r.paidCents) }, { k: 'Costs', v: amt(r.costCents) }, { k: 'Reserve', v: amt(r.reserve.cents) },
             { k: r.balanceCents < 0 ? 'Net loss' : 'Net share', v: amt(r.balanceCents), hl: true, neg: r.balanceCents < 0 },
             shareCell('Dacs ' + p.fmtPct(r.ownerPct) + '%', r.ownerAfterCents, r.ownerItemsCents),
             shareCell('Partner ' + p.fmtPct(r.partnerPct) + '%', r.partnerAfterCents, r.partnerItemsCents)];
-        const totalCells = [{ k: 'Total paid', v: amt(t.paidCents) }, { k: 'Total costs', v: amt(t.costCents) }, { k: 'Total reserve', v: amt(t.reserveCents) },
+        const totalCells = [{ k: 'Total contract', v: amt(t.paidCents) }, { k: 'Total costs', v: amt(t.costCents) }, { k: 'Total reserve', v: amt(t.reserveCents) },
             { k: d.netLabel, v: amt(t.netCents), solid: true }, { k: 'Dacs', v: amt(t.ownerAfterCents), right: true, green: true },
             { k: 'Partners' + (t.partnerItemsCents ? ', net of expenses' : ''), v: amt(t.partnerAfterCents), right: true }];
         const cellWidth = (c, bold) => {
@@ -1095,21 +1074,6 @@
             set(7.5, 'normal', GREY); text(lines, MX + 3.5, y + 8.4);
             return y + h + 2;
         }
-        function legendBlock(y) {
-            set(7.5, 'bold');
-            const rows = d.legendRows.map(([fl, s]) => [statusWord(fl), s, TONES[fl][1]]).concat([['Basis', BASIS, INK]]);
-            const lw = Math.max(...rows.map(x => W(x[0]))) + 4;
-            y += 4;
-            rows.forEach(([k, s, color]) => {
-                set(7.5, 'normal', '#3A3A3C');
-                const lines = wrap(s, MW - lw);
-                y += lh(7.5);
-                text(lines, MX + lw, y);
-                set(7.5, 'bold', color); text(k, MX, y);
-                y += (lines.length - 1) * lh(7.5) + 0.6;
-            });
-            return y;
-        }
 
         // ── page flow ──
         const panelH = measure(panel, TOP);                                    // the dry pass also records memo.card
@@ -1130,18 +1094,15 @@
                 y = head(y);
                 m.review.forEach(r => { fit(measure(yy => reviewCard(r, yy), y)); y = reviewCard(r, y); });
             }
-            fit(measure(legendBlock, y)); y = legendBlock(y);
         }
 
         if (o.measureOnly) return { onePage: pages === 1 && TOP + panelH <= BOTTOM };
 
-        // ── footer on every page ──
-        for (let i = 1; i <= pages; i++) {
+        // ── page numbers, only when there is more than one page ──
+        for (let i = 1; pages > 1 && i <= pages; i++) {
             doc.setPage(i);
-            rule('#E5E5E5', ML, PH - 12, PW - MR, 0.2);
             set(6.5, 'normal', GREY);
-            text("Profit Sharing · DAC's Building Design Services · As of " + d.when, ML, PH - 8);
-            right(INTERNAL + (pages > 1 ? '   ·   Page ' + i + ' of ' + pages : ''), PW - MR, PH - 8);
+            right('Page ' + i + ' of ' + pages, PW - MR, PH - 8);
         }
         return { onePage: pages === 1 };
     }

@@ -1,7 +1,10 @@
 // ════════════════════════════════════════════════════════════════════
 // Materials Quotation (migration 0127) — Requests › Materials Quotation.
 // Supplier prices for requested items: the 3 cheapest per item, a saved
-// supplier pick per request line, and a buy list per supplier.
+// supplier pick per request line, and a buy list per supplier. Since 0139 the
+// office can also pick items by hand for a supplier's list, and download the
+// list as a PDF for the supplier to price (js/materials-quotation-pdf.js; spec
+// docs/superpowers/specs/2026-12-19-supplier-buy-list-pdf-design.md).
 //
 // The pure half (dates, parsing, the buy list, plain error sentences) is
 // js/materials-quotation-core.js. Every word on screen is spec §13
@@ -25,12 +28,13 @@
     // The only way this screen reaches the server.
     const rpc = (name, args) => RA.rpc(name, args);
 
-    const SUB = 'Compare supplier prices for requested materials and tools. See the 3 cheapest for each item, pick where to buy, and print a buy list for each supplier.';
+    const SUB = 'Compare supplier prices for requested materials and tools. See the 3 cheapest for each item, pick where to buy, and print or download a buy list for each supplier.';
     const HOW = { title: 'How Materials Quotation works', rows: [
         ['Where prices come from', 'From supplier price lists the office adds: typed in, or uploaded as an Excel or CSV file. Recorded purchases don\'t add prices.'],
         ['Which price counts', 'Each supplier\'s newest price for the item. If one price list has two brands, the cheaper one counts. The 3 shown are always 3 different suppliers.'],
         ['Can buy now · On hold', 'The same as the Shopping list. On-hold items still show their prices and can be picked. They join the buy list when their scope starts.'],
         ['Picking a supplier', 'Pick where to buy each item. Everyone in the office sees the pick and can change it. If nobody picks, the cheapest is used.'],
+        ['Picking items by hand', 'On the Buy list tab, put any catalogue item on a supplier\'s list, with or without a price. It stays until someone removes it. Download PDF makes that supplier\'s whole list, with the prices left blank for them to fill in.'],
         ['Old price', 'A price more than 60 days old. It still counts. Check with the supplier before buying.'],
         ['Not money', 'Prices, picks and the buy list are estimates. Nothing is bought or paid until a purchase is recorded in Purchasing.'],
     ] };
@@ -43,7 +47,8 @@
     const NO_SCOPE = ['needs_scope', 'pick_scope', 'gone'];
 
     const ui = { tab: 'items', mode: 'now', text: '', batchId: '', folderId: '', sel: null, scope: null, more: {}, showVoid: false };
-    let data = { batches: [], lines: [] };
+    let data = { batches: [], lines: [], extras: [] };
+    let handOn = true;         // false: 0139 is not applied, so nothing about picking by hand shows
     let lists = null;          // the Price lists tab, loaded when first shown
     const SRC = { typed: 'Typed', excel: 'Excel', csv: 'CSV' };
     let hostEl = null;
@@ -54,12 +59,9 @@
     const label = (s) => C.supplierLabel(s);
     const today = () => C.manilaToday();
     const mono = (html) => '<span class="sv-mono">' + html + '</span>';
-    function fmtDate(ymd) {
-        const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(ymd || ''));
-        if (!m) return '';
-        const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-        return (+m[3]) + ' ' + MONTHS[+m[2] - 1] + ' ' + m[1];
-    }
+    const fmtDate = C.fmtDate;
+    // RA.fail puts its own "Something went wrong: " before words it doesn't know.
+    const failText = (e) => C.errorText(e).replace(/^Something went wrong: /, '');
     function showError(e) {
         const msg = C.errorText(e);
         if (SV.toast) SV.toast(msg);
@@ -67,15 +69,29 @@
 
     // ── Loading and the frame ────────────────────────────────────────
     async function load() {
-        const [batches, lines] = await Promise.all([
+        const [batches, lines, extras] = await Promise.all([
             rpc('pr_office_batches'),
             rpc('mq_list', { p_batch: ui.batchId || null, p_folder: null }),
+            loadExtras(),
         ]);
-        data = { batches: batches || [], lines: lines || [] };
+        data = { batches: batches || [], lines: lines || [], extras: extras || [] };
+    }
+    // The items picked by hand. Only "0139 is not applied" counts as none: any other
+    // failure stops the screen, or a short list would pass for the complete one.
+    async function loadExtras() {
+        try {
+            const list = await rpc('mq_extras_list');
+            handOn = true;
+            return list;
+        } catch (e) {
+            if (!C.isMissingFunction(e)) throw e;
+            handOn = false;
+            return [];
+        }
     }
 
     function tabs() {
-        const b = C.buyList(data.lines, today());
+        const b = C.buyList(data.lines, today(), { extras: data.extras });
         return [
             { id: 'items', label: 'Items', count: data.lines.length },
             { id: 'buy', label: 'Buy list', count: b.suppliers.length },
@@ -90,7 +106,7 @@
             title: 'Materials Quotation',
             sub: SUB,
             primary: { label: 'Add supplier prices', onClick: () => openAdd(null) },
-            how: HOW,
+            how: handOn ? HOW : { title: HOW.title, rows: HOW.rows.filter(r => !/by hand/i.test(r[0])) },
             tabs: tabs(),
             tab: ui.tab,
             onTab: (id) => { ui.tab = id; ui.sel = null; draw(); },
@@ -101,10 +117,15 @@
         cfg.onSelect = (id, panel, o) => {
             if (id === ADD) return addPage(panel);
             if (id === PRINT) return printPage(panel);
+            if (id === PICK) return pickPage(panel);
+            if (id === CHANGE) return changeForm(panel);
+            if (id === REMOVE) return removeForm(panel);
             if (inner) inner(id, panel, o);
         };
-        cfg.onClose = (was) => { if (was === ADD) { ui.add = null; ui.addShown = false; } if (was === PRINT) stopPrinting(); ui.sel = null; };
+        cfg.onClose = (was) => { if (was === ADD) { ui.add = null; ui.addShown = false; } if (was === PRINT) stopPrinting();
+            if (was === PICK) { ui.pick = null; ui.pickShown = false; } ui.sel = null; };
         if (ui.sel === ADD && ui.addShown) cfg.refreshPanel = false;
+        if (ui.sel === PICK && ui.pickShown) cfg.refreshPanel = false;
         return cfg;
     }
 
@@ -117,7 +138,7 @@
             ui.scope = hand; ui.mode = 'all'; ui.tab = 'items'; ui.folderId = ''; ui.text = ''; ui.sel = null;
         }
         if (!data.lines.length && !(opts && opts.quiet)) host.innerHTML = '<div class="sv"><div class="sv-empty">Loading…</div></div>';
-        try { await load(); } catch (e) { RA.fail(host, { message: C.errorText(e) }); return; }
+        try { await load(); } catch (e) { RA.fail(host, { message: failText(e) }); return; }
         draw(opts);
     }
     // keepPanel: redraw the open pop-up in place; freshLists: the Price lists changed.
@@ -517,10 +538,36 @@
     // Same batch and project filters as Items; the Items switch, search and
     // scope chip are not used: the buy list is always Can buy now + On hold.
     function buyOf() {
-        return C.buyList(data.lines.filter(l => !ui.folderId || l.project_id === ui.folderId), today());
+        return C.buyList(data.lines.filter(l => !ui.folderId || l.project_id === ui.folderId), today(), { extras: data.extras, allLines: data.lines });
+    }
+    // With a filter on, a supplier's list (and its PDF) holds only part of the
+    // requested items: said on the tab and again after a download.
+    function filterWords() {
+        const on = [ui.folderId ? 'project' : '', ui.batchId ? 'weekly batch' : ''].filter(Boolean);
+        if (!on.length) return '';
+        return 'The ' + on.join(' and the ') + (on.length > 1 ? ' filters are on' : ' filter is on') + ', so some requested items may be missing from these lists and their PDFs.';
+    }
+    // mq_list answers with at most 500 requested items (0127), most urgent first.
+    const LIST_LIMIT = 500;
+    function missingWords() {
+        return [filterWords(), data.lines.length >= LIST_LIMIT ? 'Only the first ' + LIST_LIMIT + ' requested items are loaded, so some may be missing from these lists and their PDFs. Choose a weekly batch to see the rest.' : ''].filter(Boolean).join(' ');
+    }
+    function handRow(r) {
+        return [
+            esc(r.label) + (r.old ? ' ' + SV.pills([{ text: 'Old price', tone: 'gold' }]) : '') +
+                (r.note ? '<div class="req-muted">' + esc(r.note) + '</div>' : '') +
+                (r.also ? '<div class="mq-also">' + esc(r.also) + '</div>' : ''),
+            esc(qty(r.qty) + ' ' + r.unit),
+            r.unit_price === null ? '<span class="req-muted">No price yet</span>' : mono(esc(C.peso(r.unit_price))),
+            r.amount === null ? SV.pills([{ text: 'no estimate', tone: 'gold' }]) : mono(esc(C.peso(r.amount))),
+            SV.pills([{ text: C.BUY_WORDS.byHand, tone: 'check' }]) +
+                '<div class="req-muted">' + esc([r.added_by_name, r.changed_by_name ? 'changed by ' + r.changed_by_name : ''].filter(Boolean).join(' · ')) + '</div>',
+            '<div class="mq-hand-acts">' + SV.lbtn('Change', 'data-mq-b="change" data-extra="' + esc(r.extra_id) + '"') +
+                SV.lbtn('Remove', 'data-mq-b="remove" data-extra="' + esc(r.extra_id) + '"', 'warn') + '</div>',
+        ];
     }
     function supplierBox(g) {
-        const rows = g.rows.map(r => [
+        const rows = g.rows.map(r => r.kind === 'hand' ? handRow(r) : [
             esc(r.label) + (r.old ? ' ' + SV.pills([{ text: 'Old price', tone: 'gold' }]) : ''),
             esc(qty(r.qty) + ' ' + r.unit),
             mono(esc(C.peso(r.unit_price))),
@@ -529,8 +576,13 @@
             r.saved ? esc('Picked by ' + r.picked_by_name) : '<span class="req-muted">' + esc('Cheapest (no pick)') + '</span>',
         ]);
         return '<div class="mq-supbox"><div class="mq-suphead"><strong>' + esc(label(g)) + '</strong>' +
+            (g.supplier_active ? '' : SV.pills([{ text: 'Supplier switched off', tone: 'gold' }])) +
             '<span class="req-muted">' + esc([g.contact, plural(g.count, 'item', 'items')].filter(Boolean).join(' · ')) + '</span>' +
-            '<span class="sv-mono">' + esc('est. ' + C.peso(g.subtotal)) + '</span></div>' +
+            '<span class="sv-mono">' + esc(g.priced ? 'est. ' + C.peso(g.subtotal) : 'no estimate') + '</span>' +
+            '<span class="mq-supacts">' +
+              (handOn && g.supplier_active ? '<button type="button" class="att-btn" data-mq-b="additem" data-sup="' + esc(g.supplier_id) + '"><i data-lucide="plus"></i> Add item</button>' : '') +
+              '<button type="button" class="att-btn att-btn--primary" data-mq-b="pdf" data-sup="' + esc(g.supplier_id) + '"><i data-lucide="download"></i> Download PDF</button>' +
+            '</span></div>' +
             SV.table(['Item', 'Qty', 'Price', 'Estimate', 'Project · scope', 'Why this supplier'], rows, { num: [1, 2, 3] }) + '</div>';
     }
     function holdBox(hold) {
@@ -548,8 +600,9 @@
             SV.table(['Item', 'Qty', 'Waiting for', 'Pick so far'], rows, { num: [1] }) + '</div>';
     }
     function buyTabHtml(b) {
-        let h = SV.notice('gold', 'receipt', C.BUY_WORDS.estimate, esc(C.BUY_WORDS.banner));
-        if (!b.suppliers.length) h += '<div class="sv-empty">' + esc(C.BUY_WORDS.empty) + '</div>';
+        let h = SV.notice('gold', 'receipt', C.BUY_WORDS.estimate, esc(C.BUY_WORDS.banner + (handOn ? ' ' + C.BUY_WORDS.handBanner : '')));
+        if (missingWords() && b.suppliers.length) h += SV.note(esc(missingWords()));
+        if (!b.suppliers.length) h += '<div class="sv-empty">' + esc(C.BUY_WORDS.empty + (handOn ? ' ' + C.BUY_WORDS.handEmpty : '')) + '</div>';
         h += b.suppliers.map(supplierBox).join('');
         if (b.suppliers.length) h += '<div class="mq-grand"><span>' + esc(C.BUY_WORDS.total) + '</span><b>' + esc(C.peso(b.total)) + '</b></div>';
         if (C.missingLine(b)) h += SV.note(esc(C.missingLine(b)));
@@ -608,22 +661,316 @@
         SV.render(hostEl, frame({
             search: false, custom: true, groups: [],
             toolbar: filtersHtml(projectsOf(data.lines)) +
+                (handOn ? '<button type="button" class="att-btn" data-mq-hand><i data-lucide="plus"></i> Pick items by hand</button>' : '') +
                 '<button type="button" class="att-btn" data-mq-print><i data-lucide="printer"></i> Print buy list</button>',
             onToolbar: (el) => {
                 wireFilters(el);
                 const p = el.querySelector('[data-mq-print]');
                 if (p) p.addEventListener('click', printBuyList);
+                const hand = el.querySelector('[data-mq-hand]');
+                if (hand) hand.addEventListener('click', () => openPick(''));
             },
             refreshPanel: !!(opts && opts.refreshPanel),
             onCustom: (el) => {
                 el.innerHTML = buyTabHtml(b);
                 el.addEventListener('click', (e) => {
                     const btn = e.target.closest('[data-mq-b]');
-                    if (btn && btn.dataset.mqB === 'seehold') { ui.tab = 'items'; ui.mode = 'hold'; ui.sel = null; ui.scope = null; draw(); }
+                    if (!btn) return;
+                    const act = btn.dataset.mqB;
+                    if (act === 'seehold') { ui.tab = 'items'; ui.mode = 'hold'; ui.sel = null; ui.scope = null; draw(); }
+                    if (act === 'additem') openPick(btn.dataset.sup);
+                    if (act === 'change' || act === 'remove') { ui.extraId = btn.dataset.extra; ui.sel = act === 'change' ? CHANGE : REMOVE; draw(); }
+                    if (act === 'pdf') return downloadPdf(btn.dataset.sup, btn);
                 });
                 if (RA.icons) RA.icons();
             },
         }));
+    }
+
+    // ── Download PDF: one supplier's whole list, prices left blank ────
+    // The list is loaded again first, so a screen left open never sends an old one.
+    async function downloadPdf(supplierId, btn) {
+        if (ui.pdfBusy) return;
+        ui.pdfBusy = true;
+        const was = btn.innerHTML;
+        btn.disabled = true;
+        btn.textContent = 'Preparing…';
+        try {
+            await load();
+            const g = buyOf().suppliers.find(x => x.supplier_id === supplierId);
+            if (!g) { SV.toast('Nothing is left on this supplier\'s list.'); draw(); return; }
+            const name = RA.officeName ? await RA.officeName() : '';
+            await root.MaterialsQuotationPdf.download(C.pdfModel(g, { today: today(), preparedBy: name }));
+            SV.toast(['Buy list for ' + label(g) + ' downloaded. Send it to them yourself: the system sends nothing.', missingWords()].filter(Boolean).join(' '));
+            draw();
+        } catch (e) {
+            showError(e);
+        } finally {
+            ui.pdfBusy = false;
+            btn.disabled = false;
+            btn.innerHTML = was;
+        }
+    }
+
+    // ── Pick items by hand (0139) ────────────────────────────────────
+    // The pop-up's logic, kept apart from its drawing like AddPrices. The op id is
+    // made once per opening. While a save has no answer (st.sent) nothing can be
+    // edited and Save sends the very same items again: the server saves them once.
+    const noAnswer = (e) => !(e && e.code) && /^Something went wrong: /.test(C.errorText(e));
+    const itemText = (it) => it.name + (it.spec ? ' · ' + it.spec : '');
+    function PickByHand(opts) {
+        const o = opts || {};
+        const st = { op: C.newOp(), supplierId: o.supplierId || '', suppliers: [], catalog: [], prices: {}, rows: [], text: '', error: '', saving: false, sent: null };
+        let asked = 0;
+        const api = {
+            st,
+            async load() {
+                const [sup, cat] = await Promise.all([rpc('mq_suppliers'), rpc('pr_office_catalog'), api.setSupplier(st.supplierId)]);
+                st.suppliers = sup || [];
+                st.catalog = (cat || []).filter(i => i && i.active !== false);
+            },
+            async setSupplier(id) {
+                if (st.sent) return;
+                st.supplierId = id || '';
+                st.prices = {};
+                const mine = ++asked;
+                if (!st.supplierId) return;
+                const list = (await rpc('mq_extra_prices', { p_supplier: st.supplierId })) || [];
+                if (mine !== asked) return;   // another supplier was chosen meanwhile
+                list.forEach(p => { st.prices[p.catalog_item_id] = p; });
+            },
+            add(itemId) {
+                const item = st.catalog.find(i => i.id === itemId);
+                if (st.sent || !item || st.rows.some(r => r.item.id === itemId)) return;
+                st.rows.push({ item, qty: '', note: '' });
+            },
+            drop(itemId) { if (!st.sent) st.rows = st.rows.filter(r => r.item.id !== itemId); },
+            setRow(itemId, patch) {
+                const r = st.rows.find(x => x.item.id === itemId);
+                if (r && !st.sent) Object.assign(r, patch);
+            },
+            // The first thing still to fix, as a sentence; '' when it can be saved.
+            problem() {
+                if (!st.supplierId) return C.ERRORS.BAD_SUPPLIER;
+                if (!st.rows.length) return C.ERRORS.NO_ITEMS;
+                if (st.rows.length > 100) return C.ERRORS.TOO_MANY_ITEMS;
+                const bad = st.rows.find(r => C.parseQty(r.qty) === null);
+                if (!bad) return '';
+                return String(bad.qty).trim() ? 'Check the quantity for ' + itemText(bad.item) + '. ' + C.ERRORS.BAD_QTY : 'Type a quantity for ' + itemText(bad.item) + '.';
+            },
+            async save() {
+                const call = st.sent || { p_op: st.op, p_supplier: st.supplierId,
+                    p_lines: st.rows.map(r => ({ catalog_item_id: r.item.id, quantity: C.parseQty(r.qty), note: String(r.note || '').trim() })) };
+                try {
+                    await rpc('mq_extra_add', call);
+                } catch (e) {
+                    st.sent = noAnswer(e) ? call : null;
+                    throw e;
+                }
+                st.sent = null;
+                const s = st.suppliers.find(x => x.id === call.p_supplier);
+                return 'Added ' + plural(call.p_lines.length, 'item', 'items') + ' to ' + (s ? label(s) : 'the supplier') + '\'s buy list.';
+            },
+            said: (e) => (noAnswer(e) ? 'No answer from the server. Press Save again: these items are saved only once.' : C.errorText(e)),
+        };
+        return api;
+    }
+
+    const PICK_SHOWN = 12;
+    const NOTE_LABEL = 'Note for the supplier (prints on the PDF)';
+    const priceText = (st, it) => (st.prices[it.id] ? C.peso(st.prices[it.id].unit_price) + ' / ' + it.unit : 'No price yet');
+    // "On the list now: 70 sheet": what this supplier's list already has of an item.
+    function onListText(supplierId, itemId) {
+        const g = C.buyList(data.lines, today(), { extras: data.extras }).suppliers.find(x => x.supplier_id === supplierId);
+        const sums = new Map();
+        (g ? g.rows : []).filter(r => r.catalog_item_id === itemId).forEach(r => {
+            const k = C.unitKey(r.unit), x = sums.get(k) || { unit: r.unit, n: 0 };
+            x.n += r.qty;
+            sums.set(k, x);
+        });
+        return sums.size ? 'On the list now: ' + Array.from(sums.values()).map(x => qty(x.n) + ' ' + x.unit).join(' · ') : '';
+    }
+    function pickFoundHtml(ctl) {
+        const st = ctl.st;
+        const f = C.searchItems(st.catalog, st.prices, st.text, st.rows.map(r => r.item.id), PICK_SHOWN);
+        if (!f.list.length) {
+            return '<div class="req-muted">' + esc(st.text.trim() ? 'No other catalogue item matches that. Missing? Add it in Requests → Catalogue.' : 'Every catalogue item is picked already.') + '</div>';
+        }
+        return f.list.map(it => {
+            const on = onListText(st.supplierId, it.id);
+            return '<button type="button" class="mq-find-row" data-mq-k="add" data-item="' + esc(it.id) + '"' + (st.sent || st.saving ? ' disabled' : '') + '>' +
+                '<span class="mq-find-plus" aria-hidden="true">+</span>' +
+                '<span class="mq-find-main"><span class="mq-find-name">' + esc(C.itemLabel(it)) + '</span>' + (on ? '<span class="mq-also">' + esc(on) + '</span>' : '') + '</span>' +
+                '<span class="mq-find-price' + (st.prices[it.id] ? '' : ' is-none') + '">' + esc(priceText(st, it)) + '</span></button>';
+        }).join('') + (f.more ? '<div class="req-muted">' + esc('+ ' + qty(f.more) + ' more. Type another word to narrow it down.') + '</div>' : '');
+    }
+    function pickRowsHtml(ctl) {
+        const st = ctl.st, off = st.sent || st.saving ? ' disabled' : '';
+        if (!st.rows.length) return '<div class="req-muted">' + esc('Nothing picked yet. Press an item above to add it.') + '</div>';
+        return st.rows.map(r => '<div class="mq-picked">' +
+            '<div class="mq-picked-head"><span class="mq-find-name">' + esc(C.itemLabel(r.item)) + '</span>' +
+              '<button type="button" class="mq-picked-x" data-mq-k="drop" data-item="' + esc(r.item.id) + '" aria-label="' + esc('Take off ' + r.item.name) + '"' + off + '>✕</button></div>' +
+            '<div class="mq-picked-in"><label class="att-label">' + esc('Quantity (' + r.item.unit + ')') +
+              '<input class="att-input" type="text" inputmode="decimal" data-row="' + esc(r.item.id) + '" data-f="qty" value="' + esc(r.qty) + '"' + off + '></label>' +
+            '<label class="att-label">' + esc(NOTE_LABEL) +
+              '<input class="att-input" type="text" maxlength="300" data-row="' + esc(r.item.id) + '" data-f="note" value="' + esc(r.note) + '" placeholder="Colour, brand, size…"' + off + '></label></div></div>').join('');
+    }
+    function pickPageHtml(ctl) {
+        const st = ctl.st, off = st.sent || st.saving ? ' disabled' : '', busy = st.saving ? ' disabled' : '';
+        return '<div class="mq-pick">' +
+            '<label class="att-label">Supplier<select class="att-input" data-mq-sup' + off + '><option value="">Choose a supplier…</option>' +
+              st.suppliers.map(s => '<option value="' + esc(s.id) + '"' + (s.id === st.supplierId ? ' selected' : '') + '>' + esc(label(s)) + '</option>').join('') + '</select>' +
+              '<span class="req-muted">' + esc('A new supplier? Add it first in Add supplier prices.') + '</span></label>' +
+            '<label class="att-label">Find an item<input class="att-input" type="search" data-mq-search value="' + esc(st.text) + '" placeholder="Name, size or unit…"' + off + '></label>' +
+            '<div class="mq-found" data-mq-found>' + pickFoundHtml(ctl) + '</div>' +
+            '<div class="mq-picked-title" data-mq-count>' + esc('Picked (' + st.rows.length + ')') + '</div>' +
+            '<div class="mq-picked-list" data-mq-rows>' + pickRowsHtml(ctl) + '</div>' +
+            '<div class="sv-form-error" data-mq-err role="alert"' + (st.error ? '' : ' hidden') + '>' + esc(st.error) + '</div>' +
+            '<div class="mq-pick-foot"><button type="button" class="att-btn" data-mq-k="cancel"' + busy + '>Cancel</button>' +
+              '<button type="button" class="att-btn att-btn--primary" data-mq-k="save"' + busy + '>' + (st.saving ? 'Saving…' : 'Save to buy list') + '</button></div></div>';
+    }
+    function openPick(supplierId) {
+        ui.pick = PickByHand({ supplierId });
+        ui.sel = PICK;
+        draw();
+    }
+    async function pickPage(panel) {
+        const ctl = ui.pick || (ui.pick = PickByHand());
+        const st = ctl.st;
+        const body = SV.page(panel, { kicker: 'Buy list', title: 'Pick items by hand', wide: true, keep: true,
+            sub: 'For items nobody requested, or that a supplier prices by quote. They go on that supplier\'s list and PDF.' });
+        ui.pickShown = true;
+        const leaveOk = () => st.saving || !st.rows.length ||
+            root.confirm(st.sent ? 'Close without checking? These items may already be saved. Look for them on the buy list before picking them again.'
+                                 : 'Close without saving? What you picked (' + plural(st.rows.length, 'item', 'items') + ') will be lost.');
+        if (SV.guardClose) SV.guardClose(panel, leaveOk);
+        body.innerHTML = '<div class="sv-empty">Loading…</div>';
+        try { await ctl.load(); } catch (e) { SV.error(body, C.errorText(e)); return; }
+        const shown = () => ui.pick === ctl && body.isConnected;
+        if (!shown()) return;
+        const part = (q, html) => { const el = body.querySelector(q); if (el) el.innerHTML = html; };
+        const paint = () => { body.innerHTML = pickPageHtml(ctl); };
+        // Only the parts that changed, so the box being typed in keeps its cursor.
+        const paintLists = () => {
+            part('[data-mq-found]', pickFoundHtml(ctl));
+            part('[data-mq-rows]', pickRowsHtml(ctl));
+            part('[data-mq-count]', esc('Picked (' + st.rows.length + ')'));
+        };
+        const setError = (t) => {
+            st.error = t || '';
+            const el = body.querySelector('[data-mq-err]');
+            if (el) { el.textContent = st.error; el.hidden = !st.error; }
+        };
+        const focusQty = (id) => {
+            const el = Array.from(body.querySelectorAll('[data-f="qty"]')).find(x => x.dataset.row === id);
+            if (el) el.focus();
+        };
+        const save = async () => {
+            if (st.saving) return;
+            const wrong = st.sent ? '' : ctl.problem();
+            if (wrong) {
+                setError(wrong);
+                const bad = st.rows.find(r => C.parseQty(r.qty) === null);
+                if (st.supplierId && bad) focusQty(bad.item.id);
+                return;
+            }
+            st.saving = true;
+            st.error = '';
+            paint();
+            let said;
+            try { said = await ctl.save(); }
+            catch (e) {
+                st.saving = false;
+                st.error = ctl.said(e);
+                if (shown()) paint(); else SV.toast(st.error);
+                return;
+            }
+            st.saving = false;
+            if (shown()) {
+                if (SV.guardClose) SV.guardClose(panel, null);
+                SV.closePop();
+                ui.sel = null;
+            }
+            SV.toast(said);
+            await reload(false);
+        };
+        paint();
+        const first = body.querySelector(st.supplierId ? '[data-mq-search]' : '[data-mq-sup]');
+        if (first && first.focus) first.focus();
+        body.onclick = (e) => {
+            const b = e.target.closest('[data-mq-k]');
+            if (!b || b.disabled) return;
+            const act = b.dataset.mqK;
+            if (act === 'add') { ctl.add(b.dataset.item); setError(''); paintLists(); focusQty(b.dataset.item); }
+            if (act === 'drop') { ctl.drop(b.dataset.item); setError(''); paintLists(); }
+            if (act === 'cancel' && leaveOk()) SV.closePop();
+            if (act === 'save') return save();
+        };
+        body.oninput = (e) => {
+            const d = e.target.dataset || {};
+            if (d.row) { ctl.setRow(d.row, { [d.f]: e.target.value }); setError(''); }
+            else if (d.mqSearch !== undefined) { st.text = e.target.value; part('[data-mq-found]', pickFoundHtml(ctl)); }
+        };
+        body.onchange = async (e) => {
+            if (!e.target.dataset || e.target.dataset.mqSup === undefined) return;
+            setError('');
+            try { const wait = ctl.setSupplier(e.target.value); part('[data-mq-found]', pickFoundHtml(ctl)); await wait; }
+            catch (err) { setError(C.errorText(err)); }
+            part('[data-mq-found]', pickFoundHtml(ctl));
+        };
+        // Escape in a search that has words clears it, as in any search box. Without
+        // this the pop-up would take the key and ask to close.
+        body.onkeydown = (e) => {
+            if (e.key !== 'Escape' || !e.target.dataset || e.target.dataset.mqSearch === undefined || !e.target.value) return;
+            e.preventDefault();
+            e.stopPropagation();
+            e.target.value = '';
+            st.text = '';
+            part('[data-mq-found]', pickFoundHtml(ctl));
+        };
+    }
+
+    const extraNow = () => data.extras.find(x => x.id === ui.extraId);
+    const closeAndReload = () => { SV.closePop(); ui.sel = null; reload(false); };
+    function changeForm(panel) {
+        const x = extraNow();
+        if (!x) { SV.error(panel, C.ERRORS.EXTRA_GONE); return; }
+        let gone = false;
+        SV.form(panel, {
+            kicker: 'Picked by hand',
+            title: itemText(x.item),
+            sub: label(x) + ' · picked by ' + x.added_by_name,
+            body: '<label class="att-label">' + esc('Quantity (' + x.unit + ')') + '<input class="att-input" type="text" inputmode="decimal" name="qty" value="' + esc(Number(x.quantity)) + '"></label>' +
+                '<label class="att-label">' + esc(NOTE_LABEL) + '<input class="att-input" type="text" name="note" maxlength="300" value="' + esc(x.note) + '"></label>',
+            submitLabel: 'Save',
+            doneText: 'Changed.',
+            errorMessage: (e) => { gone = gone || /EXTRA_GONE/.test(String(e && e.message)); return C.errorText(e); },
+            onSubmit: async (form) => {
+                const n = C.parseQty(form.qty.value);
+                if (n === null) throw new Error('BAD_QTY');
+                await rpc('mq_extra_change', { p_extra: x.id, p_quantity: n, p_note: String(form.note.value || '').trim() });
+            },
+            // Someone else removed it: the list behind this pop-up is out of date too.
+            onCancel: () => (gone ? closeAndReload() : SV.closePop()),
+            onDone: closeAndReload,
+        });
+    }
+    function removeForm(panel) {
+        const x = extraNow();
+        if (!x) { SV.error(panel, C.ERRORS.EXTRA_GONE); return; }
+        SV.form(panel, {
+            kicker: 'Picked by hand',
+            title: 'Remove from the buy list?',
+            sub: itemText(x.item) + ' · ' + qty(x.quantity) + ' ' + x.unit + ' · ' + label(x),
+            warn: true,
+            body: '<div class="req-muted">' + esc('It comes off this supplier\'s list and PDF for everyone in the office. Who removed it, and when, stays on record.') + '</div>',
+            submitLabel: 'Remove',
+            doneText: 'Removed from the buy list.',
+            errorMessage: (e) => C.errorText(e),
+            onSubmit: () => rpc('mq_extra_remove', { p_extra: x.id }),
+            onCancel: () => SV.closePop(),
+            onDone: closeAndReload,
+        });
     }
 
     // ── Price lists tab: every list, newest first; voids with a reason ─
@@ -646,7 +993,7 @@
     async function drawLists(opts) {
         if (!lists || (opts && opts.freshLists)) {
             try { lists = (await rpc('mq_price_lists_page', { p_limit: 200 })) || []; }
-            catch (e) { RA.fail(hostEl, { message: C.errorText(e) }); return; }
+            catch (e) { RA.fail(hostEl, { message: failText(e) }); return; }
             if (ui.tab !== 'lists') return;   // another tab was chosen while this loaded
         }
         const shown = lists.filter(l => ui.showVoid || l.status === 'active');
@@ -1015,6 +1362,7 @@
 
     const ADD = '__mqAdd';
     const PRINT = '__mqPrint';
+    const PICK = '__mqPick', CHANGE = '__mqChange', REMOVE = '__mqRemove';
     function openAdd(itemId) {
         ui.add = AddPrices({ itemId: itemId || null, owner: root.currentDataUserId, upload: uploadFile, cheapest: cheapestNow() });
         ui.sel = ADD;
@@ -1159,6 +1507,6 @@
         };
     }
 
-    root.MaterialsQuotation = { render, AddPrices, addPageHtml, lineHtml, saveHtml, readSheet, loadExcelReader, matchList, unitLine };
+    root.MaterialsQuotation = { render, AddPrices, PickByHand, addPageHtml, lineHtml, saveHtml, readSheet, loadExcelReader, matchList, unitLine };
     RA.views.reqQuotation = render;
 })(typeof window !== 'undefined' ? window : globalThis);

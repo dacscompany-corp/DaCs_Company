@@ -1197,5 +1197,135 @@ await test('W53 pur_shopping_list in 0124 is 0104\'s text plus exactly one key',
   assert(d.text === orig, '0124\'s function differs from 0104\'s by more than that one key');
 });
 
+// ════ 0136: office-entered requests (OE …) ════
+// The office types in a request a worker sent another way (Messenger); pr_office_submit_request saves it in the
+// WORKER's name. This suite is where requests run end to end with the Work Readiness trigger (W41), so the scope pick
+// from the worker is checked here too. Spec: docs/superpowers/specs/2026-12-14-office-entered-requests-design.md
+const M136 = mig('0136_office_entered_requests.sql');
+await db.exec(M136.match(/alter table pr_requests add column if not exists entered_by[^;]*;/)[0] + '\n' +
+  fnText(M136, 'pr_office_submit_request') + '\n' +
+  M136.split('\n').filter(l => /^(revoke|grant) .*pr_office_submit_request\(uuid, uuid, jsonb\)/.test(l)).join('\n'));
+const INACT = '00000000-0000-0000-0000-000000000021';    // a switched-off worker
+const OTHERW = '00000000-0000-0000-0000-000000000022';   // another company's worker
+await db.exec(`insert into profiles (id, role, owner_id, status, allowed_modules, email, display_name) values
+  ('${INACT}', 'worker', '${OWNER}', 'inactive', null, null, 'Old'),
+  ('${OTHERW}', 'worker', '${OTHER}', 'active', null, null, 'Elsewhere');`);
+const DONE = await folder(db, 'Done Project', { completed: true });
+const SAWDONE = await folder(db, 'Finished Aw of S', { parent: S, completed: true });
+const TX = (await one(db, `insert into pr_teams (owner_id, name) values ($1, 'Team X') returning id`, [OWNER])).id;   // WORKER is not in it
+const CEM = (await one(db, `insert into pr_catalog_items (owner_id, name, kind, unit) values ($1, 'Cement', 'material', 'bag') returning id`, [OWNER])).id;
+const OFFITEM = (await one(db, `insert into pr_catalog_items (owner_id, name, kind, unit, active) values ($1, 'Old lime', 'material', 'bag', false) returning id`, [OWNER])).id;
+const officeSubmit = (uid, opId, worker, request) => callAs(uid, `select pr_office_submit_request($1, $2, $3::jsonb) r`, [opId, worker, J(request)]);
+const sand = (o = {}) => Object.assign({ kind: 'material', description: 'Sand', unit: 'bag', quantity: 2 }, o);
+const reqCount = async () => num((await one(db, `select count(*) n from pr_requests`)).n);
+
+await test('OE1 the office saves a request in the worker\'s name; Work Readiness picks the scope from the worker', async () => {
+  const r = await officeSubmit(STAFF, op(), WORKER, { folder_id: S, team_id: TS, note: 'From Messenger',
+    lines: [{ kind: 'material', catalog_item_id: CEM, description: 'Cement', unit: 'bag', quantity: 30 },
+            { kind: 'tool', description: 'Trowel', unit: 'pc', quantity: 1 }] });
+  assert(r.request_id && r.line_ids.length === 2, J(r));
+  const q = await one(db, `select requester_id, entered_by, team_id, folder_id, work_folder_id, note, drafted_at from pr_requests where id = $1`, [r.request_id]);
+  eq([q.requester_id, q.entered_by, q.team_id, q.folder_id, q.work_folder_id, q.note, q.drafted_at], [WORKER, STAFF, TS, S, S, 'From Messenger', null]);
+  const batch = (await one(db, `select pr_batch_for($1, now()) b`, [OWNER])).b;
+  eq(r.batch_id, batch, 'this week\'s batch');
+  const ps = await all(db, `select p.batch_id, p.quantity, l.catalog_item_id from pr_line_portions p join pr_lines l on l.id = p.line_id
+                            where l.request_id = $1 order by l.position`, [r.request_id]);
+  eq(ps.map(p => [p.batch_id, num(p.quantity), p.catalog_item_id]), [[batch, 30, CEM], [batch, 1, null]]);
+  const ev = await all(db, `select actor_id, kind, detail from pr_events where request_id = $1`, [r.request_id]);
+  eq(ev.map(e => [e.actor_id, e.kind, e.detail.entered_for, e.detail.entered_for_name, e.detail.lines]), [[STAFF, 'submitted', WORKER, 'Mark', 2]]);
+  const g = await tagOf(r.line_ids[0]);
+  assert(g && g.sub_item_id === 's-a3' && g.source === 'team', 'scope from the worker\'s team: ' + J(g));
+  const o = await one(db, `select kind from pr_ops o join pr_requests r on r.client_op_id = o.op_id where r.id = $1 and o.actor_id = $2`, [r.request_id, STAFF]);
+  eq(o && o.kind, 'office_submit');
+});
+await test('OE2 workers and team leaders cannot use the office\'s save step', async () => {
+  const before = await reqCount();
+  for (const uid of [WORKER, LEADER]) await refused(officeSubmit(uid, op(), WORKER, { folder_id: S, lines: [sand()] }), 'OFFICE_ONLY', uid);
+  eq(await reqCount(), before, 'nothing written');
+});
+await test('OE3 only an active worker or team leader of this company can be the requester', async () => {
+  const before = await reqCount();
+  for (const w of [INACT, OTHERW, STAFF, OWNER, null]) await refused(officeSubmit(OWNER, op(), w, { folder_id: S, lines: [sand()] }), 'NOT_A_WORKER', String(w));
+  eq(await reqCount(), before, 'nothing written');
+  const r = await officeSubmit(OWNER, op(), LEADER, { folder_id: S, lines: [sand()] });
+  eq((await one(db, `select requester_id, entered_by from pr_requests where id = $1`, [r.request_id])), { requester_id: LEADER, entered_by: OWNER });
+});
+await test('OE4 the office is not held to the phone\'s open gate; completed, foreign or malformed work is refused', async () => {
+  await db.query(`update pr_project_settings set allow_requests = false where folder_id = $1`, [S]);
+  await db.query(`insert into attendance_project_config (project_system, folder_id, owner_id, attendance_enabled) values ('pc', $1, $2, false)`, [S, OWNER]);
+  try {
+    assert(!(await callAs(WORKER, `select pr_project_open($1) r`, [S])), 'S should now be closed to the phone');
+    const r = await officeSubmit(OWNER, op(), WORKER, { folder_id: S, work_id: SAW, lines: [sand()] });
+    eq((await one(db, `select folder_id, work_folder_id from pr_requests where id = $1`, [r.request_id])), { folder_id: S, work_folder_id: SAW });
+    const before = await reqCount();
+    for (const [f, w] of [[DONE, null], [S, SAWDONE], [R, SAW], ['not-a-uuid', null], [S, 'nope'], [null, null]]) {
+      await refused(officeSubmit(OWNER, op(), WORKER, { folder_id: f, work_id: w, lines: [sand()] }), 'DESTINATION_CLOSED', J([f, w]));
+    }
+    eq(await reqCount(), before, 'nothing written');
+  } finally {
+    await db.query(`update pr_project_settings set allow_requests = true where folder_id = $1`, [S]);
+    await db.query(`delete from attendance_project_config where folder_id = $1`, [S]);
+  }
+});
+await test('OE5 retry-safe: the same operation id returns the first answer and makes one request', async () => {
+  const id = op(), body = { folder_id: S, lines: [sand()] };
+  const a = await officeSubmit(STAFF, id, WORKER, body);
+  const before = await reqCount();
+  const b = await officeSubmit(STAFF, id, WORKER, body);
+  eq(b, a, 'the retry');
+  eq(await reqCount(), before, 'no second request');
+  const c = await officeSubmit(STAFF, op(), WORKER, body);
+  assert(c.request_id !== a.request_id, 'a new operation id is a new request');
+  eq(await reqCount(), before + 1);
+});
+await test('OE11 a refused save keeps nothing, so the form may send the same operation id with corrected values', async () => {
+  const id = op(), before = await reqCount();
+  await refused(officeSubmit(STAFF, id, WORKER, { folder_id: S, team_id: TX, lines: [sand()] }), 'NOT_IN_TEAM');
+  eq(num((await one(db, `select count(*) n from pr_ops where op_id = $1`, [id])).n), 0, 'no stored answer');
+  const r = await officeSubmit(STAFF, id, WORKER, { folder_id: S, lines: [sand()] });
+  assert(r.request_id, 'the corrected save goes through');
+  eq(await reqCount(), before + 1, 'one request');
+});
+await test('OE6 another company\'s project is refused', async () => {
+  await refused(officeSubmit(OWNER, op(), WORKER, { folder_id: OTHERFOLDER, lines: [sand()] }), 'DESTINATION_CLOSED');
+});
+await test('OE7 a team must hold the worker; no team is allowed', async () => {
+  await refused(officeSubmit(OWNER, op(), WORKER, { folder_id: S, team_id: TX, lines: [sand()] }), 'NOT_IN_TEAM', 'a team the worker is not in');
+  await refused(officeSubmit(OWNER, op(), WORKER, { folder_id: S, team_id: 'bad', lines: [sand()] }), 'NOT_IN_TEAM', 'a malformed team id');
+  const r = await officeSubmit(OWNER, op(), WORKER, { folder_id: S, team_id: '', lines: [sand()] });
+  eq((await one(db, `select team_id from pr_requests where id = $1`, [r.request_id])).team_id, null);
+});
+await test('OE8 the line checks match the phone\'s; a refusal writes nothing', async () => {
+  const before = await reqCount();
+  const cases = [
+    [{ folder_id: S, lines: [] }, 'NO_LINES'], [{ folder_id: S }, 'NO_LINES'],
+    [{ folder_id: S, lines: Array.from({ length: 101 }, () => sand()) }, 'TOO_MANY_LINES'],
+    [{ folder_id: S, lines: [sand({ quantity: 0 })] }, 'BAD_QUANTITY'], [{ folder_id: S, lines: [sand({ quantity: 1.2345 })] }, 'BAD_QUANTITY'],
+    [{ folder_id: S, lines: [sand({ quantity: 'abc' })] }, 'BAD_QUANTITY'], [{ folder_id: S, lines: [sand({ quantity: 1000001 })] }, 'BAD_QUANTITY'],
+    [{ folder_id: S, lines: [sand({ urgent: true })] }, 'URGENT_NEEDS_REASON'],
+    [{ folder_id: S, lines: [sand({ urgent: true, urgent_reason: 'Pour on Monday' })] }, 'URGENT_NEEDS_REASON'],
+    [{ folder_id: S, lines: [sand({ catalog_item_id: OFFITEM })] }, 'BAD_CATALOG_ITEM'],
+    [{ folder_id: S, lines: [sand({ kind: 'tool', catalog_item_id: CEM })] }, 'BAD_CATALOG_ITEM'],
+    [{ folder_id: S, lines: [sand({ unit: ' ' })] }, 'BAD_LINE'], [{ folder_id: S, lines: [sand({ kind: 'x' })] }, 'BAD_LINE'],
+    [{ folder_id: S, lines: [sand(), sand({ needed_by: 'not-a-date' })] }, 'BAD_LINE'],
+  ];
+  for (const [body, want] of cases) await refused(officeSubmit(STAFF, op(), WORKER, body), want, J(body).slice(0, 80));
+  eq(await reqCount(), before, 'a refused request leaves no rows, even when only a later line was wrong');
+  const r = await officeSubmit(STAFF, op(), WORKER, { folder_id: S,
+    lines: [sand({ urgent: true, urgent_reason: '  Pour on Monday ', needed_by: '2026-12-21', quantity: '2.5' })] });
+  const l = await one(db, `select urgent, urgent_reason, needed_by::text d from pr_lines where id = $1`, [r.line_ids[0]]);
+  eq([l.urgent, l.urgent_reason, l.d], [true, 'Pour on Monday', '2026-12-21']);
+});
+await test('OE9 phone-only fields are ignored', async () => {
+  const r = await officeSubmit(STAFF, op(), WORKER, { folder_id: S, team_id: TS,
+    lines: [sand({ intended_member_id: LEADER, ref_kind: 'request_line', ref_id: WORKER })] });
+  eq((await one(db, `select intended_member_id from pr_lines where id = $1`, [r.line_ids[0]])).intended_member_id, null);
+});
+await test('OE10 grants: authenticated may call pr_office_submit_request, anon may not', async () => {
+  const f = 'pr_office_submit_request(uuid,uuid,jsonb)';
+  const r = await one(db, `select has_function_privilege('authenticated', $1, 'execute') a, has_function_privilege('anon', $1, 'execute') b`, [f]);
+  eq([r.a, r.b], [true, false]);
+});
+
 console.log('\n' + passed + ' passed, ' + failed + ' failed');
 if (failed) { console.log('\nFAILURES:\n  ' + failures.join('\n  ')); process.exit(1); }

@@ -2364,7 +2364,7 @@ console.log('\nT. Direct-cost breakdown → Data View');
   test('every breakdown row opens its OWN category', () => {
     // Pairs the row's visible LABEL with the key it passes, so a copy-paste that
     // sends Materials to 'labor' fails here.
-    const want = { 'Labor': 'labor', 'Materials': 'materials', 'Out Source': 'both' };
+    const want = { 'Labor': 'labor', 'Materials': 'materials', 'Out Source': 'both', 'Indirect Cost': 'overhead' };
     const found = {};
     [...pmSrc.matchAll(/bdRow\('([^']+)'[\s\S]{0,320}?'(labor|materials|both|overhead|all)'\)\}/g)]
       .forEach((m) => { found[m[1]] = m[2]; });
@@ -2372,8 +2372,30 @@ console.log('\nT. Direct-cost breakdown → Data View');
       ok(found[label], 'the "' + label + '" breakdown row passes no category at all');
       eq(found[label], want[label], 'the "' + label + '" row opens the wrong category');
     });
-    eq(Object.keys(found).length, 3, 'a breakdown row was added or lost without wiring');
+    eq(Object.keys(found).length, 4, 'a breakdown row was added or lost without wiring');
   });
+
+  test('the rows add up to the total shown under them', () => {
+    // The total always included indirect cost, but no row showed it, so the card
+    // read ₱369,319 of rows under a ₱385,303 total (fixed 2026-12-19).
+    const { _pmOvBreakdown } = evalWith(
+      slice(pmSrc, 'function _pmOvBreakdown(bills) {', '\n}\n', 'js/pm-admin.js') + '\n}',
+      {}, ['_pmOvBreakdown']);
+    const bd = _pmOvBreakdown([
+      { labor: 158700, materials: 210619, combined: 88010, overhead: 15984 },
+      { labor: 100, materials: 0, entries: [{ type: 'labor', amount: 100 }, { type: 'overhead', amount: 50 }] },
+    ]);
+    eq(bd.overhead, 16034, 'indirect cost, stored field and line entries');
+    eq(bd.overheadCount, 2, 'indirect entry count');
+    eq(bd.labor + bd.materials + bd.combined + bd.overhead, bd.direct, 'rows vs total');
+  });
+
+  test('the Indirect Cost row follows the date range like the others', () =>
+    // Drawn once, then refreshed by id in pmOvApplyRange. A missed setter leaves
+    // the all-time figure standing beside this week's labor.
+    ["setAmt('pm-ov-indirect',", "setBpct('pm-ov-indirect-bpct',", "setCnt('pm-ov-indirect-cnt',",
+     "_pmSet('pm-ov-indirect-pct',", "setSeg('pm-ov-seg-indirect',"].forEach((call) =>
+      ok(pmSrc.indexOf(call) !== -1, 'pmOvApplyRange never refreshes ' + call)));
 
   test('the Direct cost total opens every category', () =>
     ok(/pmOvViewData\('all'\)/.test(pmSrc),
@@ -2415,8 +2437,176 @@ console.log('\nT. Direct-cost breakdown → Data View');
     // is built. Wrapping the row must not have renamed any of them.
     ['pm-ov-labor', 'pm-ov-materials', 'pm-ov-combined', 'pm-ov-direct',
      'pm-ov-seg-labor', 'pm-ov-seg-materials', 'pm-ov-seg-combined',
-     'pm-ov-labor-cnt', 'pm-ov-materials-cnt', 'pm-ov-combined-cnt'].forEach((id) =>
+     'pm-ov-labor-cnt', 'pm-ov-materials-cnt', 'pm-ov-combined-cnt',
+     'pm-ov-indirect', 'pm-ov-seg-indirect', 'pm-ov-indirect-cnt'].forEach((id) =>
       ok(pmSrc.indexOf("'" + id + "'") !== -1, 'the breakdown lost the id ' + id)));
+
+  // -- Project costs page + its printed report (redesign 19 Dec 2026) --------
+  // The old page left indirect cost out of its day totals and its total, so the
+  // Overhead view printed "TOTAL · UNDEFINED ₱0.00" for ₱15,984 of entries and
+  // "All" came up short by the same amount. These read the live helpers.
+  const dv = evalWith(
+    slice(pmSrc, "const PM_ENTRY_TYPES = ['labor'", '\nlet _pmWeekStagedReceipts', 'js/pm-admin.js')
+    + slice(pmSrc, '// ── Project costs: pure helpers', '// ── end of Project costs helpers ──', 'js/pm-admin.js')
+    + slice(pmSrc, 'function _esc(str) {', 'function _nextFriday', 'js/pm-admin.js'),
+    {}, ['_pmDvModel', '_pmDvReportHtml', '_pmDvCatName']);
+  const dvBills = [
+    { weekEndingDate: '2026-12-02', entries: [
+      { type: 'both', details: 'Concordia Cabarles', amount: 10000 },
+      { type: 'both', details: 'Jason Sanchez', amount: 5000 },
+      { type: 'overhead', details: 'Site Supervision', amount: 6000 },
+      { type: 'labor', details: 'Mason', amount: 1200 } ] },
+    { weekEndingDate: '2026-12-17', entries: [
+      { type: 'overhead', details: 'Delivery Fee', amount: 94 },
+      { type: 'materials', details: 'Cement', amount: 2500.5 } ] },
+  ];
+  const dvCtx = { project: 'Sample', rangeLabel: 'All time', isAllTime: true, printed: 'December 19, 2026', logo: '/x.png' };
+
+  test('Project costs: the Indirect Cost view totals its own entries', () => {
+    const m = dv._pmDvModel(dvBills, 'overhead', '');
+    eq(m.shownTotal, 6094, 'Indirect Cost total');
+    eq(m.catTotal, 6094, 'Indirect Cost box');
+    eq(m.shownCount, 2, 'Indirect Cost entries');
+    m.days.forEach((d) => eq(d.total, d.entries.reduce((s, e) => s + e.amount, 0), 'a day total'));
+  });
+
+  test('Project costs: "All costs" counts indirect cost exactly once', () => {
+    const m = dv._pmDvModel(dvBills, 'all', '');
+    eq(m.grand, 24794.5, 'all costs');
+    eq(m.shownTotal, m.grand, 'the table total vs the All costs box');
+    eq(m.cats.labor.amount + m.cats.materials.amount + m.cats.both.amount + m.cats.overhead.amount, m.grand, 'boxes vs total');
+    eq(m.days[0].date, '2026-12-17', 'newest day first');
+  });
+
+  test('Project costs: a search narrows the table, never the boxes', () => {
+    const m = dv._pmDvModel(dvBills, 'all', '10,000');
+    eq(m.shownCount, 1, '"10,000" finds the 10000 entry');
+    eq(m.grand, 24794.5, 'the boxes ignore the search');
+    eq(dv._pmDvModel(dvBills, 'both', 'jason').shownTotal, 5000, 'a name search');
+    eq(dv._pmDvModel(dvBills, 'nonsense', '').filter, 'all', 'an unknown category falls back to all');
+  });
+
+  test('Project costs: every category prints a named report and its real total', () => {
+    const titles = { all: 'Project Cost Report', labor: 'Labor Report', materials: 'Materials Report',
+                     both: 'Out Source Report', overhead: 'Indirect Cost Report' };
+    Object.keys(titles).forEach((k) => {
+      const m = dv._pmDvModel(dvBills, k, '');
+      const html = dv._pmDvReportHtml(m, dvCtx);
+      ok(html.indexOf('<h1>' + titles[k] + '</h1>') !== -1, k + ' prints the wrong title');
+      ok(!/undefined/i.test(html), k + ' prints "undefined"');
+      const total = '₱' + m.shownTotal.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      ok(html.indexOf('<td class="r g">' + total + '</td>') !== -1, k + ' prints the wrong total (want ' + total + ')');
+    });
+  });
+
+  test('Project costs: the printed total is not a repeating <tfoot>', () => {
+    // A <tfoot> repeats at the foot of every printed page, so a long report
+    // would show the grand total under page 1's entries.
+    const html = dv._pmDvReportHtml(dv._pmDvModel(dvBills, 'all', ''), dvCtx);
+    ok(html.indexOf('<tfoot') === -1, 'the report total moved into a <tfoot>');
+  });
+
+  test('Project costs: names typed by the office are escaped on the printout', () => {
+    const m = dv._pmDvModel([{ weekEndingDate: '2026-12-01', entries: [{ type: 'labor', details: '<img src=x onerror=alert(1)>', amount: 1 }] }], 'all', '');
+    const html = dv._pmDvReportHtml(m, Object.assign({}, dvCtx, { project: '<b>P</b>' }));
+    ok(html.indexOf('<img src=x') === -1 && html.indexOf('<b>P</b>') === -1, 'raw HTML reached the printout');
+  });
+
+  // -- Download PDF (19 Dec 2026): the same report, cut into A4 sheets --------
+  const dvp = evalWith(
+    slice(pmSrc, "const PM_ENTRY_TYPES = ['labor'", '\nlet _pmWeekStagedReceipts', 'js/pm-admin.js')
+    + slice(pmSrc, '// ── Project costs: pure helpers', '// ── end of Project costs helpers ──', 'js/pm-admin.js')
+    + slice(pmSrc, 'function _esc(str) {', 'function _nextFriday', 'js/pm-admin.js'),
+    {}, ['_pmDvModel', '_pmDvReportParts', '_pmDvReportHtml', '_pmDvPaginate', '_pmDvSheetHtml', '_pmDvFileName', 'PM_DV_PDF_USABLE']);
+  // Every row exactly once, in order, from the sheets _pmDvPaginate returns.
+  const dvRowsOf = (sheets) => [].concat(...sheets.map((s) => [].concat(...s.segs.map((g) => {
+    const out = []; for (let i = g.from; i < g.to; i++) out.push(g.day + ':' + i); return out; }))));
+  const dvAllRows = (rows) => [].concat(...rows.map((r, d) => r.map((_, i) => d + ':' + i)));
+  const dvH = (rows) => ({ head: 330, thead: 30, total: 50, close: 120, rows });
+  const U = 1011;
+
+  test('Download PDF: a short report is one sheet with its total and sign-off', () => {
+    const rows = [[36, 36], [36]];
+    const sheets = dvp._pmDvPaginate(dvH(rows), U);
+    eq(sheets.length, 1, 'sheets');
+    ok(sheets[0].head && sheets[0].end, 'the one sheet has the letterhead and the total');
+    eq(dvRowsOf(sheets).join(), dvAllRows(rows).join(), 'rows');
+  });
+
+  test('Download PDF: a long report keeps every row once and every day whole', () => {
+    const rows = []; for (let d = 0; d < 40; d++) rows.push(new Array(1 + (d % 4)).fill(36));
+    const sheets = dvp._pmDvPaginate(dvH(rows), U);
+    ok(sheets.length > 2, 'a 100-entry report fits on ' + sheets.length + ' sheet(s)?');
+    eq(dvRowsOf(sheets).join(), dvAllRows(rows).join(), 'a row was lost, repeated or moved');
+    // The first day after the summary may run on; no other day is split.
+    const seen = {};
+    sheets.forEach((s) => s.segs.forEach((g) => { seen[g.day] = (seen[g.day] || 0) + 1; }));
+    Object.keys(seen).forEach((d) => ok(seen[d] === 1 || d === '0', 'day ' + d + ' split across sheets'));
+    sheets.forEach((s, n) => {
+      let used = (s.head ? 330 : 0) + 30 + (s.end ? 50 + 120 : 0);
+      s.segs.forEach((g) => { used += rows[g.day].slice(g.from, g.to).reduce((a, b) => a + b, 0); });
+      ok(used <= U, 'sheet ' + (n + 1) + ' overflows (' + used + 'px of ' + U + ')');
+      eq(!!s.head, n === 0, 'letterhead only on sheet 1');
+      eq(!!s.end, n === sheets.length - 1, 'the total only on the last sheet');
+    });
+    ok(sheets[sheets.length - 1].segs.length > 0, 'the total stands alone on the last sheet');
+  });
+
+  test('Download PDF: a day longer than a sheet runs on, marked "continued"', () => {
+    const rows = [[36], new Array(40).fill(36), [36]];
+    const sheets = dvp._pmDvPaginate(dvH(rows), U);
+    eq(dvRowsOf(sheets).join(), dvAllRows(rows).join(), 'rows');
+    const m = dvp._pmDvModel([{ weekEndingDate: '2026-12-01', entries: new Array(3).fill(0).map((_, i) => ({ type: 'labor', details: 'W' + i, amount: 10 })) }], 'labor', '');
+    const p = dvp._pmDvReportParts(m, dvCtx);
+    const tail = p.dayHtml(0, 1, 3);
+    ok(tail.indexOf('continued') !== -1, 'the run-on part has no "continued" date');
+    ok(tail.indexOf('₱30.00') !== -1, 'the day total moved off the day\'s last row');
+    ok(p.dayHtml(0, 0, 1).indexOf('₱30.00') === -1, 'the day total printed before the day ended');
+  });
+
+  test('Download PDF: the sheets hold the printed report\'s rows, total and page numbers', () => {
+    const many = [];
+    for (let d = 1; d <= 28; d++) many.push({ weekEndingDate: '2026-11-' + String(d).padStart(2, '0'),
+      entries: [{ type: 'both', details: 'Crew ' + d, amount: 1000 + d }, { type: 'overhead', details: 'Fee ' + d, amount: 50 }] });
+    const m = dvp._pmDvModel(many, 'all', '');
+    const p = dvp._pmDvReportParts(m, dvCtx);
+    const sheets = dvp._pmDvPaginate({ head: 330, thead: 30, total: 50, close: 120,
+      rows: m.days.map((d) => d.entries.map(() => 36)) }, dvp.PM_DV_PDF_USABLE);
+    const html = sheets.map((s, n) => dvp._pmDvSheetHtml(p, s, n + 1, sheets.length));
+    const all = html.join('');
+    eq((all.match(/<tbody class="day">/g) || []).length >= m.days.length, true, 'days');
+    eq((all.match(/<tr><td>/g) || []).length, m.shownCount, 'entry rows across the sheets');
+    eq((all.match(/<td class="r g">/g) || []).length, 1, 'the total prints once');
+    ok(html[html.length - 1].indexOf('<td class="r g">' + '₱' + m.shownTotal.toLocaleString('en-PH', { minimumFractionDigits: 2 }) + '</td>') !== -1, 'the last sheet has the real total');
+    html.forEach((h, n) => {
+      ok(h.indexOf('<thead>') !== -1, 'sheet ' + (n + 1) + ' has no column headings');
+      ok(h.indexOf('Page ' + (n + 1) + ' of ' + html.length) !== -1, 'sheet ' + (n + 1) + ' page number');
+    });
+    ok(all.indexOf('<tfoot') === -1 && !/undefined/i.test(all), 'tfoot or "undefined" on the PDF');
+    // Print and PDF are cut from the same pieces, so they cannot disagree.
+    const printed = dvp._pmDvReportHtml(m, dvCtx);
+    ok(printed.indexOf(p.head) !== -1 && printed.indexOf(p.total) !== -1, 'Print report and Download PDF drifted apart');
+  });
+
+  test('Download PDF: the file is named after the report, project and local day', () => {
+    eq(dvp._pmDvFileName(dvp._pmDvModel(dvBills, 'both', ''), 'Sample Residence', '2026-12-19'),
+      'Out-Source-Report-Sample-Residence-2026-12-19.pdf', 'out source');
+    eq(dvp._pmDvFileName(dvp._pmDvModel(dvBills, 'all', ''), '', '2026-12-19'),
+      'Project-Cost-Report-2026-12-19.pdf', 'no project name');
+    eq(dvp._pmDvFileName(dvp._pmDvModel(dvBills, 'overhead', ''), '  <Rosa / Unit 3>  ', '2026-12-19'),
+      'Indirect-Cost-Report-Rosa-Unit-3-2026-12-19.pdf', 'odd characters');
+    const dl = slice(pmSrc, 'window.pmDvDownload = async function', '\n};', 'js/pm-admin.js');
+    ok(dl.indexOf('toISOString') === -1 && dl.indexOf('_pmDateStr(new Date())') !== -1,
+      'the file date must be the local day (PH is UTC+8)');
+  });
+
+  test('Download PDF: the square logo is never sized by object-fit', () => {
+    // html2canvas ignores object-fit: an 80x56 box stretched the logo in the file.
+    const css = slice(pmSrc, 'const PM_DV_REPORT_CSS = `', '`;', 'js/pm-admin.js');
+    ok(css.indexOf('object-fit') === -1, 'object-fit in the report stylesheet');
+    const img = /\.hd img\{width:(\d+)px;height:(\d+)px;/.exec(css);
+    ok(img && img[1] === img[2], 'the logo box must be square, like the logo');
+  });
 }
 
 // == U. EVERY WRITTEN FIELD HAS A REAL COLUMN =======================

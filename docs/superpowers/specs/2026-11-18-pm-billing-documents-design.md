@@ -155,6 +155,13 @@ name. Received by is offered from the last one typed in **either** system, so it
      `js/quotation-print.js`; a test keeps the two the same), the two transfer notes and the InstaPay card.
      The **e-signature** (`assets/images/E-Sign.jpg`) prints above the Prepared by name. From 4 payments
      on, each payment takes one line and the card is smaller, so up to 8 payments fit one A4 sheet.
+   - **Billing from (owner, 15 Dec 2026):** the percentage window offers **CV Builders** (default) or
+     **LACECS**, kept in the browser per project like the company. The choice sets the letterhead, the
+     footer, the downloaded file's name ("… - LACECS") and the InstaPay card: each company has its own
+     picture (`assets/images/bdo-instapay-qr.png` for CV Builders, `bdo-instapay-qr-lacecs.png` for
+     LACECS), both for the same BDO account. Never replace one card with the other. The list lives in
+     `REQUEST_FROM` in `js/billing-receipts.js`; Project Control's request does not ask and prints the
+     CV Builders card as before.
 4. A project with no Project Budget cannot make a request: "This project has no Project Budget yet, so a
    percentage cannot be worked out."
 5. Nothing is saved. The page is built from fresh reads each time; any failed read closes the window with

@@ -93,6 +93,13 @@ Profit   = Earned − Spent
   A price or list is never edited — voided with a reason by the person who added it or the main owner.
   Office accounts only (owner and active staff); workers and team leaders never. Spec:
   `docs/superpowers/specs/2026-11-26-materials-quotation-design.md` (words on screen: §13).
+  **Items picked by hand (0139)** (`mq_extras`) go on a supplier's buy list beside the requested ones: never a
+  request, purchase or expense, linked to nothing, and changing no Still to buy; they stay until someone removes them
+  (the row is kept). **Download PDF** gives a supplier their whole list with **blank** prices: it may hold only what
+  `pdfModel` (core) builds - never our prices or estimates, other suppliers, project names, workers' names or on-hold
+  items - and the system sends nothing. A failure to load the hand-picked items stops the screen (only "0139 not
+  applied" counts as none), so a short list never passes for the complete one. Spec:
+  `docs/superpowers/specs/2026-12-19-supplier-buy-list-pdf-design.md`.
 
 - **Billing allocations (0073) are planning, outside the money model.** Each client-funded
   billing period snapshots three percentages totalling 100 — default **70 Direct / 20 Indirect /
@@ -148,7 +155,10 @@ Profit   = Earned − Spent
   paid from a staff buyer's petty cash (0122):** `petty_cash_by` on the payroll / overhead row, and
   triggers keep one `pur_cash_spends` row per entry (voided on edit or delete, never deleted). The entry
   still counts once in Labor / Overhead and Spent; only that buyer or the main owner may choose it. The Daily report's **Download PDF** (`js/petty-cash-pdf.js`) only reads: the report's own
-  `pur_cash_report` answer plus `pur_purchase` for item lines, so its totals always equal the Daily report's.
+  `pur_cash_report` answer plus `pur_purchase` for item lines, so its totals always equal the Daily report's. The card,
+  By kind and the PDF leave out an entry voided within the chosen days and its void (`PA.reportGroups`; the PDF's
+  `pcpLive`), and the PDF's "How much petty cash is left" holds the card's lines (owner, 17 Dec 2026); Day by day,
+  Print and CSV keep both.
 - **PM profit sharing (0098) is an internal allocation outside the money model.** Sharing balance =
   PM remaining cash (paid - direct cost) - warranty reserve (recorded at closeout for completed
   projects; `max(0, 5%)` estimate otherwise), split per project by `pm_sharing_agreements.partner_pct`
@@ -281,6 +291,11 @@ Profit   = Earned − Spent
   Seen (`wr_mark_seen`) is per office account. On the phone only `lib/scopes/data/` and `purchasing_remote.dart` call `wr_*`
   (a test fences it), and `wr_pur_*` only when the purchase carries a reason. 0126's phone readers return scope names and BOQ %
   only.
+- **Office-entered requests (0136)** — the office (owner or active staff) types in a request a worker sent another way
+  (Messenger) through `pr_office_submit_request` only: saved in the **worker's** name, `entered_by` set once to the office
+  account and never changed, never through the phone's `pr_submit_request` (left untouched). Same line rules as the phone,
+  one operation id per form, so a retry records once. No money. Only `js/requests-admin-new.js` calls it. Spec:
+  `docs/superpowers/specs/2026-12-14-office-entered-requests-design.md`.
 - **Acknowledgement Receipts (0114) are a record of a document, outside the money model.** Each client billing period
   can have one live receipt, whose amount is **always that period's Fund Allocated, read by the server**: no `bar_*`
   function accepts an amount. Numbers (`AR-YYYYMM-NNN`) are never reused. If Fund Allocated changes, the receipt is voided
@@ -297,7 +312,25 @@ Profit   = Earned − Spent
   Since 0118 the owner may **type the receipt's line** (Description box, pre-filled with the automatic line, up to 200
   characters) on Project Control and Project Management receipts (`bar_*_described` / `pmar_*_described`). The printed
   page has on-screen switches to hide the company details and the signature (never printed, remembered per browser), and
-  a bank prints as "Payment Via: <bank> · Bank Transfer No. · Account Name" (owner's sample, 20 Nov 2026).
+  a bank prints as "Payment Via: <bank> · Bank Transfer No. · Account Name" (owner's sample, 20 Nov 2026). Since **0138**
+  (owner, 19 Dec 2026) the owner picks **Paid via** (BDO / GCash / Cash) on every receipt and on Proof of Payments, from a
+  fixed list held on the server (`ar_paid_via`, shown through `ar_paid_via_options`); Settings' payment details no longer
+  reach receipts, and nothing is picked by default. Only `js/billing-receipts.js` calls `ar_*`. Spec:
+  `docs/superpowers/specs/2026-12-19-receipt-paid-via-design.md`.
+
+- **Payment details on billing periods (0142) are labels, outside the money model.** Payment method (Bank
+  Transfer, which also names its bank (0143) / GCash / Cash / Cheque), reference number and a receipt photo, optional, in Project Control's Add and Edit billing period and on the
+  billing's card. Saved on `project_budgets` beside the amount, so owner accounts only; the photo folder
+  `billingReceipts/` is that owner account's alone (staff never, since the photo shows the amount). A Cover period has
+  none. They never change an amount. **Proof of Payments** prints each billing's method, bank and
+  reference (never Settings' account, never the photo; nothing recorded = no line); since **0146** the server copies the billing's method and bank onto its
+  Acknowledgement Receipt too (`bar_issue_recorded` / `bar_reissue_recorded`; nothing recorded = no Payment Via, never
+  Settings' account; receipts already issued never change). Only the `bpPay*` functions in
+  `js/expenses-module.js` save them. Spec: `docs/superpowers/specs/2026-12-20-billing-payment-details-design.md`.
+  A project's second and later downpayments are named **Partial Downpayment 1, 2, …** by date order
+  (`pfNumberDownpayments`, `js/project-finance.js`; receipts: `bar_period_name`, the same rule). Worked out, never stored;
+  the owner's "Make this one the Downpayment" is `downpayment_first_at` (0145). Never edit `created_at` to reorder them: the
+  purchase funding order (0096) reads it.
 
 - **PM Acknowledgement Receipts (0116) are a record of a document, outside the money model.** Each paid Project
   Management payment (Money → Payment) can have one live receipt, whose amount is **the payment's paid amount, read by
@@ -307,6 +340,7 @@ Profit   = Earned − Spent
   Friday payment request no longer exists in the office screens (owner, 18 Nov 2026). A payment's photo
   (`payment_requests.proof_url`, `paymentReceipts/`) is office-only. Owner accounts only for both documents. Only
   `js/pm-billing-docs.js` calls the `pmar_*` functions. Spec: `docs/superpowers/specs/2026-11-18-pm-billing-documents-design.md`.
+  Since 0138 the receipt's Paid via is picked from the same fixed server list (`pmar_issue_paid_via` / `pmar_reissue_paid_via`).
 
 - **Weekly employee reports (0120) read attendance — they move no money and write no attendance.** Hours are saved
   `total_minutes` only; work entries group by the Time Out project's system + id; photos are paths signed on open. Roster

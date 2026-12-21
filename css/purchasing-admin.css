@@ -371,6 +371,8 @@
 .pur-dr-row { display: flex; align-items: center; gap: 6px 12px; padding: 10px 16px; border-bottom: 1px solid var(--att-line-soft); font-size: 14px; }
 .pur-dr-row:last-child { border-bottom: 0; }
 .pur-dr-row.is-flag { background: #FFFBF0; }
+/* Voided within the report's days (owner, 17 Dec 2026): listed, crossed out, not counted. */
+.pur-dr-row.is-void .pur-dr-main > span:first-child, .pur-dr-row.is-void .pur-dr-amt { color: #8E8E93; text-decoration: line-through; }
 .pur-dr-day { flex: none; width: 48px; font-size: 12.5px; font-weight: 600; color: #55555A; }
 .pur-dr-main { flex: 1 1 200px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .pur-dr-sub { color: #55555A; }

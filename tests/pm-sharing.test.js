@@ -591,7 +591,7 @@ test('G3 print uses the same model and labels', async () => {
   await D.load();
   D.print();
   const h = sb.printed.join('');
-  for (const s of ['Profit Sharing', '₱693,500.00', '₱541,500.00', 'Internal allocation — not a payout or amount owed.',
+  for (const s of ['Profit Sharing', '₱693,500.00', '₱541,500.00',
                    'Not counted yet', 'estimated', 'As of']) ok(h.includes(s), 'print missing: ' + s);
 });
 test('G4 details panel: breakdown, reserve basis, history, acceptance facts; no action buttons', async () => {
@@ -948,10 +948,9 @@ test('P1 side panel: brand, split, the worked-out lines, net share and filters',
   for (const s of ["<div class=\"eyebrow\">DAC's Building Design Services</div><div class=\"t\">Profit Sharing</div>", '/assets/images/DACS-TRANSPARENT.png',
                    '<span>As of</span><b>', '<span>Completed</span><b>All dates</b>', '<span>Partners</span><b>All partners</b>',
                    '<span class="k">Dacs · 56.15%</span><span class="v green">₱693,500.00</span>', '<span class="k">Partners · 43.85%</span><span class="v">₱541,500.00</span>',
-                   '<span>Client paid</span><span class="n">₱1,300,000.00</span>', '<span>− Project costs</span><span class="n">0.00</span>',
+                   '<span>Project Contract</span><span class="n">₱1,300,000.00</span>', '<span>− Project costs</span><span class="n">0.00</span>',
                    '<span>− Warranty reserve</span><span class="n">65,000.00</span>', '<div class="ln tot"><span>= Net share</span><span class="n">₱1,235,000.00</span>',
-                   '<div class="big">₱1,235,000.00</div>', '95.0% of client payments · 2 projects',
-                   '<b>Basis</b><span>Net share = client paid − project costs − warranty reserve recorded at closeout',
+                   '<div class="big">₱1,235,000.00</div>',
                    'fonts.googleapis.com/css2?family=Barlow']) ok(h.includes(s), 'print missing: ' + s);
   ok(!h.includes('Includes a '), 'no loss sentence when nothing is short');
   ok(!h.includes('<span>Search</span>'), 'no search line without a search');
@@ -986,30 +985,28 @@ test('P4 review row: own section, estimated, excluded from totals and by-partner
   ok(h.includes('− estimated reserve') && h.includes('No warranty reserve was recorded at closeout, so this project is left out of the totals until it is.'), 'copy');
   const counted = h.slice(h.indexOf('<span class="h">Results by project</span>'), h.indexOf('<h3>Not counted yet</h3>'));
   ok(counted.includes('<div class="nm">Beta · B</div>') && !counted.includes('Beta · C'), 'review project is not a counted block');
-  ok(counted.includes('<span class="k">Total paid</span><span class="n">1,300,000.00</span>'), 'totals exclude review');
-  ok(h.includes('of client payments · 2 projects'), 'count excludes review');
+  ok(counted.includes('<span class="k">Total contract</span><span class="n">1,300,000.00</span>'), 'totals exclude review');
   ok(h.includes('<span>No partner assigned · 1 project</span>'), 'by-partner counts confirmed only');
 });
-test('P5 per-page footer, landscape page, empty state keeps brand and filters', async () => {
+test('P5 no footer, empty state keeps brand and filters', async () => {
   const h = await printOf(dashData());
-  ok(h.includes('position:fixed') && h.includes('print-color-adjust:exact'), 'print css');
-  ok(h.includes('</tbody><tfoot><tr><td><div class="foot-space"></div></td></tr></tfoot></table>') && h.includes('.foot-space{height:0.6in}'), 'a repeating spacer keeps the footer off the content');
-  ok(h.includes("Profit Sharing · DAC's Building Design Services · As of ") && h.includes('Internal allocation — not a payout or amount owed.'), 'footer');
+  ok(h.includes('print-color-adjust:exact'), 'print css');
+  ok(!h.includes('position:fixed') && !h.includes('foot') && !h.includes("Design Services · As of"), 'no footer');
   const sb = await loadedDash(dashData());
   sb.ctx.PMShareDash._state.filters.q = 'zzzz-no-match';
   sb.ctx.PMShareDash.print();
   const e = sb.printed.join('');
-  ok(e.includes('No completed projects match these filters.') && e.includes('Profit Sharing') && e.includes('Internal allocation'), 'empty state');
+  ok(e.includes('No completed projects match these filters.') && e.includes('Profit Sharing'), 'empty state');
   ok(e.includes('<span>Search</span><b>zzzz-no-match</b>') && e.includes('<span>As of</span>'), 'filters still printed');
   ok(!e.includes('Results by project') && !e.includes('class="split"'), 'no figures when empty');
 });
 test('V1 landscape page, project blocks and the totals row', async () => {
   const h = await printOf(dashData());
-  ok(h.includes('@page{margin:10mm 10mm 14mm}') && !h.includes('size:landscape'), 'any paper and orientation: no forced @page size');
+  ok(h.includes('@page{margin:10mm}') && !h.includes('size:landscape'), 'any paper and orientation: no forced @page size');
   ok(h.includes('.page{container:page/inline-size}') && h.includes('@container page (max-width:9in)') && h.includes('grid-template-columns:subgrid'),
      'layout follows the printable width');
   ok(h.includes('@media screen{') && h.includes('max-width:11in') && h.includes('min-height:8.5in'), 'screen landscape sheet');
-  for (const s of ['<span class="h">Results by project</span>', '<span class="k">Client paid</span><span class="n">800,000.00</span>',
+  for (const s of ['<span class="h">Results by project</span>', '<span class="k">Project Contract</span><span class="n">800,000.00</span>',
                    '<div class="c hl"><span class="k">Net share</span><span class="n">760,000.00</span>',
                    '<span class="k">Dacs 60%</span><span class="n">456,000.00</span>', '<span class="k">Partner 40%</span><span class="n">304,000.00</span>',
                    '<div class="c solid"><span class="k">Net share</span><span class="n">1,235,000.00</span>',
@@ -1023,17 +1020,16 @@ test('V2 the Not counted yet section is omitted when there are no review rows', 
   d.reserves.C = rec(25000, 1000, 0);
   const h = await printOf(d);
   ok(!h.includes('Not counted yet'), 'no review section');
-  ok(h.includes('<div class="legend avoid">') && h.includes('<b>Basis</b>'), 'legend still printed');
 });
-test('V3 legend lists only present statuses plus Ready, with the unpaid amount', async () => {
+// Owner, 20 Dec 2026: the sheet carries no "% of client payments" line, no status / Basis notes and no footer.
+const REMOVED = ['Client paid', 'Total paid', 'of client payments', 'Basis', 'Payments, costs and reserve are final.', 'Counted with what has been paid so far', 'Check the change',
+                 'recorded at closeout, split', "Design Services · As of", 'Internal allocation'];
+test('V3 print: the removed lines stay out, whatever the statuses; the status pills stay', async () => {
   const d = dashData();
   d.perProject.A.reqs.push({ status: 'unpaid', totalAmount: 1000, amountPaid: 0 });
   const h = await printOf(d);
-  const lg = h.slice(h.indexOf('<div class="legend avoid">'));
-  ok(lg.includes('>Ready</b>') && lg.includes('Payments, costs and reserve are final.'), 'Ready');
-  ok(lg.includes('>Client still owes</b>') && lg.includes('Counted with what has been paid so far. Alpha: ₱1,000.00 unpaid.'), 'unpaid line');
-  ok(lg.includes('>Not counted yet</b>') && lg.includes('left out of the totals.'), 'review status present');
-  ok(!lg.includes('>Loss</b>') && !lg.includes('>Edited after closeout</b>'), 'absent statuses omitted');
+  for (const s of REMOVED) ok(!h.includes(s), 'still printed: ' + s);
+  ok(h.includes('>Client still owes</span>') && h.includes('>Ready</span>'), 'pills kept');
 });
 test('P6 block title: name (+ short id only when duplicated), date once in the subline', async () => {
   const d = dashData();
@@ -1314,13 +1310,14 @@ test('K1 the PDF is Legal (8.5 × 14) landscape, saved as profit-sharing-<date>.
      'Roboto embedded so ₱ prints (in the measuring copy too, so widths match)');
   const all = rec.all();
   for (const s of ['Profit Sharing', 'Dacs · 56.15%', '₱693,500.00', 'Partners · 43.85%', '₱541,500.00', '= Net share', '₱1,235,000.00',
-                   '95.0% of client payments · 2 projects', 'p@x.test · 1 project', 'Results by project', 'Alpha', 'Ana · Completed Aug 2, 2026 · p@x.test',
-                   '760,000.00', 'Dacs 60%', '456,000.00', 'Partner 40%', '304,000.00', 'Total paid', '1,300,000.00',
-                   'Not counted yet', 'Beta · C', '₱950.00 estimated', 'Basis', INTERNAL_TEXT]) ok(all.includes(s), 'pdf missing: ' + s);
+                   'p@x.test · 1 project', 'Results by project', 'Alpha', 'Ana · Completed Aug 2, 2026 · p@x.test',
+                   '760,000.00', 'Dacs 60%', '456,000.00', 'Partner 40%', '304,000.00', 'Project Contract', 'Total contract', '1,300,000.00',
+                   'Not counted yet', 'Beta · C', '₱950.00 estimated']) ok(all.includes(s), 'pdf missing: ' + s);
+  for (const s of REMOVED) ok(!all.includes(s), 'still in the pdf: ' + s);
+  ok(!/Page \d/.test(all), 'no page number on a single page');
   ok(!all.includes('Beta · C\n760') && rec.texts.filter(x => x.s === 'Beta · C').length === 1, 'review project only in its own card');
   eq(sb.toasts, [], 'no error');
 });
-const INTERNAL_TEXT = 'Internal allocation — not a payout or amount owed.';
 test('K2 personal items and losses reach the PDF the way they reach the print', async () => {
   const sb = await loadedDash(dashWithItems());
   const rec = fakePdf(sb);
@@ -1345,7 +1342,7 @@ test('K3 no font (offline CDN): the file still downloads, spelling PHP and a pla
   ok(all.includes('PHP 1,300,000.00') && all.includes('-100,000.00'), 'PHP and hyphen instead');
   ok(rec.texts.every(x => x.font === 'helvetica' || x.font === 'times'), 'built-in faces only');
 });
-test('K4 many projects: blocks move to a new page whole, footer and page numbers on every page', async () => {
+test('K4 many projects: blocks move to a new page whole, page numbers on every page', async () => {
   const d = dashData();
   for (let i = 0; i < 12; i++) {
     const id = 'X' + i; d.projects.push({ ...projA, id, projectName: 'Extra ' + i });
@@ -1358,8 +1355,7 @@ test('K4 many projects: blocks move to a new page whole, footer and page numbers
   ok(r.pages >= 2, 'more than one page: ' + r.pages);
   ok(Math.abs(r.opts.unit - MM * 1.1) < 1e-9, 'a sheet that cannot fit one page uses the standard 1.1 scale');
   for (let i = 1; i <= r.pages; i++) {
-    ok(r.texts.some(x => x.page === i && x.s.includes('Page ' + i + ' of ' + r.pages)), 'page number on page ' + i);
-    ok(r.texts.some(x => x.page === i && x.s.startsWith("Profit Sharing · DAC's Building Design Services · As of ")), 'footer on page ' + i);
+    ok(r.texts.some(x => x.page === i && x.s === 'Page ' + i + ' of ' + r.pages), 'page number on page ' + i);
   }
   for (let i = 0; i < 12; i++) {                                    // a block's name, subline and figures share one page
     const parts = r.texts.filter(x => x.s === 'Extra ' + i);

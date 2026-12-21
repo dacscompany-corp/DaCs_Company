@@ -36,6 +36,10 @@
     const loads = SV ? SV.seq() : { next() { return 0; }, isLatest() { return true; } };
 
     const DAY_MS = 24 * 60 * 60 * 1000;
+    // The New request form (0136, js/requests-admin-new.js) opens in the
+    // same pop-up under this id, like Materials Quotation's "Add supplier
+    // prices".
+    const NEW_ID = '__reqNew';
 
     function daysBetween(fromKey, toKey) {
         return Math.round((Date.parse(toKey + 'T00:00:00Z') - Date.parse(fromKey + 'T00:00:00Z')) / DAY_MS);
@@ -84,7 +88,8 @@
             meta: [r.work_name, r.team_name ? teamLabel(r.team_name) : '', itemsCount(s)].filter(Boolean).join(' · '),
             right: RA.shortDay(r.received_at),
             pill: statusPill(state),
-            chips: chip ? [chip] : [],
+            // 0136: typed in by the office for the worker (from Messenger).
+            chips: [chip, r.entered_by_name ? { text: 'Entered by office', tone: 'none' } : null].filter(Boolean),
             stripe: s.urgent ? 'red' : '',
             dim: state === 'arranged',
             nextLabel: (step && step.label) || '',
@@ -199,12 +204,12 @@
 
         const inTab = closed ? data.all : data.all.filter(r => RA.inQueueTab(r, tab));
         const list = RA.sortQueue(RA.filterQueue(inTab, { text: ui.text, batchId: ui.batchId }));
-        if (opts && opts.leaveSelection && ui.selectedId && !list.some(r => r.id === ui.selectedId)) ui.selectedId = null;
+        if (opts && opts.leaveSelection && ui.selectedId && ui.selectedId !== NEW_ID && !list.some(r => r.id === ui.selectedId)) ui.selectedId = null;
         const filtered = list.length !== inTab.length;
 
         let empty;
         if (!data.all.length) {
-            empty = closed ? 'No closed requests yet.' : 'No open requests. New ones appear here as soon as a worker sends them.';
+            empty = closed ? 'No closed requests yet.' : 'No open requests. New ones appear here as soon as a worker sends them, or when the office enters one.';
         } else if (filtered && !list.length) {
             empty = 'No request matches these filters. <button class="att-link" type="button" data-clear>Clear filters</button>';
         } else {
@@ -220,6 +225,7 @@
             tab: tab,
             onTab: onTab,
             how: HOW,
+            primary: { label: 'New request', onClick: openNew },
             aside: closed ? '' : weekHtml(data.current, TAB_HELP[tab] || ''),
             notice: data.capped ? SV.notice('gold', 'list-filter', 'Showing the newest 300 requests.',
                 'Requests with a reduction or an offline edit to resolve are always included.') : '',
@@ -238,15 +244,23 @@
             selectedId: ui.selectedId,
             // Reload the open request only after an action or a fresh load —
             // never on a search keystroke, filter or tab change.
-            refreshPanel: !!(opts && opts.refreshPanel),
+            refreshPanel: !!(opts && opts.refreshPanel) && ui.selectedId !== NEW_ID,
             onSelect: (id, panel, opts) => {
                 ui.selectedId = id;
+                if (id === NEW_ID) {
+                    if (typeof RA.renderNewRequest !== 'function') { SV.error(panel, 'The New request form could not be opened. Reload the page.'); return; }
+                    RA.renderNewRequest(panel, { onSaved: openSaved });
+                    return;
+                }
                 if (typeof RA.renderRequestPanel !== 'function') { SV.error(panel, 'This request could not be opened. Reload the page.'); return; }
                 RA.renderRequestPanel(panel, id, { onChanged: () => load(), nextLabel: 'Next request', start: opts && opts.start ? cardStep(id) : null });
             },
             // The pop-up closed (✕, Escape, outside, a tab change, another
-            // screen): forget the request — never redraw from here.
-            onClose: () => { ui.selectedId = null; },
+            // screen): forget the request — never redraw from here. One
+            // exception: after the New request form closes, reload (async,
+            // so never inside the frame's own render) — a save whose answer
+            // never arrived, or that finished after ✕, may have made one.
+            onClose: (was) => { ui.selectedId = null; if (was === NEW_ID) load(); },
         });
         const goBatches = host.querySelector('[data-go-batches]');
         if (goBatches) goBatches.addEventListener('click', () => root.switchView('reqBatches'));
@@ -258,6 +272,18 @@
         const r = data && data.all.find(x => x.id === id);
         const step = r ? RA.requestNextStep(r, data.today) : null;
         return step ? step.act : null;
+    }
+
+    // New request (0136): the office types in a request a worker sent
+    // another way. Saved, it opens like any other request.
+    function openNew() {
+        ui.selectedId = NEW_ID;
+        draw();
+    }
+    function openSaved(requestId) {
+        ui.scope = 'open';
+        ui.selectedId = requestId || null;
+        load({ reveal: true });
     }
 
     function onTab(id) {

@@ -300,6 +300,42 @@
     return 'Billing #' + group.number + ' is used by ' + group.periods.length + ' periods (' + when + ') — check and renumber';
   }
 
+  // A project's first downpayment is "Downpayment"; each one after it is "Partial Downpayment 1", 2, …
+  // (owner, 20 Dec 2026). In date order: billing month, then when it was added, then id, except that the one
+  // the owner chose as the Downpayment (downpaymentFirstAt, 0145; the newest choice) comes first.
+  // Migration 0145's bar_period_name keeps the same order for receipts. Sets partialNo (0 = the first, or not a downpayment)
+  // on each row and returns the list. Worked out, never stored, and never the billing number.
+  function pfNumberDownpayments(periods) {
+    const list = periods || [], folders = new Map();
+    list.forEach(p => {
+      p.partialNo = 0;
+      if (p.fundingType !== 'downpayment' || !p.folderId) return;
+      if (!folders.has(p.folderId)) folders.set(p.folderId, []);
+      folders.get(p.folderId).push(p);
+    });
+    const time = (c, none) => {
+      const ms = !c ? NaN : typeof c.toMillis === 'function' ? c.toMillis() : c.seconds != null ? c.seconds * 1000 : new Date(c).getTime();
+      return Number.isFinite(ms) ? ms : none;
+    };
+    // Not saved yet = the newest.
+    const key = p => [Number(p.year) || 0, MONTHS.indexOf(p.month) + 1, time(p.createdAt, Infinity), String(p.id || '')];
+    const chosen = p => time(p.downpaymentFirstAt, 0);
+    const compare = (a, b) => {
+      const x = key(a), y = key(b), i = x.findIndex((v, n) => v !== y[n]);
+      return i < 0 ? 0 : x[i] < y[i] ? -1 : 1;
+    };
+    folders.forEach(group => {
+      group.sort(compare);
+      const first = group.reduce((best, p) => chosen(p) > chosen(best) ? p : best);
+      [first, ...group.filter(p => p !== first)].forEach((p, i) => { p.partialNo = i; });
+    });
+    return list;
+  }
+  function pfDownpaymentName(period) {
+    const n = Number((period || {}).partialNo) || 0;
+    return n > 0 ? 'Partial Downpayment ' + n : 'Downpayment';
+  }
+
   const api = {
     PF_LABELS,
     PF_BOQ_STALE_DAYS,
@@ -313,7 +349,9 @@
     pfAllocationRemaining,
     pfFundBalances,
     pfDuplicateBillingNumbers,
-    pfDuplicateText
+    pfDuplicateText,
+    pfNumberDownpayments,
+    pfDownpaymentName
   };
   Object.keys(api).forEach(key => { root[key] = api[key]; });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

@@ -49,6 +49,11 @@
 
     function paymentLines(pd) {
         const p = pd || {};
+        // 0146: copied from the billing's own payment, which holds no account number or name.
+        if (p.from === 'billing') { const via = paidLine({ method: p.method, bank: p.bank }); return via ? [['Payment Via', via]] : []; }
+        // 0138 / 0141: cash and cheque have no account to print.
+        if (p.method === 'cash') return [['Payment Via', 'Cash']];
+        if (p.method === 'cheque') return [['Payment Via', 'Cheque']];
         if (p.method === 'gcash') {
             if (!p.gcashNumber && !p.gcashName) return [];
             return [['Payment Via', 'GCash'], ['GCash No.', p.gcashNumber || '—'], ['Account Name', p.gcashName || '—']];
@@ -57,12 +62,6 @@
         // A bank prints the owner's way (sample of 20 Nov 2026): the bank's name, the transfer
         // account number and the account name. No Branch line.
         return [['Payment Via', p.bank || 'Bank Transfer'], ['Bank Transfer No.', p.accountNo || '—'], ['Account Name', p.accountName || '—']];
-    }
-    function paymentSummary(pd) {
-        const p = pd || {};
-        const lines = paymentLines(p);
-        if (!lines.length) return '';
-        return p.method === 'gcash' ? 'GCash ' + (p.gcashNumber || '') : 'Bank Transfer, ' + (p.bank || '') + ' ' + (p.accountNo || '');
     }
 
     // An amount in words, as a receipt states it: "One Hundred Sixty-Nine Thousand Pesos Only",
@@ -126,8 +125,7 @@
         + 'th{padding:8px 10px;border-top:1px solid #1a1d1b;border-bottom:1px solid #1a1d1b;font-size:10px;font-weight:700;letter-spacing:.1em;text-align:left;text-transform:uppercase;white-space:nowrap}'
         + 'td{padding:11px 10px;border-bottom:1px solid #dfe5e1;vertical-align:top}'
         + '.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}.mid{text-align:center}.strong{font-weight:700}'
-        + '.subtotal,.total{display:flex;justify-content:flex-end;gap:28px;padding:9px 10px 0}.subtotal{color:#565d59}.subtotal strong{color:#1a1d1b}'
-        + '.total{font-weight:700}.total .value{min-width:150px;text-align:right;padding-bottom:4px;border-bottom:3px double #1a1d1b;font-variant-numeric:tabular-nums}'
+        + '.total{display:flex;justify-content:flex-end;gap:28px;padding:9px 10px 0;font-weight:700}.total .value{min-width:150px;text-align:right;padding-bottom:4px;border-bottom:3px double #1a1d1b;font-variant-numeric:tabular-nums}'
         + '.words{margin-top:8px;color:#565d59;font-size:11px}.words em{color:#1a1d1b}'
         + '.pay{margin-top:26px}'
         + '.lbl{padding-bottom:6px;border-bottom:1px solid #dfe5e1;color:#3f4642;font-size:10px;font-weight:700;letter-spacing:.12em;text-transform:uppercase}'
@@ -183,6 +181,12 @@
         + "el.addEventListener('change',function(){v[p[0]]=!el.checked;document.body.classList.toggle('hide-'+p[0],!el.checked);"
         + "try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}});});})();</" + "script>";
 
+    // The buttons and switches above the sheet; they never print.
+    const TOOLS_HTML = '<div class="tools"><button type="button" class="noprint" id="dlPdf">Download PDF</button>'
+        + '<button type="button" class="noprint ghost" onclick="window.print()">Print / Save PDF</button>'
+        + '<label class="tg"><input type="checkbox" id="tglCompany" checked> Company details</label>'
+        + '<label class="tg"><input type="checkbox" id="tglSign" checked> Signature</label></div>';
+
     // Layout C (owner, 22 Nov 2026): centred letterhead, one receipt sentence, a plain
     // # / Description / Amount table, Payment Details as plain rows (the reference is an
     // ordinary row, never highlighted), then Paid by / Received by.
@@ -200,10 +204,7 @@
         return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>' + esc(o.windowTitle) + '</title>'
             + '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&amp;family=Archivo:wght@800&amp;display=swap">'
             + '<style>' + STYLE + '</style></head><body>'
-            + '<div class="tools"><button type="button" class="noprint" id="dlPdf">Download PDF</button>'
-            + '<button type="button" class="noprint ghost" onclick="window.print()">Print / Save PDF</button>'
-            + '<label class="tg"><input type="checkbox" id="tglCompany" checked> Company details</label>'
-            + '<label class="tg"><input type="checkbox" id="tglSign" checked> Signature</label></div>'
+            + TOOLS_HTML
             + '<div class="page">' + (o.isVoid ? '<div class="void-mark">VOID</div>' : '')
             + '<div class="company-block">' + (logo ? '<img class="logo" alt="" src="' + esc(logo) + '" onerror="this.style.display=\'none\'">' : '')
             + '<div class="company-text"><h2 class="company">' + esc(name) + '</h2>' + (sub ? '<div class="company-sub">' + esc(sub) + '</div>' : '') + '</div></div>'
@@ -212,7 +213,6 @@
             + '<div class="meta">' + o.meta.map((m) => '<div><span>' + esc(m[0]) + ': </span><strong>' + esc(m[1]) + '</strong></div>').join('') + '</div>'
             + (o.isVoid ? '<div class="void-banner">VOID. Reason: ' + esc(o.voidReason || '') + '</div>' : '')
             + o.tableHtml
-            + (o.subtotalLabel ? '<div class="subtotal"><span>' + esc(o.subtotalLabel) + '</span><strong>' + esc(money(o.total)) + '</strong></div>' : '')
             + '<div class="total"><span class="label">' + esc(o.totalLabel) + '</span><span class="value">' + esc(money(o.total)) + '</span></div>'
             + '<div class="words">Amount in words: <em>' + esc(pesoWords(o.total)) + '</em></div>'
             + (payment.length ? '<div class="pay"><div class="lbl">Payment Details</div><table><tbody>'
@@ -241,13 +241,13 @@
         });
     }
 
-    // The server's billing labels end in "(Month Year)", and progress billings carry their number:
+    // The server's billing labels end in "(Month Year)"; progress billings and partial downpayments carry their number:
     // that is the date order the page lists them in.
     const MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
     function billingOrder(label) {
         const text = String(label || '');
         const when = text.match(/\((\w+) (\d{4})\)$/);
-        const number = text.match(/Progress Billing (\d+)/);
+        const number = text.match(/(?:Progress Billing|Partial Downpayment) (\d+)/);
         const month = when ? MONTH_NAMES.indexOf(when[1].toLowerCase()) : -1;
         return [when ? Number(when[2]) : 9999, month < 0 ? 99 : month, number ? Number(number[1]) : 0];
     }
@@ -256,21 +256,120 @@
         return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
     };
 
-    // Every client billing that has Fund Allocated, laid out like the invoice, then the total.
+    // Proof of Payments has its own layout (owner, 20 Dec 2026: Option A of the redesign, without
+    // its payment bar): the title, the total in a panel framed like the logo, then the billings,
+    // each with how it was paid. The Acknowledgement Receipt keeps layout C above.
+    // Montserrat is the logo's own lettering. No font-stretch or blend effects: Download PDF
+    // draws the page with html2canvas, which skips them.
+    const PROOF_FONTS = 'https://fonts.googleapis.com/css2?family=Inter:ital,wght@0,400;0,600;1,400&amp;family=Montserrat:wght@600;700&amp;display=swap';
+    const PROOF_STYLE = '*{box-sizing:border-box}'
+        + 'body{margin:0;background:#fff;color:#1a1d1b;font:13.5px/1.5 Inter,Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}'
+        + 'h1,h2,dl,dd{margin:0}'
+        + '.page{display:flex;flex-direction:column;gap:24px;max-width:210mm;min-height:297mm;margin:0 auto;padding:44px 60px 36px}'
+        + '.company-block{display:flex;align-items:center;gap:24px;padding-bottom:20px;border-bottom:1px solid #c9d3cd}'
+        + '.logo{display:block;flex:none;height:92px;width:auto}'
+        + '.company-text{display:flex;flex-direction:column;gap:4px;min-width:0}'
+        + '.company,.title h1,.sum,.pct{font-family:Montserrat,Inter,Arial,sans-serif}'
+        + '.company{font-size:18px;line-height:1.3;font-weight:700}.company-sub{color:#565d59;font-size:12.5px}'
+        + '.title{display:flex;justify-content:space-between;align-items:flex-end;gap:32px}'
+        + '.title h1{flex:none;color:#134428;font-size:34px;line-height:1.2;font-weight:600;letter-spacing:-.01em;white-space:nowrap}'
+        + '.title dl{display:grid;grid-template-columns:auto minmax(0,auto);gap:2px 14px;min-width:0}'
+        + 'dt{color:#565d59}dd{font-weight:600;overflow-wrap:anywhere}'
+        + '.edge{height:16px;border:2px solid #1a5c3a}.edge.top{border-bottom:0;border-radius:4px 4px 0 0}.edge.bottom{border-top:0;border-radius:0 0 4px 4px}'
+        + '.panel-in{display:flex;justify-content:space-between;align-items:flex-end;gap:24px;padding:4px 24px}'
+        + '.cap{color:#1a5c3a;font-weight:600}.sum{margin-top:2px;font-size:40px;line-height:1.15;font-weight:600;letter-spacing:-.015em;white-space:nowrap}'
+        + '.words{margin-top:6px;color:#565d59;font-size:12.5px;font-style:italic}'
+        + '.share{flex:none;text-align:right}.pct{color:#1a5c3a;font-size:24px;line-height:1.2;font-weight:600}.of{color:#565d59;font-size:12.5px}'
+        + '.billings{width:100%;border-collapse:separate;border-spacing:0}'
+        + 'th,td{padding:9px 12px;text-align:left;vertical-align:top}th{font-weight:600;white-space:nowrap}'
+        + 'thead th{background:#eaf2ec;color:#134428;font-size:12px}'
+        + 'tbody td{border-bottom:1px solid #dfe5e1;overflow-wrap:anywhere}tbody td:first-child{color:#565d59}tbody tr:last-child td{border-bottom:0}'
+        + 'tfoot th,tfoot td{padding-top:11px;border-top:2px solid #1a5c3a;font-weight:600}'
+        + 'th.num,td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}'
+        + '.paid{color:#565d59;font-size:12px;line-height:1.45}'
+        // Pushes the signatures and the footer to the bottom of the sheet.
+        + '.spacer{flex:1}'
+        + '.signs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:56px}'
+        + '.role,.org{color:#565d59;font-size:12px}.mark{display:flex;align-items:flex-end;height:42px}.stamp{display:block;height:38px;width:auto}'
+        + '.who{padding-top:7px;border-top:1px solid #1a1d1b;font-weight:600;overflow-wrap:anywhere}'
+        + '.foot{padding-top:10px;border-top:1px solid #dfe5e1;color:#565d59;font-size:12px}'
+        // Longer lists (proofSize): tighter, then tighter still, to stay on one A4 sheet. Past that the
+        // signatures go to a second sheet, kept clear of its top edge.
+        + '.many{gap:18px}.many th,.many td{padding-top:6px;padding-bottom:6px}.long .signs{padding-top:44px}'
+        + '.tight{gap:16px}.tight th,.tight td{padding-top:4px;padding-bottom:4px}.tight .logo{height:76px}'
+        + '.panel,.signs,tr{break-inside:avoid}'
+        + '.tools{display:flex;align-items:center;flex-wrap:wrap;gap:16px;margin:12px}'
+        + '.noprint{padding:8px 16px;border:1px solid #1a5c3a;border-radius:8px;background:#1a5c3a;color:#fff;font:inherit;font-weight:600;cursor:pointer}'
+        + '.noprint.ghost{background:#fff;color:#1a5c3a}.noprint:disabled{opacity:.6;cursor:wait}'
+        + '.tg{display:inline-flex;align-items:center;gap:6px;font-weight:600;cursor:pointer}'
+        + 'body.hide-company .company-block{display:none}body.hide-company .page{padding-top:64px}'
+        + 'body.hide-sign .sign{display:none}body.hide-sign .signs{display:none}'
+        + '@media print{.page{max-width:none;min-height:290mm}@page{size:A4 portrait;margin:0}}'
+        + '@media print{.tools{display:none}}'
+        // While Download PDF captures the page: exactly one A4 sheet wide and a hair under one tall.
+        // It draws figures at their natural width, so equal-width digits would leave the amounts ragged on the right.
+        + 'body.pdf .page{width:794px;max-width:none;min-height:1118px}body.pdf .num{font-variant-numeric:normal}';
+    // How the client paid one billing, as recorded on its billing period (0142 / 0143): "BPI bank transfer,
+    // Ref. 437904"; '' when neither a method nor a reference is recorded. Words only, never an amount.
+    const PAID_BY = { gcash: 'GCash', cash: 'Cash', cheque: 'Cheque' };
+    function paidLine(pay) {
+        const p = pay || {};
+        const bank = String(p.bank || '').trim();
+        const method = p.method !== 'bank_transfer' ? PAID_BY[p.method] || ''
+            : !bank ? 'Bank transfer' : bank + (/bank$/i.test(bank) ? ' transfer' : ' bank transfer');
+        const reference = String(p.reference || '').trim();
+        return [method, reference && 'Ref. ' + reference].filter(Boolean).join(', ');
+    }
+    // The billings Proof of Payments lists: each client billing that has Fund Allocated, in date order.
+    const paidBillings = (state) => (state.periods || []).filter((p) => cents(p.amount) > 0).slice().sort(byBillingDate);
+    // How tightly the list is set, from the height it needs: a row is 40px, 33px (many) or 29px (tight), and a
+    // payment line 17.5px, wrapping at about 50 letters. The limits are what one A4 sheet holds with everything on.
+    function proofSize(count, paidLines) {
+        const lines = paidLines.reduce((sum, line) => sum + Math.ceil(line.length / 50), 0) * 17.5;
+        return count * 40 + lines <= 385 ? '' : count * 33 + lines <= 430 ? ' many' : count * 29 + lines <= 466 ? ' many tight' : ' many long';
+    }
+    const paidLineOf = (state, period) => paidLine((state.payments || {})[period.id]);
+
+    // Every client billing that has Fund Allocated, then the total. Under each name, how that billing was
+    // paid (owner, 20 Dec 2026), from state.payments, which Project Control reads and passes to openOverall.
+    // Settings' account is not printed: it said GCash for billings paid by bank transfer.
+    // Each line, and the total, also prints its share of the contract (owner, 20 Dec 2026). state.contract is the
+    // Project Budget, passed to openOverall; a project with no contract amount prints no such column.
     function overallHTML(state, receivedFrom, receivedBy, dateKey) {
+        const business = state.business || {};
+        const name = String(business.name || '').trim() || HOUSE_NAME;
         const projectName = (state.folder && state.folder.name) || '';
-        const rows = (state.periods || []).filter((p) => cents(p.amount) > 0).slice().sort(byBillingDate);
+        const rows = paidBillings(state);
         const total = rows.reduce((sum, p) => sum + cents(p.amount), 0) / 100;
-        return pageHTML({
-            windowTitle: 'Proof of Payments',
-            heading: 'PROOF OF PAYMENTS',
-            meta: (projectName ? [['Project', projectName]] : []).concat([['Date', formatDate(dateKey)]]),
-            business: state.business, payment: state.payment_details, receivedFrom, receivedBy,
-            tableHtml: '<table><thead><tr><th style="width:36px">#</th><th>Description</th><th class="num" style="width:150px">Amount (PHP)</th></tr></thead><tbody>'
-                + rows.map((p, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(p.label) + '</td><td class="num">' + esc(amountCell(p.amount)) + '</td></tr>').join('')
-                + '</tbody></table>',
-            subtotalLabel: 'Total Billings', totalLabel: 'Total Received', total
-        });
+        const withShare = cents(state.contract) > 0;
+        const paid = (p) => { const line = paidLineOf(state, p); return line ? '<div class="paid">' + esc(line) + '</div>' : ''; };
+        const origin = root.location ? root.location.origin : '';
+        const pair = (label, value) => '<dt>' + esc(label) + '</dt><dd>' + esc(value) + '</dd>';
+        const share = (amount) => withShare ? '<td class="num">' + esc(shareOf(amount, state.contract)) + '</td>' : '';
+        return '<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Proof of Payments</title>'
+            + '<link rel="stylesheet" href="' + PROOF_FONTS + '"><style>' + PROOF_STYLE + '</style></head><body>' + TOOLS_HTML
+            + '<div class="page' + proofSize(rows.length, rows.map((p) => paidLineOf(state, p))) + '">'
+            + '<div class="company-block">' + (origin ? '<img class="logo" alt="" src="' + esc(origin) + '/assets/images/DACS-LETTERHEAD.png" onerror="this.style.display=\'none\'">' : '')
+            + '<div class="company-text"><div class="company">' + esc(name) + '</div>'
+            + (business.address ? '<div class="company-sub">' + esc(business.address) + '</div>' : '')
+            + (business.tin ? '<div class="company-sub">TIN: ' + esc(business.tin) + '</div>' : '') + '</div></div>'
+            + '<div class="title"><h1>Proof of Payments</h1><dl>' + (projectName ? pair('Project', projectName) : '') + pair('Date', formatDate(dateKey)) + '</dl></div>'
+            + '<div class="panel"><div class="edge top"></div><div class="panel-in"><div><div class="cap">Total received</div>'
+            + '<div class="sum">' + esc(money(total)) + '</div><div class="words">' + esc(pesoWords(total)) + '</div></div>'
+            + (withShare ? '<div class="share"><div class="pct">' + esc(shareOf(total, state.contract)) + '</div><div class="of">of contract</div></div>' : '')
+            + '</div><div class="edge bottom"></div></div>'
+            + '<table class="billings"><thead><tr><th style="width:48px">#</th><th>Description</th>'
+            + (withShare ? '<th class="num" style="width:130px">% of contract</th>' : '') + '<th class="num" style="width:156px">Amount (PHP)</th></tr></thead><tbody>'
+            + rows.map((p, i) => '<tr><td>' + (i + 1) + '</td><td>' + esc(p.label) + paid(p) + '</td>' + share(p.amount)
+                + '<td class="num">' + esc(amountCell(p.amount)) + '</td></tr>').join('')
+            + '</tbody><tfoot><tr><td></td><th scope="row">Total billings</th>' + share(total) + '<td class="num">' + esc(money(total)) + '</td></tr></tfoot></table>'
+            + '<div class="spacer"></div>'
+            + '<div class="signs"><div class="payer"><div class="role">Paid by</div><div class="mark"></div><div class="who">' + esc(receivedFrom) + '</div></div>'
+            + '<div class="sign"><div class="role">Received by</div><div class="mark">'
+            + (origin ? '<img class="stamp" alt="" src="' + esc(origin) + '/assets/images/dacs-signature.png" onerror="this.style.display=\'none\'">' : '')
+            + '</div><div class="who">' + esc(receivedBy) + '</div><div class="org">' + esc(name) + '</div></div></div>'
+            + '<div class="foot">This is an Acknowledgement Receipt and is not valid as an Official Receipt.</div>'
+            + '</div>' + TOGGLE_SCRIPT + DOWNLOAD_SCRIPT + '</body></html>';
     }
 
     // What pressing a billing's button should offer.
@@ -302,6 +401,21 @@
         note: 'BDO to BDO transfers are free. Fees may apply for non-BDO transfers.',
         remind: 'Please send proof of payment after every transfer.',
     };
+    // Who a Project Management Billing Request comes from, and the InstaPay card printed
+    // for each (owner, 15 Dec 2026). Both cards pay into the same BDO account above; only
+    // the company name at the top of the card differs. The first is the default, and is
+    // what Project Control's request (which passes no company) prints. Each company keeps
+    // its own picture: never replace one card with another. Bump a card's ?v= when its
+    // picture changes (CV Builders' is the quotation's card: keep its tag in step).
+    const REQUEST_FROM = [
+        { name: 'CV Builders', qr: REQUEST_PAY_TO.qr },
+        { name: 'LACECS', qr: 'assets/images/bdo-instapay-qr-lacecs.png?v=20261215a' },
+    ];
+    // An unknown or empty name is the default company, so the page never prints a name with no card.
+    function requestFrom(name) {
+        const wanted = String(name == null ? '' : name).trim().toLowerCase();
+        return REQUEST_FROM.find((f) => f.name.toLowerCase() === wanted) || REQUEST_FROM[0];
+    }
     // The e-signature printed above the Prepared by name. Bump ?v= when the picture changes.
     const REQUEST_E_SIGN = 'assets/images/E-Sign.jpg?v=20261214a';
     // Screen rules. The page's own .line rule must be position:relative, so the printed
@@ -325,9 +439,10 @@
     function requestAsset(rel) {
         return root.location && root.location.origin ? root.location.origin + '/' + rel : '';
     }
-    function requestPayBoxHTML() {
+    // from: the company the request comes from (REQUEST_FROM); it picks the card only.
+    function requestPayBoxHTML(from) {
         const p = REQUEST_PAY_TO;
-        const qr = requestAsset(p.qr);
+        const qr = requestAsset(requestFrom(from).qr);
         return '<div class="pay"><div><div class="pay-h">Payment details</div>'
             + '<dl><dt>Bank</dt><dd>' + esc(p.bank) + '</dd><dt>Account name</dt><dd>' + esc(p.name) + '</dd>'
             + '<dt>Account no.</dt><dd>' + esc(p.number) + '</dd></dl>'
@@ -359,7 +474,8 @@
 
     // The Prepared by name is kept in this browser only, so it is typed once. A Project
     // Management request's client company (owner, 14 Dec 2026) is kept the same way, one
-    // per project, under the key its caller gives (o.companyKey). Neither is saved on the server.
+    // per project, under the key its caller gives (o.companyKey), and so is the company the
+    // request is from (o.fromKey, 15 Dec 2026). None of them is saved on the server.
     const PREPARED_BY_KEY = 'dacs.billingRequest.preparedBy';
     function loadKept(key) {
         try { return (root.localStorage && root.localStorage.getItem(key)) || ''; }
@@ -394,11 +510,19 @@
         REFERENCE_TOO_LONG: 'That reference is too long. Please keep it to 100 characters.',
         DESCRIPTION_REQUIRED: 'Please enter a description.',
         DESCRIPTION_TOO_LONG: 'That description is too long. Please keep it to 200 characters.',
+        PAID_VIA_REQUIRED: 'Choose how the client paid.',
+        PAID_VIA_UNKNOWN: 'That payment account is not on the list. Please refresh and choose again.',
     };
     function refusalText(error) {
         const text = String((error && error.message) || error || '');
-        const hit = text.match(/\b(NOT_SIGNED_IN|PROFILE_MISSING|INACTIVE|OWNER_ONLY|NOT_FOUND|COVER_PERIOD|NO_FUND_ALLOCATED|NAME_REQUIRED|NAME_TOO_LONG|REASON_REQUIRED|REASON_TOO_LONG|ALREADY_VOID|PAID_ON_REQUIRED|PAID_ON_FUTURE|REFERENCE_TOO_LONG|DESCRIPTION_TOO_LONG)\b/);
+        const hit = text.match(/\b(NOT_SIGNED_IN|PROFILE_MISSING|INACTIVE|OWNER_ONLY|NOT_FOUND|COVER_PERIOD|NO_FUND_ALLOCATED|NAME_REQUIRED|NAME_TOO_LONG|REASON_REQUIRED|REASON_TOO_LONG|ALREADY_VOID|PAID_ON_REQUIRED|PAID_ON_FUTURE|REFERENCE_TOO_LONG|DESCRIPTION_TOO_LONG|PAID_VIA_REQUIRED|PAID_VIA_UNKNOWN)\b/);
         if (hit) return MESSAGES[hit[1]];
+        if (/_recorded\b/.test(text)) {
+            return 'Receipts that print how each billing was paid need database update 0146 applied first.';
+        }
+        if (/_paid_via\b|\bar_paid_via/.test(text)) {
+            return 'Choosing Paid via needs database update 0138 applied first.';
+        }
         if (/_described\b|bar_clean_description/.test(text)) {
             return 'Typed receipt descriptions need database update 0118 applied first.';
         }
@@ -444,28 +568,21 @@
             return popup;
         },
         show(popup, receipt) { writeDoc(popup, receiptHTML(receipt)); },
-        // payment ({ paidOn, reference }, 0117): the date the client paid and its reference.
-        // description (0118): the item line the owner typed. Without them, the older functions are used.
+        // payment: { paidOn, reference }, the date the client paid and its reference (0117).
+        // description: the item line the owner typed (0118). How it was paid is not sent: the
+        // server copies it from the billing period itself (0146), never from Settings.
         issue(popup, periodId, receivedFrom, receivedBy, payment, description) {
             return guarded(popup, async () => {
-                const args = { p_period: periodId, p_received_from: receivedFrom, p_received_by: receivedBy };
-                const paid = payment ? { p_paid_on: payment.paidOn, p_reference: payment.reference } : null;
-                const receipt = paid && description !== undefined
-                    ? await rpc('bar_issue_described', { ...args, ...paid, p_description: description })
-                    : paid ? await rpc('bar_issue_with_payment', { ...args, ...paid })
-                    : await rpc('bar_issue', args);
+                const receipt = await rpc('bar_issue_recorded', { p_period: periodId, p_received_from: receivedFrom, p_received_by: receivedBy,
+                    p_paid_on: payment.paidOn, p_reference: payment.reference, p_description: description });
                 writeDoc(popup, receiptHTML(receipt));
                 return receipt;
             });
         },
         reissue(popup, receiptId, reason, receivedFrom, receivedBy, payment, description) {
             return guarded(popup, async () => {
-                const args = { p_receipt: receiptId, p_reason: reason, p_received_from: receivedFrom, p_received_by: receivedBy };
-                const paid = payment ? { p_paid_on: payment.paidOn, p_reference: payment.reference } : null;
-                const receipt = paid && description !== undefined
-                    ? await rpc('bar_reissue_described', { ...args, ...paid, p_description: description })
-                    : paid ? await rpc('bar_reissue_with_payment', { ...args, ...paid })
-                    : await rpc('bar_reissue', args);
+                const receipt = await rpc('bar_reissue_recorded', { p_receipt: receiptId, p_reason: reason, p_received_from: receivedFrom,
+                    p_received_by: receivedBy, p_paid_on: payment.paidOn, p_reference: payment.reference, p_description: description });
                 writeDoc(popup, receiptHTML(receipt));
                 return receipt;
             });
@@ -515,12 +632,81 @@
     // Received from / Received by side by side (one under the other on a phone).
     const nameFields = (state) => '<div class="br-row2">' + nameField('brFrom', 'Received from', state.received_from, 'Client or company name')
         + nameField('brBy', 'Received by', state.received_by, 'Name of the person receiving') + '</div>';
-    const paymentNote = (state) => {
-        const summary = paymentSummary(state.payment_details);
-        return '<div class="br-note">' + (summary
-            ? 'Payment details on the page: <b>' + esc(summary) + '</b>. Change them in Acknowledgement Settings.'
-            : 'No payment details are saved in Acknowledgement Settings, so none will print.') + '</div>';
-    };
+    // Project Control: how this billing was paid, as its receipt will print it (0146).
+    function recordedNote(pay) {
+        const via = paidLine({ method: (pay || {}).method, bank: (pay || {}).bank });
+        return via ? '<div class="br-note">Payment Via on the page: <b>' + esc(via) + '</b>, from this billing. To change it, press Cancel, then the pencil on the billing.</div>'
+            : '<div class="br-warn">No payment method is recorded for this billing, so the receipt will not say how it was paid. To add it first, press Cancel, then the pencil on the billing.</div>';
+    }
+    // The Description box when re-issuing. An old automatic line keeps its billing name but follows
+    // the date and reference boxes; a line the owner typed stays as typed.
+    function oldLineName(receipt, label) {
+        const line = splitLine(receipt.billing_label, receipt.paid_on, receipt.payment_reference);
+        if (!receipt.paid_on || line.item === String(receipt.billing_label || '')) return null;
+        // "Downpayment" became "Partial Downpayment 1" (0144): the billing's name today.
+        const bare = (name) => name.replace(/^Partial Downpayment \d+/, 'Downpayment');
+        return bare(line.item) === bare(label) ? label : line.item;
+    }
+    // Proof of Payments: the billings with no payment recorded, named so the owner can fill them in first.
+    function paidNote(state) {
+        const rows = paidBillings(state);
+        const blank = rows.filter((p) => !paidLineOf(state, p));
+        return '<div class="br-note">Each billing prints how it was paid and its reference number, from its billing period.'
+            + (blank.length ? ' <b>Nothing recorded for ' + blank.length + ' of ' + rows.length + ':</b> ' + blank.map((p) => esc(p.label)).join(', ')
+                + '. To add it, press the pencil on that billing first.' : '') + '</div>';
+    }
+    // ── Paid via (0138's fixed list; 0141, owner 19 Dec 2026: Project Management only). How the
+    // client paid is the payment's own method, chosen on Add payment. The receipt window shows it;
+    // a payment without one (older, or sent through the website) is asked once here, and the server
+    // saves the pick on the payment. The browser sends only the tag. Nothing is picked at first: a
+    // default is how a BDO payment once printed as GCash. ──
+    let paidViaCache = null;
+    // The list, asked for once a page; a failed ask is asked again next time.
+    async function paidViaOptions() {
+        if (paidViaCache) return paidViaCache;
+        const list = await rpc('ar_paid_via_options', {});
+        if (!Array.isArray(list) || !list.length) throw new Error('The list of payment accounts could not be loaded. Please refresh.');
+        paidViaCache = list;
+        return list;
+    }
+    const paidViaNumber = (d) => String((d && (d.accountNo || d.gcashNumber)) || '');
+    function paidViaFieldHTML(options, selectedKey) {
+        return '<fieldset class="br-via"><legend class="br-label">Paid via</legend><div class="br-via-opts">'
+            + (options || []).map((o) => {
+                const id = 'brVia-' + o.key;
+                const number = paidViaNumber(o.details);
+                return '<label class="br-via-opt" for="' + esc(id) + '">'
+                    + '<input type="radio" name="brVia" id="' + esc(id) + '" value="' + esc(o.key) + '"' + (o.key === selectedKey ? ' checked' : '') + '>'
+                    + '<span class="br-via-name">' + esc(o.label) + '</span>'
+                    + (number ? '<span class="br-via-no">' + esc(number) + '</span>' : '') + '</label>';
+            }).join('') + '</div></fieldset>';
+    }
+    // via: { options, stored } - stored is the payment's saved method, '' when it has none.
+    function paidViaSectionHTML(via) {
+        if (via.stored) {
+            const o = (via.options || []).find((x) => x.key === via.stored);
+            const number = o ? paidViaNumber(o.details) : '';
+            return '<div class="br-via-known"><span class="br-label">Paid via</span>'
+                + '<span class="br-via-known-v"><b>' + esc(o ? o.label : via.stored) + '</b>' + (number ? ' ' + esc(number) : '') + '</span>'
+                + '<span class="br-hint">As recorded on this payment.</span></div>';
+        }
+        return paidViaFieldHTML(via.options, '')
+            + '<div class="br-hint br-via-hint">Saved on this payment, so you won\'t be asked again.</div>';
+    }
+    function checkPaidVia(key, options) {
+        const k = String(key == null ? '' : key);
+        return k && (options || []).some((o) => o.key === k) ? { key: k } : { error: MESSAGES.PAID_VIA_REQUIRED };
+    }
+    // { value } to send: undefined without Paid via (Project Control), null when the payment
+    // has its method (the server reads it), else the pick. null (after an error) when nothing is picked.
+    function readPaidVia(ov, via) {
+        if (!via) return { value: undefined };
+        if (via.stored) return { value: null };
+        const picked = ov.querySelector('input[name="brVia"]:checked');
+        const p = checkPaidVia(picked ? picked.value : '', via.options);
+        if (p.error) { showErr(ov, p.error); return null; }
+        return { value: p.key };
+    }
     // The amount a receipt is for, as one large figure. The colon stays in the text
     // (copy-paste) but is hidden on screen.
     // stale: the receipt's amount no longer matches, so it is shown grey, not green.
@@ -616,15 +802,30 @@
         overlay(title, sub, '<div class="br-text">' + esc(text) + '</div>', '<button type="button" class="lcm-btn" data-br-close>Close</button>');
     }
 
+    // 0141: only ops with paidVia (Project Management) show Paid via; Project Control opens at
+    // once with no list. The list and the payment's saved method load together first; if either
+    // cannot (0138 / 0141 not applied, signed out, offline), the window says why and nothing is sent.
+    async function withPaidVia(title, sub, ops, plan, show) {
+        if (!ops.paidVia) return show(null);
+        let via;
+        try {
+            const [options, stored] = await Promise.all([paidViaOptions(), ops.paidVia.method(plan)]);
+            via = { options, stored: String(stored || '') };
+        } catch (error) { messageDialog(title, sub, error.message); return; }
+        show(via);
+    }
+
     // ops: who issues and re-issues (Project Control: bar_*; Project Management: js/pm-billing-docs.js)
     // and how the amount is named. Project Control passes PC_OPS, so its wording never changes.
-    function issueDialog(state, plan, ops) {
-        const auto = ops.autoLine(plan, todayKey(), '');
+    function issueDialog(state, plan, ops, via) {
+        // The reference recorded on the billing starts in the box (Project Control).
+        const ref = (plan.pay || {}).reference || '';
+        const auto = ops.autoLine(plan, todayKey(), ref);
         const { ov, close } = overlay('Acknowledgement Receipt', plan.period.label,
             amountLine(ops.amountLabel, plan.amount) + nameFields(state)
-            + (ops.askPayment ? paymentFieldsHTML(todayKey(), '', todayKey()) : '')
+            + (ops.askPayment ? paymentFieldsHTML(todayKey(), ref, todayKey()) : '')
             + descriptionFieldHTML(auto)
-            + paymentNote(state) + voidedList(plan.voided) + errorLine,
+            + (via ? paidViaSectionHTML(via) : recordedNote(plan.pay)) + voidedList(plan.voided) + errorLine,
             '<button type="button" class="lcm-btn" data-br-close>Cancel</button>'
             + '<button type="button" class="lcm-btn primary" id="brGo">Issue Receipt</button>');
         bindVoided(ov, plan.voided);
@@ -637,8 +838,10 @@
             if (!payment) return;
             const description = readDescription(ov);
             if (description == null) return;
+            const paidVia = readPaidVia(ov, via);
+            if (!paidVia) return;
             runInWindow(ov, go, close, async (popup) => {
-                const receipt = await ops.issue(popup, plan.period.id, names.from, names.by, payment.skip ? undefined : payment, description);
+                const receipt = await ops.issue(popup, plan.period.id, names.from, names.by, payment.skip ? undefined : payment, description, paidVia.value);
                 notify('Receipt ' + receipt.receipt_no + ' issued.', 'success');
             });
         });
@@ -665,15 +868,18 @@
             close();
         });
         const reissue = ov.querySelector('#brReissue');
-        if (reissue) reissue.addEventListener('click', () => reissueDialog(state, plan, ops));
+        if (reissue) reissue.addEventListener('click', () => withPaidVia('Void and Re-issue', plan.live.receipt_no + ' · ' + plan.period.label,
+            ops, plan, (via) => reissueDialog(state, plan, ops, via)));
     }
 
-    function reissueDialog(state, plan, ops) {
-        // Pre-filled from the old receipt. Its line follows the date and reference only if it
-        // was the automatic one; a line the owner typed stays as typed.
+    function reissueDialog(state, plan, ops, via) {
+        // Pre-filled from the old receipt, but the billing's own recorded reference comes first: the
+        // new receipt prints that billing's payment. The line follows only if it was the automatic one.
         const oldPaidOn = plan.live.paid_on || todayKey();
-        const oldRef = plan.live.payment_reference || '';
-        const auto = ops.autoLine(plan, oldPaidOn, oldRef);
+        const oldRef = (ops.askPayment && (plan.pay || {}).reference) || plan.live.payment_reference || '';
+        const oldName = ops.askPayment ? oldLineName(plan.live, plan.period.label) : null;
+        const linePlan = oldName ? { ...plan, period: { ...plan.period, label: oldName } } : plan;
+        const auto = ops.autoLine(linePlan, oldPaidOn, oldRef);
         const { ov, close } = overlay('Void and Re-issue', plan.live.receipt_no + ' · ' + plan.period.label,
             amountLine('New receipt amount (' + ops.amountLabel + ')', plan.amount)
             + '<label for="brReason" class="br-label">Reason <span class="br-req">(required)</span></label>'
@@ -681,11 +887,13 @@
             + nameFields({ received_from: plan.live.received_from, received_by: plan.live.received_by })
             // Pre-filled from the old receipt; one issued before 0117 has neither, so today and blank.
             + (ops.askPayment ? paymentFieldsHTML(oldPaidOn, oldRef, todayKey()) : '')
-            + descriptionFieldHTML(plan.live.billing_label || auto)
+            + descriptionFieldHTML(oldName ? auto : plan.live.billing_label || auto)
+            // 0141: the payment's method, or the one-time pick (nothing pre-picked) when it has none.
+            + (via ? paidViaSectionHTML(via) : recordedNote(plan.pay))
             + '<div class="br-note">The old receipt stays on record, marked void. The new one gets a new number.</div>' + errorLine,
             '<button type="button" class="lcm-btn" data-br-close>Cancel</button>'
             + '<button type="button" class="lcm-btn primary" id="brGo">Void and Issue New Receipt</button>');
-        bindAutoLine(ov, plan, ops, auto);
+        bindAutoLine(ov, linePlan, ops, auto);
         const go = ov.querySelector('#brGo');
         go.addEventListener('click', () => {
             const reason = String(ov.querySelector('#brReason').value || '').trim();
@@ -696,17 +904,20 @@
             if (!payment) return;
             const description = readDescription(ov);
             if (description == null) return;
+            const paidVia = readPaidVia(ov, via);
+            if (!paidVia) return;
             runInWindow(ov, go, close, async (popup) => {
-                const receipt = await ops.reissue(popup, plan.live.id, reason, names.from, names.by, payment.skip ? undefined : payment, description);
+                const receipt = await ops.reissue(popup, plan.live.id, reason, names.from, names.by, payment.skip ? undefined : payment, description, paidVia.value);
                 notify('Receipt ' + receipt.receipt_no + ' issued.', 'success');
             });
         });
     }
 
     // The receipt dialog for a plan of kind new / issued / changed.
+    // Opening a receipt already issued needs no list; issuing and re-issuing load it first (Project Management).
     function openReceiptDialog(state, plan, ops) {
-        if (plan.kind === 'new') issueDialog(state, plan, ops);
-        else existingDialog(state, plan, ops);
+        if (plan.kind === 'new') return withPaidVia('Acknowledgement Receipt', plan.period.label, ops, plan, (via) => issueDialog(state, plan, ops, via));
+        existingDialog(state, plan, ops);
     }
     const PC_OPS = {
         issue: (...args) => actions.issue(...args),
@@ -729,16 +940,21 @@
         return isOwner() ? state : null;
     }
 
-    async function openReceipt(project, periodId) {
+    // pay: how this billing was paid ({ method, bank, reference } or null), read by Project Control
+    // (_pcOpenReceipt) when the button is pressed. For the window only: the server reads its own.
+    async function openReceipt(project, periodId, pay) {
         const state = await loadState(project);
         if (!state) return;
-        const plan = planFor(state, periodId);
+        const plan = { ...planFor(state, periodId), pay: pay || null };
         if (plan.kind === 'new' || plan.kind === 'issued' || plan.kind === 'changed') openReceiptDialog(state, plan, PC_OPS);
         else if (plan.kind === 'no_fund') messageDialog('Acknowledgement Receipt', plan.period.label, MESSAGES.NO_FUND_ALLOCATED);
         else messageDialog('Acknowledgement Receipt', '', 'Acknowledgement Receipts are only for client billing periods.');
     }
 
-    async function openOverall(project) {
+    // contract: the Project Budget, read by Project Control (_pcOpenOverall) when the button is
+    // pressed, for each billing's "% of Contract". payments: how each billing was paid, by billing
+    // period id, read with it ({ id: { method, bank, reference } }). This file never reads a table itself.
+    async function openOverall(project, contract, payments) {
         const state = await loadState(project);
         if (!state) return;
         const name = state.folder.name || '';
@@ -746,8 +962,10 @@
             messageDialog('Overall Billing Acknowledgement', name, 'None of this project’s client billings has Fund Allocated yet.');
             return;
         }
+        state.contract = contract;
+        state.payments = payments || {};
         const { ov, close } = overlay('Overall Billing Acknowledgement', name,
-            amountLine('Total received', state.total_received) + nameFields(state) + paymentNote(state) + errorLine,
+            amountLine('Total received', state.total_received) + nameFields(state) + paidNote(state) + errorLine,
             '<button type="button" class="lcm-btn" data-br-close>Cancel</button>'
             + '<button type="button" class="lcm-btn primary" id="brGo">Open Acknowledgement</button>');
         const go = ov.querySelector('#brGo');
@@ -840,6 +1058,12 @@
             + '<div data-br-preview class="br-result" aria-live="polite" hidden></div>'
             + '<div data-br-warn class="br-warn" role="status" hidden></div>'
             + '<div class="br-optional"><div class="br-optional-h">Printed on the page <span>(optional)</span></div>'
+            // The company the request is from (Project Management, 15 Dec 2026): its name heads the
+            // page and its own BDO card prints. Kept per project under o.fromKey, like the company.
+            + (o.fromKey ? '<label for="brFrom" class="br-label">Billing from</label>'
+                + '<select id="brFrom" class="br-input">' + REQUEST_FROM.map((f) => '<option'
+                    + (f === requestFrom(loadKept(o.fromKey)) ? ' selected' : '') + '>' + esc(f.name) + '</option>').join('') + '</select>'
+                + '<div class="br-hint">The company name at the top of the page and on the BDO card.</div>' : '')
             // Printed under the client's name in "Requested to" (Project Management; Project Control since 14 Dec 2026).
             + (o.companyKey ? '<label for="brCompany" class="br-label">Client\'s company</label>'
                 + '<input id="brCompany" class="br-input" type="text" maxlength="200" value="' + esc(loadKept(o.companyKey)) + '" placeholder="Printed under the client\'s name">' : '')
@@ -875,15 +1099,19 @@
             const companyBox = o.companyKey ? ov.querySelector('#brCompany') : null;
             const company = companyBox ? String(companyBox.value || '').trim() : '';
             if (companyBox) saveKept(o.companyKey, company);
+            const fromBox = o.fromKey ? ov.querySelector('#brFrom') : null;
+            const from = fromBox ? requestFrom(fromBox.value).name : '';
+            if (fromBox) saveKept(o.fromKey, from);
             close();
-            o.onContinue(percent, preparedBy, company);
+            o.onContinue(percent, preparedBy, company, from);
         });
         input.focus();
     }
 
-    root.BillingReceipts = { receiptHTML, overallHTML, planFor, refusalText, formatDate, paymentLines, actions, openReceipt, openOverall,
+    root.BillingReceipts = { receiptHTML, overallHTML, planFor, refusalText, formatDate, paymentLines, paidLine, paidNote, recordedNote, oldLineName, actions, openReceipt, openOverall,
+        paidViaOptions, paidViaFieldHTML, paidViaSectionHTML, checkPaidVia, readPaidVia,
         requestAmount, validPercent, requestWarning, askRequestPercent, loadPreparedBy, savePreparedBy,
         openReceiptDialog, messageDialog, requestSummary, percentWindowTop, percentPreviewText, percentPreviewHTML, checkPayment, paymentFieldsHTML,
         paymentLine, checkDescription, descriptionFieldHTML, pesoWords, splitLine, downloadPdfScript: downloadScript,
-        requestExtrasCSS: REQUEST_EXTRAS_CSS, requestExtrasPaperCSS, requestPayBoxHTML, requestSignHTML };
+        requestExtrasCSS: REQUEST_EXTRAS_CSS, requestExtrasPaperCSS, requestPayBoxHTML, requestSignHTML, requestFrom };
 })(typeof window !== 'undefined' ? window : globalThis);

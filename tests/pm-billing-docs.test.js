@@ -120,6 +120,37 @@ test('issue and reissue with a typed description use 0118, still never an amount
     ['pmar_issue_described', { p_payment: 'v1', p_received_from: 'Julienne Camba', p_received_by: 'Ana', p_description: 'Full Payment of the Down Payment (Nov 20, 2026)' }],
     ['pmar_reissue_described', { p_receipt: 'r1', p_reason: 'Wording', p_received_from: 'Julienne Camba', p_received_by: 'Ana', p_description: 'Down payment' }]]);
 });
+test('issue and reissue read the payment\'s method (0141), still never an amount', async () => {
+  const h = harness('owner', () => ({ data: RECEIPT, error: null }));
+  await h.api.actions.issue(popup(), 'v1', 'Julienne Camba', 'Ana', undefined, 'Line', null);
+  await h.api.actions.reissue(popup(), 'r1', 'Wrong account', 'Julienne Camba', 'Ana', undefined, 'Line', 'bdo');
+  same(h.calls, [
+    ['pmar_issue_method', { p_payment: 'v1', p_received_from: 'Julienne Camba', p_received_by: 'Ana', p_description: 'Line', p_method: null }],
+    ['pmar_reissue_method', { p_receipt: 'r1', p_reason: 'Wrong account', p_received_from: 'Julienne Camba', p_received_by: 'Ana', p_description: 'Line', p_method: 'bdo' }]]);
+});
+test('the receipt window asks the server for the payment\'s method', async () => {
+  const h = harness('owner', (name) => ({ data: name === 'pmar_payment_method' ? 'cheque' : null, error: null }));
+  const src = read('js/pm-billing-docs.js');
+  const ops = src.slice(src.indexOf('const OPS'), src.indexOf('};', src.indexOf('const OPS')));
+  assert(/paidVia:/.test(ops), 'OPS asks for Paid via');
+  const m = await h.api.paymentMethod({ period: { id: 'v1' } });
+  assert.strictEqual(m, 'cheque');
+  same(h.calls, [['pmar_payment_method', { p_payment: 'v1' }]]);
+  const none = harness('owner', () => ({ data: null, error: null }));
+  assert.strictEqual(await none.api.paymentMethod({ period: { id: 'v2' } }), '', 'none saved reads as empty');
+});
+test('a database without 0141 says 0141, not 0116', () => {
+  for (const fn of ['pmar_issue_method', 'pmar_reissue_method', 'pmar_payment_method']) {
+    assert.strictEqual(api.refusalText({ code: 'PGRST202', message: 'Could not find the function public.' + fn }),
+      'Recording the payment method needs database update 0141 applied first.', fn);
+  }
+  assert.strictEqual(api.refusalText({ message: 'PAID_VIA_UNKNOWN' }), 'That payment account is not on the list. Please refresh and choose again.');
+});
+test('only js/pm-billing-docs.js calls pmar_*; only js/billing-receipts.js calls ar_*', () => {
+  const others = fs.readdirSync(path.join(ROOT, 'js')).filter(f => f.endsWith('.js'));
+  assert.deepStrictEqual(others.filter(f => f !== 'pm-billing-docs.js' && /\bpmar_[a-z_]+/.test(read('js/' + f))), [], 'pmar_ callers');
+  assert.deepStrictEqual(others.filter(f => f !== 'billing-receipts.js' && /\bar_paid_via/.test(read('js/' + f))), [], 'ar_ callers');
+});
 test('a database without 0118 says so', () => {
   assert(/0118/.test(api.refusalText({ code: 'PGRST202', message: 'Could not find the function public.pmar_issue_described' })));
 });
@@ -202,6 +233,41 @@ test('Payment details: CV Builders\' BDO account, the notes and the InstaPay car
   assert(html.indexOf('Total Received') < html.indexOf('class="pay"') && html.indexOf('class="pay"') < html.indexOf('class="sigs"'), 'between the table and Prepared by');
   assert(html.includes('body.pdf .pay{break-inside:avoid}'), 'never split across pages');
   assert(fs.existsSync(path.join(ROOT, 'assets/images/bdo-instapay-qr.png')), 'the card is in the site');
+});
+test('LACECS: its name heads the page and signs the footer, and its own BDO card prints (owner, 15 Dec 2026)', () => {
+  const html = page(STATE, { from: 'LACECS' });
+  assert(html.includes('<div class="lh-name">LACECS</div>'), 'LACECS heads the page');
+  assert(html.includes('<span>LACECS · Billing Request</span>'), 'and signs the footer');
+  assert(!html.includes('CV Builders'), 'no CV Builders name anywhere');
+  assert(html.includes('<img class="pay-qr" alt="BDO InstaPay QR code" src="https://example.test/assets/images/bdo-instapay-qr-lacecs.png?v=20261215a" onerror="this.style.display=\'none\'">'), 'the LACECS card');
+  assert(!html.includes('bdo-instapay-qr.png'), 'not the CV Builders card');
+  assert(html.includes('<dt>Account name</dt><dd>CRISTHER DACOME</dd>') && html.includes('<dt>Account no.</dt><dd>013570037929</dd>'), 'the same BDO account');
+  assert(html.includes('filename:"Billing Request - Sample Residence - LACECS"+\'.pdf\''), 'saved under its own file name');
+  assert(page().includes('filename:"Billing Request - Sample Residence"+\'.pdf\''), 'CV Builders\' file name is unchanged');
+});
+test('both cards stay in the site: adding LACECS never replaced the CV Builders card', () => {
+  for (const file of ['assets/images/bdo-instapay-qr.png', 'assets/images/bdo-instapay-qr-lacecs.png']) {
+    assert(fs.existsSync(path.join(ROOT, file)), file);
+  }
+  const BR = harness().win.BillingReceipts;
+  assert.strictEqual(BR.requestFrom().name, 'CV Builders', 'CV Builders is the default');
+  for (const from of [undefined, '', 'cv builders', 'Someone Else']) {
+    const html = page(STATE, { from });
+    assert(html.includes('<div class="lh-name">CV Builders</div>') && html.includes('/assets/images/bdo-instapay-qr.png?v=20261206a'), 'CV Builders and its card: ' + from);
+  }
+  assert(page(STATE, { from: ' lacecs ' }).includes('<div class="lh-name">LACECS</div>'), 'matched without case or spaces');
+  assert.strictEqual(BR.requestPayBoxHTML(), BR.requestPayBoxHTML('CV Builders'), 'Project Control (no company) prints the CV Builders card as before');
+});
+test('the percentage window asks who the request is from, kept per project; Continue prints it', async () => {
+  const h = harness();
+  let o;
+  h.win.BillingReceipts.askRequestPercent = opts => { o = opts; };
+  await h.api.openBillingRequest('pa');
+  assert.strictEqual(o.fromKey, 'dacs.billingRequest.from.pm.pa', 'one key per project');
+  await o.onContinue(40, 'LACECS', 'Matt19 Food and Beverage House', 'LACECS');
+  assert(h.opened[0].html.includes('<div class="lh-name">LACECS</div>') && h.opened[0].html.includes('bdo-instapay-qr-lacecs.png'));
+  assert(/o\.fromKey \? '<label for="brFrom"/.test(brSource), 'the choice shows only when a key is given');
+  assert(!read('js/portal-app.compiled.js').includes('fromKey'), 'Project Control\'s request does not ask (it stays DAC\'S with the CV Builders card)');
 });
 test('the box, its rules and the e-signature are the shared ones, so both Billing Requests match', () => {
   const BR = harness().win.BillingReceipts;

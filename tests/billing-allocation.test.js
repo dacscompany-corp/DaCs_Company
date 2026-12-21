@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('assert');
+const vm = require('vm');
 const fs = require('fs');
 const path = require('path');
 const A = require('../js/billing-allocation.js');
@@ -295,6 +296,65 @@ assert.match(createFolderOpener, /openExpModal\('createFolderModal'\)/, 'the cre
 assert.match(adminSource, /onclick="openCreateFolderModal\(\)"/, 'static create-folder entry points must use the reset wrapper');
 assert.match(expensesSource, /onclick="openCreateFolderModal\(\)"/, 'rendered create-folder entry points must use the reset wrapper');
 
+// Add billing period (owner, 20 Dec 2026): the same layout as Edit, still saving through the same ids.
+const addWindow = sourceSlice(adminSource, '<div id="createProjectModal"', '<!-- Delete Confirm -->', 'add billing period window');
+const editWindow = sourceSlice(adminSource, '<div id="editProjectModal"', '<!-- Billing Period Detail Modal -->', 'edit billing period window');
+for (const cls of ['epr-scope', 'epr-hd', 'epr-title', 'epr-body', 'epr-step', 'epr-funds', 'epr-fund--cover', 'epr-amount', 'epr-alloc', 'epr-bar', 'epr-ft', 'epr-btn-save']) {
+  assert.ok(addWindow.includes(cls) && editWindow.includes(cls), `${cls}: Add and Edit must share one layout`);
+}
+assert.doesNotMatch(addWindow, /exp-modal-header|exp-form-group|exp-funding-option|exp-btn/, 'nothing of the old Add Month layout is left');
+for (const id of ['createProjectForm', 'createProjectFolderLabel', 'pmPrSelectWrap', 'pmPrSelect', 'projMonth', 'projYear', 'projBudgetGroup', 'projBudgetLabel',
+                  'projBudget', 'progressBillingHint', 'createProjectAllocationPreview', 'createProjectAllocationDirectAmount',
+                  'createProjectAllocationIndirectAmount', 'createProjectAllocationReserveAmount', 'createProjectBtn']) {
+  assert.equal(adminSource.split('id="' + id + '"').length - 1, 1, `${id}: the save code needs it exactly once`);
+}
+assert.deepEqual([...addWindow.matchAll(/name="fundingType" id="\w+" value="(\w+)"/g)].map(m => m[1]),
+  ['mobilization', 'downpayment', 'progress', 'final', 'president'], 'the five sources, in the same order as Edit');
+assert.doesNotMatch(addWindow, /type="number"(?![^>]*id="projYear")/, 'Add shows the project split, it never asks for percentages');
+
+// Opening the window always redraws what follows from the chosen source.
+{
+  const els = {};
+  const el = id => els[id] || (els[id] = { id, style: {}, value: '', textContent: '', hidden: false, required: false, querySelectorAll: () => els[id].segs || [] });
+  let checked = 'mobilization';
+  el('createProjectForm').reset = () => { checked = 'mobilization'; el('projBudget').value = ''; };
+  el('createProjectAllocationBar').segs = [{ style: {} }, { style: {} }, { style: {} }];
+  const env = { ...PF, console, window: {}, expFolders: [{ id: 'f', name: 'De Leon Residence' }], _pendingFolderId: null,
+    expProjects: [{ folderId: 'f', fundingType: 'progress' }, { folderId: 'f', fundingType: 'progress' }, { folderId: 'other', fundingType: 'progress' }],
+    document: { getElementById: id => (['pmPrSelectWrap', 'pmPrSelect'].includes(id) ? null : el(id)),
+      querySelector: q => { const m = q.match(/value="(\w+)"/); return m ? { set checked(v) { if (v) checked = m[1]; } } : { value: checked }; } },
+    openExpModal: id => { env.opened = id; }, _pcIsOwner: () => env.owner, owner: true,
+    pcFolderPolicy: () => ({ directPct: 65, indirectPct: 25, targetMarginPct: 10 }), pcReadPolicyInputs: () => null, _pcPolicyInputs: () => null,
+    pcAllocationAmounts: (base, p) => ({ directBudget: base * p.directPct / 100, indirectBudget: base * p.indirectPct / 100, targetMarginReserve: base * p.targetMarginPct / 100 }),
+    _pcFormatAllocationAmount: v => '₱' + v, _pcUpdateEditAllocationReason() {}, _bpPayOpen() {} };
+  vm.createContext(env);
+  vm.runInContext([
+    sourceSlice(expensesSource, 'function _pcRenderAllocationBar', 'function pcRenderPolicyTotal', 'bar'),
+    sourceSlice(expensesSource, 'function pcRenderBillingPreview', 'function _pcPrepareCreateFolderAllocation', 'preview'),
+    sourceSlice(expensesSource, 'const _FUNDING_AMOUNT_LABELS', 'function onEditFundingTypeChange', 'labels'),
+    sourceSlice(expensesSource, 'function openCreateMonthModal', 'window.onFillFromPaymentRequest', 'opener'),
+    sourceSlice(expensesSource, 'function onFundingTypeChange', 'async function handleCreateProject', 'source change'),
+  ].join('\n'), env);
+  env.openCreateMonthModal('f');
+  assert.equal(env.opened, 'createProjectModal');
+  assert.equal(el('createProjectFolderLabel').textContent, 'De Leon Residence');
+  assert.equal(el('projBudgetLabel').textContent, 'Mobilization amount', 'the label names the chosen source from the first open');
+  el('projBudget').value = '100,000'; env.pcRenderBillingPreview('createProject');
+  assert.deepEqual(['Direct', 'Indirect', 'Reserve'].map(k => [el('createProjectAllocation' + k + 'Pct').textContent, el('createProjectAllocation' + k + 'Amount').textContent]),
+    [['65%', '₱65000'], ['25%', '₱25000'], ['10%', '₱10000']], 'the project\'s own split, not a fixed 70 / 20 / 10');
+  assert.deepEqual(el('createProjectAllocationBar').segs.map(x => x.style.width), ['65.0000%', '25.0000%', '10.0000%']);
+  checked = 'progress'; env.onFundingTypeChange();
+  assert.equal(el('progressBillingHint').textContent, 'This will be Progress Billing #3');
+  checked = 'president'; env.onFundingTypeChange();
+  assert.deepEqual([el('projBudgetGroup').style.display, el('projBudget').required, el('createProjectAllocationPreview').hidden], ['none', false, true], 'Cover asks no amount and plans no split');
+  env.openCreateMonthModal('f');
+  assert.deepEqual([el('projBudgetGroup').style.display, el('projBudget').required, el('progressBillingHint').style.display, el('createProjectAllocationPreview').hidden],
+    ['', true, 'none', false], 'opening again after Cover brings the amount box back');
+  env.owner = false; env.openCreateMonthModal('f', 'downpayment');
+  assert.equal(el('projBudgetLabel').textContent, 'Downpayment amount');
+  assert.equal(el('createProjectAllocationPreview').hidden, true, 'staff never see the split');
+}
+
 const paymentRequestFill = sourceSlice(expensesSource, 'window.onFillFromPaymentRequest = function', 'function onFundingTypeChange', 'payment-request fill');
 assert.match(paymentRequestFill, /budgetInput\.value = Number\(amount\)\.toLocaleString\('en-PH'\);[\s\S]*pcRenderBillingPreview\('createProject'\)/, 'payment-request amounts must refresh the allocation preview immediately');
 
@@ -309,7 +369,6 @@ eq((adminSource.match(/Target Margin Reserve %/g) || []).length, 3, 'all percent
 
 // Task 5: exercise the actual form callbacks, payloads and report output.
 // These catch stale cross-folder selections and lost attribution on edit/export.
-const vm = require('vm');
 const overheadSource = read('js/overhead-module.js');
 // Overhead receipt URLs are read only when they are this project's own stored files
 // under uploads/overheadReceipts/ (security review, 3 Dec 2026), so fixtures use that shape.
@@ -671,7 +730,8 @@ function dashboardHarness() {
       // A function update is applied to the current value, as React does.
       useState: initial => { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], next => { state[i] = typeof next === 'function' ? next(state[i]) : next; }]; },
       useRef: () => ({ current: null }), useEffect() {} },
-    window: { currentUserRole: 'owner', openEditProjectModal: id => edits.push(id) },
+    window: { currentUserRole: 'owner', openEditProjectModal: id => edits.push(id),
+      bpPayMethodLabel: (tag, bank) => tag === 'bank_transfer' ? 'Bank Transfer (' + bank + ')' : '', DacsReceipts: { publicUrl: p => 'link:' + p } },
     peso: n => Number(n).toFixed(2), Ico: {}, COVER_LIMIT: 50000,
     _staff: () => context.window.currentUserRole === 'staff', _ojt: () => false
   });
@@ -699,9 +759,9 @@ function testAllocationDashboard() {
   const project = { id:'f1', name:'Job One', revenue:200000, labor:72000, material:0, overhead:24000,
     completion:{ hasData:true, pct:0.6, status:'approved', savedAt:new Date().toISOString() } };
   const childMonths = [
-    { id:'a', folderId:'f1', month:'September', year:2026, monthlyBudget:100000 },
+    { id:'a', folderId:'f1', month:'September', year:2026, monthlyBudget:100000, payment:{ method:'bank_transfer', bank:'BDO', reference:'REF-9', receiptPath:'billingReceipts/o/a.jpg' } },
     { id:'legacy', folderId:'f1', month:'August', year:2026, monthlyBudget:50000 },
-    { id:'cover', folderId:'f1', month:'July', year:2026, monthlyBudget:900000, fundingType:'president' }
+    { id:'cover', folderId:'f1', month:'July', year:2026, monthlyBudget:900000, fundingType:'president', payment:{ method:'cash', reference:'COVER-REF', receiptPath:'' } }
   ];
   const props = { project, childMonths, payrollRaw:[
     { projectId:'a', laborType:'direct', totalSalary:72000 },
@@ -725,6 +785,10 @@ function testAllocationDashboard() {
   assert.match(h.text(configured), /Over budget/);
   assert.match(h.text(configured), /High usage/);
   assert.match(h.text(configured), /Reserve at Risk/);
+  // 0142: how the client paid, with its receipt; nothing on a billing without one, or on Cover.
+  assert.match(h.text(configured), /Paid via Bank Transfer \(BDO\) · Ref\. REF-9/);
+  eq(h.nodes(configured).filter(n => n.type === 'a').map(n => [h.text(n), n.props.href, n.props.target]), [['View receipt', 'link:billingReceipts/o/a.jpg', '_blank']]);
+  eq(cards.filter(n => /Paid via|View receipt|COVER-REF/.test(h.text(n))).length, 1);
   const legacy = cards.find(n => h.text(n).includes('August'));
   assert.match(h.text(legacy), /Allocation not configured/);
   h.nodes(legacy).find(n => n.type === 'button' && h.text(n).includes('Apply Policy')).props.onClick();

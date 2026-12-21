@@ -310,7 +310,7 @@ function loadClientData(user) {
                         const projSnaps = await Promise.all(
                             folderIds.map(fid => db.collection('projects').where('folderId','==',fid).get())
                         );
-                        const allProjects = projSnaps.flatMap(s => s.docs.map(d => ({ id: d.id, ...d.data() })));
+                        const allProjects = pfNumberDownpayments(projSnaps.flatMap(s => s.docs.map(d => ({ id: d.id, ...d.data() }))));
                         currentProjects = allProjects
                             .filter(p => p.fundingType !== 'president')
                             .sort((a, b) => {
@@ -677,7 +677,7 @@ function populateActivity() {
         }
     });
     currentProjects.forEach(p => {
-        const desc = formatFundingType(p.fundingType, p.billingNumber);
+        const desc = formatFundingType(p.fundingType, p.billingNumber, p.partialNo);
         events.push({ type: 'blue', msg: desc + ' billing period added', sub: p.month + ' ' + p.year + ' — ' + formatPeso(p.monthlyBudget || 0), ts: p.createdAt });
     });
 
@@ -1061,7 +1061,7 @@ function populateBilling() {
     }
 
     tbody.innerHTML = currentProjects.map((p, idx) => {
-        const desc     = formatFundingType(p.fundingType, p.billingNumber);
+        const desc     = formatFundingType(p.fundingType, p.billingNumber, p.partialNo);
         const period   = (p.month || '') + (p.year ? ' ' + p.year : '');
         const amount   = parseFloat(p.monthlyBudget) || 0;
         const typeTag  = fundingTypeTag(p.fundingType);
@@ -1087,7 +1087,7 @@ function buildNotifications() {
     // Overdue billing — computed locally from project data
     currentProjects.forEach(p => {
         if (p.paymentStatus === 'overdue') {
-            _notifications.push({ type:'amber', msg: formatFundingType(p.fundingType, p.billingNumber) + ' payment is overdue', time: formatTimestamp(p.createdAt), read: false });
+            _notifications.push({ type:'amber', msg: formatFundingType(p.fundingType, p.billingNumber, p.partialNo) + ' payment is overdue', time: formatTimestamp(p.createdAt), read: false });
         }
     });
 }
@@ -1769,9 +1769,9 @@ function formatDateStr(s) {
     if (isNaN(d)) return s;
     return d.toLocaleDateString('en-PH', { month:'long', day:'numeric', year:'numeric' });
 }
-function formatFundingType(type, billingNumber) {
+function formatFundingType(type, billingNumber, partialNo) {
     switch (type) {
-        case 'downpayment':   return 'Downpayment';
+        case 'downpayment':   return pfDownpaymentName({ partialNo });   // js/project-finance.js
         case 'mobilization':  return 'Mobilization';
         case 'final':         return 'Final Payment';
         case 'progress':      return 'Progress Billing' + (billingNumber ? ' #' + billingNumber : '');

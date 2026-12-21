@@ -37,6 +37,7 @@
     const NOT_PREPARED = 'Could not prepare the billing request. Please refresh and try again.';
     const NOT_PAID = 'This payment is not marked paid, so there is nothing to acknowledge.';
     const NEEDS_0116 = 'Acknowledgement Receipts in Project Management need database update 0116 applied first.';
+    const NEEDS_0141 = 'Recording the payment method needs database update 0141 applied first.';
     // Where this browser keeps each project's client company for the Billing Request.
     const COMPANY_KEY_PREFIX = 'dacs.billingRequest.company.pm.';
 
@@ -102,7 +103,7 @@
         // .line is positioned so the printed name sits on top of the e-signature's lower edge.
         + '.sigs{display:grid;grid-template-columns:minmax(0,320px);justify-content:center;text-align:center}.line{position:relative;border-bottom:1px solid #17251d;height:48px;box-sizing:border-box;padding-bottom:3px;display:flex;align-items:flex-end;justify-content:center;font-weight:700}.cap{display:flex;justify-content:space-between;font-size:11px;color:#6b7280;margin-top:6px}'
         + '.foot{margin-top:28px;padding-top:10px;border-top:1px solid #e8ece9;display:flex;justify-content:space-between;font-size:10px;color:#9ca3af}'
-        // The letterhead: the company name in words, no logo (see REQUEST_COMPANY).
+        // The letterhead: the company name in words, no logo (see requestPageHTML's `from`).
         + '.lh{display:flex;align-items:center;justify-content:space-between;gap:18px;padding-bottom:14px;border-bottom:3px solid #1a5c3a;margin-bottom:22px}'
         + '.lh-name{font-size:20px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#17251d}'
         + '.lh-doc{text-align:right;flex-shrink:0}.lh-title{font-size:13px;font-weight:700;color:#1a5c3a;text-transform:uppercase;letter-spacing:.05em}';
@@ -110,7 +111,10 @@
     // CV Builders, not DAC'S. So the page carries no DAC'S logo, name or tagline, and
     // does not use the DAC'S letterhead (dacsPrintHeader) or the Invoice defaults'
     // Business name (still DAC'S, and still used by the Acknowledgement Receipts).
-    const REQUEST_COMPANY = 'CV Builders';
+    // Since 15 Dec 2026 the owner may pick LACECS instead ("Billing from" in the percentage
+    // window): its name heads the page and its own BDO card prints. The list, and each
+    // company's card, live in js/billing-receipts.js (requestFrom); CV Builders is the default.
+    const FROM_KEY_PREFIX = 'dacs.billingRequest.from.pm.';
     // Tighter on paper than on screen, so the whole request fits one A4 sheet.
     // Used by Print / Save PDF and, scoped to body.pdf, by Download PDF.
     const PAPER = '.parties{margin-top:12px}.lead{margin-top:10px}.req{margin-top:10px;padding:10px 14px}.sec{margin-top:12px}table{margin-top:4px}'
@@ -147,13 +151,17 @@
         const clientEmail = project.client_name && project.client_email ? project.client_email : '';
         // Under the client's name: the company typed in the percentage window, else the email.
         const clientSub = String(request.company == null ? '' : request.company).trim() || clientEmail;
-        const letterhead = '<div class="lh"><div class="lh-name">' + esc(REQUEST_COMPANY) + '</div>'
+        // Who the request is from: the letterhead, the footer and the BDO card all follow it.
+        const from = BR().requestFrom(request.from);
+        const isDefaultFrom = from === BR().requestFrom();
+        const letterhead = '<div class="lh"><div class="lh-name">' + esc(from.name) + '</div>'
             + '<div class="lh-doc"><div class="lh-title">Billing Request</div></div></div>';
-        const payBox = BR().requestPayBoxHTML();
+        const payBox = BR().requestPayBoxHTML(from.name);
         const sign = BR().requestSignHTML();
         // From 4 payments on, one line each (Payment details takes room), so up to 8 still fit one A4 sheet.
         const css = pageCSS(rows.length > 3);
-        const fileName = ['Billing Request', project.name || ref].filter(Boolean).join(' - ');
+        // Another company's request is saved under its own name, so the two files never clash.
+        const fileName = ['Billing Request', project.name || ref, isDefaultFrom ? '' : from.name].filter(Boolean).join(' - ');
         const when = (p) => [BR().formatDate(p.date), p.reference ? 'Ref. ' + p.reference : ''].filter(Boolean).join(' · ');
         const body = rows.length
             ? rows.map((p, i) => '<tr><td class="no">' + String(i + 1).padStart(2, '0') + '</td><th scope="row">Payment received<small>'
@@ -177,14 +185,17 @@
             + payBox
             + '<div class="spacer"></div>'
             + '<div class="sigs"><div><div class="eb">Prepared by</div>' + sign + '<div class="line">' + esc(request.preparedBy || '') + '</div><div class="cap"><span>Signature over printed name</span><span>Date</span></div></div></div>'
-            + '<div class="foot"><span>' + esc(REQUEST_COMPANY) + ' · Billing Request</span><span>Generated ' + esc(now.toLocaleString('en-PH')) + '</span></div>'
+            + '<div class="foot"><span>' + esc(from.name) + ' · Billing Request</span><span>Generated ' + esc(now.toLocaleString('en-PH')) + '</span></div>'
             + '</div>' + BR().downloadPdfScript(fileName) + '</body></html>';
     }
 
     function refusalText(error) {
         const text = String((error && error.message) || error || '');
         if (/\bNOT_PAID\b/.test(text)) return NOT_PAID;
-        if (/_described\b/.test(text)) return BR().refusalText(error);   // 0118 not applied: said by the shared text
+        // 0141 / 0118 / 0138 not applied: before the pmar_ test below, or a missing
+        // pmar_*_method or pmar_*_paid_via would read as 0116.
+        if (/_method\b/.test(text)) return NEEDS_0141;
+        if (/_described\b|_paid_via\b/.test(text)) return BR().refusalText(error);
         if ((error && error.code === 'PGRST202') || /\bpmar_[a-z_]+|pm_billing_rec|proof_url/.test(text)) return NEEDS_0116;
         return BR().refusalText(error);
     }
@@ -214,21 +225,27 @@
     const actions = {
         state: (projectId) => rpc('pmar_state', { p_project: projectId }),
         // description (0118): the item line the owner typed. The 5th argument is Project
-        // Control's payment date, which Project Management never asks for.
-        issue(popup, paymentId, receivedFrom, receivedBy, _payment, description) {
+        // Control's payment date, which Project Management never asks for. paidVia (0141):
+        // null when the payment has its method (the server prints it), else the one-time pick,
+        // which the server saves on the payment.
+        issue(popup, paymentId, receivedFrom, receivedBy, _payment, description, paidVia) {
             return guarded(popup, async () => {
                 const args = { p_payment: paymentId, p_received_from: receivedFrom, p_received_by: receivedBy };
-                const receipt = description !== undefined
+                const receipt = paidVia !== undefined
+                    ? await rpc('pmar_issue_method', { ...args, p_description: description, p_method: paidVia })
+                    : description !== undefined
                     ? await rpc('pmar_issue_described', { ...args, p_description: description })
                     : await rpc('pmar_issue', args);
                 writeDoc(popup, BR().receiptHTML(receipt));
                 return receipt;
             });
         },
-        reissue(popup, receiptId, reason, receivedFrom, receivedBy, _payment, description) {
+        reissue(popup, receiptId, reason, receivedFrom, receivedBy, _payment, description, paidVia) {
             return guarded(popup, async () => {
                 const args = { p_receipt: receiptId, p_reason: reason, p_received_from: receivedFrom, p_received_by: receivedBy };
-                const receipt = description !== undefined
+                const receipt = paidVia !== undefined
+                    ? await rpc('pmar_reissue_method', { ...args, p_description: description, p_method: paidVia })
+                    : description !== undefined
                     ? await rpc('pmar_reissue_described', { ...args, p_description: description })
                     : await rpc('pmar_reissue', args);
                 writeDoc(popup, BR().receiptHTML(receipt));
@@ -237,6 +254,12 @@
         },
     };
 
+    // 0141: the payment's saved method ('' when it has none), for the receipt window.
+    async function paymentMethod(plan) {
+        const method = await rpc('pmar_payment_method', { p_payment: plan.period.id });
+        return method || '';
+    }
+
     const OPS = {
         issue: (...args) => actions.issue(...args),
         reissue: (...args) => actions.reissue(...args),
@@ -244,6 +267,8 @@
         noAmountText: 'This payment is no longer marked paid, so no new receipt can be issued.',
         // 0118: the Description box starts with the payment's own line, which the owner may change.
         autoLine: (plan) => plan.period ? plan.period.label : '',
+        // 0141: Paid via comes from the payment (Project Control has none of this).
+        paidVia: { method: (plan) => paymentMethod(plan) },
     };
 
     function notify(message) {
@@ -265,7 +290,7 @@
     }
 
     // Runs inside the click that confirmed the percentage, so the browser allows the window.
-    async function printRequest(projectId, percent, preparedBy, company) {
+    async function printRequest(projectId, percent, preparedBy, company, from) {
         if (!isOwner()) return;
         const popup = root.open('', '_blank');
         if (!popup) { root.alert('Please allow pop-ups to open the billing request.'); return; }
@@ -277,7 +302,7 @@
             const budget = num(fresh && fresh.project && fresh.project.budget);
             if (!(budget > 0)) throw new Error('The project has no Project Budget.');
             if (popup.closed) return;
-            writeDoc(popup, requestPageHTML(fresh, { percent, amount: BR().requestAmount(budget, percent), preparedBy, company, now: new Date() }));
+            writeDoc(popup, requestPageHTML(fresh, { percent, amount: BR().requestAmount(budget, percent), preparedBy, company, from, now: new Date() }));
         } catch (error) {
             popup.close();
             root.alert(NOT_PREPARED);
@@ -299,10 +324,12 @@
             contractLabel: 'Project Budget', allocatedLabel: 'Total received so far', showRemaining: true, warning: requestWarning,
             // The client's company, remembered in this browser for this project (never saved on the server).
             companyKey: COMPANY_KEY_PREFIX + projectId,
-            onContinue: (percent, preparedBy, company) => printRequest(projectId, percent, preparedBy, company),
+            // Who the request is from (CV Builders or LACECS), remembered the same way.
+            fromKey: FROM_KEY_PREFIX + projectId,
+            onContinue: (percent, preparedBy, company, from) => printRequest(projectId, percent, preparedBy, company, from),
         });
     }
 
     root.PMBillingDocs = { paidAmount, isPaidRow, planFor, requestWarning, requestPageHTML, refusalText, actions,
-        openReceipt, openBillingRequest };
+        openReceipt, openBillingRequest, paymentMethod };
 })(typeof window !== 'undefined' ? window : globalThis);

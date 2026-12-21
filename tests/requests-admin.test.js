@@ -176,6 +176,13 @@ test('eventText covers every 0085 and 0086 event kind', () => {
   eq(ra.eventText({ kind: 'something_new', detail: {} }), 'something_new');
 });
 
+test('eventText: a request the office typed in for a worker (0136) says so', () => {
+  eq(ra.eventText({ kind: 'submitted', detail: { entered_for: 'x', entered_for_name: 'Juan dela Cruz' } }), 'Entered this request for Juan dela Cruz');
+  eq(ra.eventText({ kind: 'submitted', detail: { entered_for: 'x' } }), 'Entered this request for the worker');
+  eq(ra.eventText({ kind: 'submitted', detail: { lines: 2 } }), 'Sent the request');
+  eq(ra.eventText({ kind: 'submitted' }), 'Sent the request');
+});
+
 test('errorMessage maps every 0086 and 0090 code and never matches a code inside another', () => {
   const codes = ['OFFICE_ONLY', 'NOT_FOUND', 'LINE_CLOSED', 'REDUCTION_PENDING', 'NOTHING_PENDING', 'ALREADY_RESOLVED', 'BAD_QUANTITY',
     'REASON_REQUIRED', 'BAD_CATALOG_ITEM', 'BAD_BATCH', 'BAD_DATES', 'ARRANGED', 'NOT_A_TEAM_LEADER', 'NOT_IN_TEAM', 'DUPLICATE_ITEM',
@@ -304,8 +311,9 @@ test('Item history is wired into the Requests section', () => {
   const core = html.indexOf('js/requests-admin-core.js'), hist = html.indexOf('js/requests-admin-history.js');
   ok(core > 0 && hist > core, 'the history script loads after the core');
   // requests-admin.css changed again by the Requests Queue update (PR #48, 25 Nov 2026), then by Work Readiness (29 Nov 2026),
-  // then by the video-layout Scopes page (1 Dec 2026).
-  ok(html.includes('css/requests-admin.css?v=20261210a') && html.includes('js/requests-admin-history.js?v=20261116b'), 'cache-busted');
+  // then by the video-layout Scopes page (1 Dec 2026), then by the New request form (0136, 14 Dec 2026),
+  // then by the New request pop-up's new look (15 Dec 2026).
+  ok(html.includes('css/requests-admin.css?v=20261215a') && html.includes('js/requests-admin-history.js?v=20261116b'), 'cache-busted');
   const start = nav.indexOf("id: 'requests'");
   const block = nav.slice(start, nav.indexOf(']', start));
   ok(block.includes("{ view: 'reqHistory'"), 'PRIMARY_NAV Requests lists reqHistory');
@@ -467,7 +475,8 @@ test('requestNextStep: a button only for exactly one existing next step', () => 
 test('Queue cards carry the next step; the pop-up closes cleanly', () => {
   const q = src('js/requests-admin-queue.js');
   ok(/RA\.requestNextStep\(r, today\)/.test(q) && /nextLabel:/.test(q), 'rowOf asks the core');
-  ok(/onClose: \(\) => \{[^}]*ui\.selectedId = null/.test(q), 'closing forgets the request');
+  // 0136: onClose learns which item closed, to reload after the New request form.
+  ok(/onClose: \((was)?\) => \{[^}]*ui\.selectedId = null/.test(q), 'closing forgets the request');
   ok(/onSelect: \(id, panel, opts\)/.test(q) && /start: opts && opts\.start \?/.test(q), 'start passed to the item');
   ok(/toolbar: batchSelect\(\)/.test(q) && /showing:/.test(q), 'toolbar and showing');
   for (const s of ['What the labels on a request mean', 'Needed soonest first.', 'A reduction or an offline edit is waiting for your decision.',
@@ -480,7 +489,7 @@ test('Queue keeps everything it had (v5)', () => {
   for (const s of ['Request queue', 'urgent first, then by weekly batch', 'Change batch dates',
     'Requests received after the cutoff go to the next week.', 'Showing the newest 300 requests',
     'All weekly batches', 'Search worker, project, item…', 'Clear filters', 'Closed',
-    'No open requests. New ones appear here as soon as a worker sends them.', 'No closed requests yet.',
+    'No open requests. New ones appear here as soon as a worker sends them, or when the office enters one.', 'No closed requests yet.',
     'Needed soonest first', 'Waiting on the office', 'Nothing left to arrange', 'This week', 'OVERDUE'])
     ok(q.includes(s), 'missing: ' + s);
   ok(q.includes('SplitView.render('), 'drawn by the shared frame');
