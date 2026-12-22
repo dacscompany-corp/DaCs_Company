@@ -327,6 +327,12 @@ Profit   = Earned − Spent
   Acknowledgement Receipt too (`bar_issue_recorded` / `bar_reissue_recorded`; nothing recorded = no Payment Via, never
   Settings' account; receipts already issued never change). Only the `bpPay*` functions in
   `js/expenses-module.js` save them. Spec: `docs/superpowers/specs/2026-12-20-billing-payment-details-design.md`.
+  A reference typed in Add / Edit that another billing of the same project already holds stops the save
+  (`_bpPayDupe`, owner, 21 Dec 2026): it is the one guard against entering a payment twice, since a month may now hold
+  two progress billings (as it may two downpayments); Mobilization and Final Payment stay one a month.
+  A progress billing's number is chosen in the **Billing #** box (Add / Edit, owner 21 Dec 2026; staff too, it is a
+  name): another number moves only the ones in the way by one, after the billing itself is saved
+  (`pfPlaceProgressBilling`, `js/project-finance.js`). Nothing renumbers on its own; shared numbers are still only flagged.
   A project's second and later downpayments are named **Partial Downpayment 1, 2, …** by date order
   (`pfNumberDownpayments`, `js/project-finance.js`; receipts: `bar_period_name`, the same rule). Worked out, never stored;
   the owner's "Make this one the Downpayment" is `downpayment_first_at` (0145). Never edit `created_at` to reorder them: the

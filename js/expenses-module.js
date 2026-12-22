@@ -1143,6 +1143,8 @@ function openEditProjectModal(projectId) {
     _bpPayOpen('editProject', _bpPayMap[p.id]);
     const firstBox = document.getElementById('editProjectFirst');
     if (firstBox) firstBox.checked = false;
+    const numberBox = document.getElementById('editProjectNumber');
+    if (numberBox) numberBox.value = '';   // refilled with this billing's own number
     onEditFundingTypeChange();
     openExpModal('editProjectModal');
 }
@@ -1293,6 +1295,21 @@ function _bpPayNeedsUpdate(err) {
     return /payment_(method|bank|reference|receipt_path)/.test(String((err && err.message) || err || ''))
         ? 'Saving payment details needs database update 0143 applied first.' : '';
 }
+// A bank reference names one transfer, so the same one on two billings of a project is one payment
+// entered twice. Returns why the save stops, else ''. Only a reference typed here is checked (one
+// saved before is left alone), and only for owner accounts, who alone hold the saved ones. This
+// replaced "one progress billing a month", which also stopped a real second payment (owner, 21 Dec 2026).
+function _bpPayDupe(mode, folderId, selfId) {
+    const s = _bpPay[mode];
+    if (!s || !_pcIsOwner()) return '';
+    const norm = (v) => String(v || '').replace(/\s+/g, '').toLowerCase();
+    const ref = norm(_bpPayEl(mode, 'Ref')?.value);
+    if (!ref || ref === norm(s.saved.reference)) return '';
+    const other = expProjects.find(p => p.id !== selfId && p.folderId === (folderId || null)
+        && p.fundingType !== 'president' && norm(_bpPayMap[p.id] && _bpPayMap[p.id].reference) === ref);
+    return other ? 'This reference number is already on ' + _pcFundingLabel(other) + ' (' + other.month + ' ' + other.year
+        + ') of this project, so this payment is already recorded. To change it, edit that billing.' : '';
+}
 
 // The amount box's label, shared by Add and Edit billing period.
 // No "(₱)" here — the field carries its own peso glyph.
@@ -1344,6 +1361,52 @@ function _bpFirstPatch(mode) {
 function _bpFirstNeedsUpdate(err) {
     return /downpayment_first_at/.test(String(err?.message || '')) ? 'Choosing the Downpayment needs database update 0145 first.' : '';
 }
+// ── Progress billing number (owner, 21 Dec 2026) ─────────────────────────
+// The Billing # box in both windows, on a Progress Billing only. It starts at the next number (Add) or the
+// billing's own (Edit). Another number moves the ones in the way (pfPlaceProgressBilling), and the note under the
+// box says which before anything is saved. A number is a name, not money, so staff see it too.
+function _bpNumberPlace(mode) {
+    const add = mode === 'createProject';
+    const selfId = add ? null : document.getElementById('editProjectId').value;
+    const own = add ? null : expProjects.find(p => p.id === selfId);
+    return pfPlaceProgressBilling(expProjects, add ? _pendingFolderId : own && own.folderId, selfId,
+        document.getElementById(mode + 'Number')?.value);
+}
+function _bpNumberText(place) {
+    if (place.error) return place.error;
+    const moves = place.changes.map(c => '#' + c.from + (c.month ? ' (' + [c.month, c.year].filter(Boolean).join(' ') + ')' : '') + ' becomes #' + c.to);
+    return 'This will be Progress Billing #' + place.number + (moves.length ? '. Saving also changes ' + moves.join(', ') + '.' : '');
+}
+// fill: the window just opened or the choice changed, so an empty box takes the suggested number.
+// Typing never refills it, so the box can be cleared and retyped.
+window.bpNumberChanged = function (mode, fill) {
+    const add = mode === 'createProject';
+    const on = document.querySelector('input[name="' + (add ? 'fundingType' : 'editFundingType') + '"]:checked')?.value === 'progress';
+    const wrap = document.getElementById(mode + 'NumberWrap'), box = document.getElementById(mode + 'Number');
+    const note = document.getElementById(add ? 'progressBillingHint' : 'editProjectNumberNote');
+    if (wrap) wrap.hidden = !on;
+    if (note) note.style.display = on ? '' : 'none';
+    if (!on) return;
+    let place = _bpNumberPlace(mode);
+    if (fill && box && !String(box.value || '').trim()) { box.value = String(place.next); place = _bpNumberPlace(mode); }
+    if (note) {
+        note.textContent = _bpNumberText(place);
+        if (note.classList) note.classList.toggle('epr-hint--err', !!place.error);
+    }
+};
+// Moves the ones in the way after the billing itself is saved, the furthest first. Never throws: the billing
+// is kept, and one that could not move is named, since it now shares a number (the Billing Periods list flags it).
+async function _bpMoveNumbers(place) {
+    const order = place.changes.slice().sort((a, b) => Math.abs(b.from - place.number) - Math.abs(a.from - place.number));
+    for (const c of order) {
+        try { await db.collection('projects').doc(c.id).update({ billingNumber: c.to }); }
+        catch (err) {
+            return 'Saved, but Progress Billing #' + c.from + (c.month ? ' (' + [c.month, c.year].filter(Boolean).join(' ') + ')' : '')
+                + ' could not change to #' + c.to + ': ' + ((err && err.message) || err) + '. Two billings now share a number: edit one to fix it.';
+        }
+    }
+    return '';
+}
 function onEditFundingTypeChange() {
     const sel = document.querySelector('input[name="editFundingType"]:checked');
     const type = sel ? sel.value : 'mobilization';
@@ -1355,6 +1418,7 @@ function onEditFundingTypeChange() {
     if (input) input.required      = !isPresident;
     if (label) label.textContent = _FUNDING_AMOUNT_LABELS[type] || 'Total monthly budget';
     window.bpNameDownpayment('editProject');
+    window.bpNumberChanged('editProject', true);
     pcRenderBillingPreview('editProject');
 }
 
@@ -1397,6 +1461,13 @@ async function handleEditProject(e) {
             return;
         }
     }
+    const sameRef = !isPresident && _bpPayDupe('editProject', previous && previous.folderId, id);
+    if (sameRef) { _bpPayError('editProject', sameRef); return; }
+    // A progress billing's number: sent only when it changes (or the billing becomes one).
+    const place = funding === 'progress' ? _bpNumberPlace('editProject') : null;
+    if (place && place.error) { showExpNotif(place.error, 'error'); return; }
+    const numberPatch = place && (previous?.fundingType !== 'progress' || place.number !== Number(previous.billingNumber))
+        ? { billingNumber: place.number } : {};
 
     try {
         showExpLoading('editProjectBtn', true);
@@ -1415,8 +1486,10 @@ async function handleEditProject(e) {
         // is how all six readers already decide it. A second copy could drift
         // out of step with the funding type it duplicates.
         await db.collection('projects').doc(id).update({
-            month, year, fundingType: funding, ..._bpFirstPatch('editProject')
+            month, year, fundingType: funding, ...numberPatch, ..._bpFirstPatch('editProject')
         });
+        // Right after its own number, so a later failure here cannot leave two billings sharing one.
+        const moveError = place ? await _bpMoveNumbers(place) : '';
         // Update confidential fund allocated in the owner-only collection.
         if (window.currentUserRole !== 'staff') {
             await db.collection('projectBudgets').doc(id)
@@ -1433,7 +1506,8 @@ async function handleEditProject(e) {
                 await pcSaveAllocationAdjustment(id, requestedPolicy, reason);
             }
         }
-        showExpNotif('Project updated! ✓', 'success');
+        if (moveError) showExpNotif(moveError, 'error');
+        else showExpNotif('Project updated! ✓', 'success');
         closeExpModal('editProjectModal');
     } catch(err) {
         console.error('handleEditProject:', err);
@@ -2615,6 +2689,8 @@ function openCreateMonthModal(folderId, defaultFundingType) {
     const label  = document.getElementById('createProjectFolderLabel');
     if (label) label.textContent = folder ? folder.name : '';
     document.getElementById('createProjectForm').reset();
+    const numberBox = document.getElementById('createProjectNumber');
+    if (numberBox) numberBox.value = '';   // refilled with the next number when Progress is chosen
     _bpPayOpen('createProject', null);
     if (defaultFundingType) {
         const radio = document.querySelector(`input[name="fundingType"][value="${defaultFundingType}"]`);
@@ -2701,24 +2777,13 @@ function onFundingTypeChange() {
     const budgetGroup = document.getElementById('projBudgetGroup');
     const budgetLabel = document.getElementById('projBudgetLabel');
     const budgetInput = document.getElementById('projBudget');
-    const hint        = document.getElementById('progressBillingHint');
 
     if (budgetGroup) budgetGroup.style.display = isCover ? 'none' : '';
     if (budgetInput) { budgetInput.required = !isCover; if (isCover) budgetInput.value = ''; }
 
     if (budgetLabel) budgetLabel.textContent = _FUNDING_AMOUNT_LABELS[val] || 'Amount';
     window.bpNameDownpayment('createProject');
-
-    if (hint) {
-        if (val === 'progress') {
-            const fid   = _pendingFolderId;
-            const count = expProjects.filter(p => p.folderId === (fid || null) && p.fundingType === 'progress').length;
-            hint.textContent = 'This will be Progress Billing #' + (count + 1);
-            hint.style.display = '';
-        } else {
-            hint.style.display = 'none';
-        }
-    }
+    window.bpNumberChanged('createProject', true);   // the Billing # box and "This will be Progress Billing #N"
     pcRenderBillingPreview('createProject');
 }
 
@@ -2733,14 +2798,17 @@ async function handleCreateProject(e) {
     if (!month || !year) return;
     if (!isPresident && (isNaN(budget) || budget < 0)) return;
 
-    // Auto-number progress billings
-    let billingNumber = null;
-    if (fundingType === 'progress') {
-        billingNumber = expProjects.filter(p => p.folderId === (folderId || null) && p.fundingType === 'progress').length + 1;
-    }
+    // A progress billing's number: the Billing # box, the next one when left as it is.
+    const place = fundingType === 'progress' ? _bpNumberPlace('createProject') : null;
+    if (place && place.error) { showExpNotif(place.error, 'error'); return; }
+    const billingNumber = place ? place.number : null;
 
-    // A client may pay two parts of a downpayment in one month, and each part has its own name.
-    const dupe = fundingType !== 'downpayment' && expProjects.find(p =>
+    const sameRef = !isPresident && _bpPayDupe('createProject', folderId);
+    if (sameRef) { _bpPayError('createProject', sameRef); return; }
+
+    // A client may pay two parts of a downpayment, or two progress billings, in one month: each has its
+    // own name or number. Mobilization and Final Payment stay one a month.
+    const dupe = fundingType !== 'downpayment' && fundingType !== 'progress' && expProjects.find(p =>
         p.month === month && p.year === year && p.folderId === (folderId || null)
         && p.fundingType === fundingType
     );
@@ -2773,8 +2841,12 @@ async function handleCreateProject(e) {
             createdBudget = true;
             if (!isPresident) await _pcInsertInitialAllocation(ref.id, pcFolderPolicy(folderId));
         }
+        // Only once the billing is fully saved (a failure above deletes it again), so the others never move
+        // to make room for a billing that is not there. Never throws.
+        const moveError = place ? await _bpMoveNumbers(place) : '';
         if (folderId) _expandedFolders.add(folderId);
-        showExpNotif('Billing period added!', 'success');
+        if (moveError) showExpNotif(moveError, 'error');
+        else showExpNotif('Billing period added!', 'success');
         document.getElementById('createProjectForm').reset();
         _pendingFolderId = null;
         closeExpModal('createProjectModal');

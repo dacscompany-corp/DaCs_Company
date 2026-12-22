@@ -27,6 +27,11 @@ The billing's card then shows "Paid via Bank Transfer (BDO) · Ref. 123" and **V
 - The photo is uploaded first; if that fails, nothing is saved. Only changed fields are sent, so a billing saved
   without them works the same before and after 0142.
 - Replacing or removing a photo leaves the old file in storage (files are not deleted from the screens).
+- **Same reference twice (added 21 Dec 2026, owner).** A reference number typed in Add or Edit that another billing
+  of the same project already holds stops the save, naming that billing, before the photo is uploaded. Spaces and
+  letter case are ignored; another project's billings and Cover periods do not count; a reference saved before is
+  not re-checked. It replaced "one progress billing a month" (De Leon's October ₱190,000 was being entered a second
+  time), so a month may now hold two progress billings. A billing saved with no reference is not checked.
 
 ## Not included
 

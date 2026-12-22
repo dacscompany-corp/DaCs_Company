@@ -12,6 +12,9 @@
 - Both windows (Add and Edit billing period) show the name on the Downpayment choice and on the amount box, and the name
   follows the month and year typed. Adding an earlier downpayment makes that one the first, and the others move up by one.
 - A project can have **two downpayments in the same month**. Every other billing type still refuses a second one.
+  *(Changed 21 Dec 2026, owner: two **progress billings** may share a month too, numbered #N as always. Mobilization and
+  Final Payment still refuse a second one. A reference number already on another billing of the project now stops the
+  save instead; see the billing payment details spec.)*
 - The same name shows on the billing cards, the overview, the pickers, the printed report, the Billing Request and the
   client's page. With 0144 it also shows on Proof of Payments and on new Acknowledgement Receipts.
 

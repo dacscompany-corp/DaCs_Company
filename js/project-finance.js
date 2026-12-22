@@ -276,7 +276,8 @@
   }
 
   // Client billing periods of one project that share a billing number > 0.
-  // Flagged for reconciliation only — nothing is ever renumbered.
+  // Flagged for reconciliation only — nothing renumbers on its own; the owner fixes one with the
+  // Billing # box in Edit billing period (pfPlaceProgressBilling).
   function pfDuplicateBillingNumbers(periods) {
     const groups = new Map();
     (periods || []).forEach(p => {
@@ -336,6 +337,36 @@
     return n > 0 ? 'Partial Downpayment ' + n : 'Downpayment';
   }
 
+  // A progress billing's number, chosen in Add / Edit billing period (owner, 21 Dec 2026), for a payment entered
+  // out of the order it was paid. The ones in the way move by one toward the free place — later ones up for a new
+  // or earlier number, earlier ones down for a later number — and stop at the first free number, so nothing else
+  // moves. A gap or a shared number elsewhere is left as it is (pfDuplicateBillingNumbers flags those). Blank keeps
+  // the billing's own number (Edit) or takes the next one (Add). The number is a name and the order same-month
+  // billings fund purchases in (0096); never an amount. Returns { number, next, upper, changes, error }.
+  function pfPlaceProgressBilling(periods, folderId, selfId, wanted) {
+    const list = periods || [], folder = folderId || null;
+    const self = selfId ? list.find(p => p.id === selfId) : null;
+    const others = list.filter(p => p !== self && (p.folderId || null) === folder && p.fundingType === 'progress');
+    const num = p => Number(p.billingNumber) > 0 ? Number(p.billingNumber) : 0;
+    const old = self && self.fundingType === 'progress' ? num(self) : 0;
+    const top = others.reduce((m, p) => Math.max(m, num(p)), 0), total = others.length + 1;
+    const next = old || Math.max(top + 1, total);
+    const upper = old ? Math.max(top, old, total) : next;
+    const typed = String(wanted == null ? '' : wanted).trim();
+    const number = typed === '' ? next : Number(typed);
+    if (!Number.isInteger(number) || number < 1 || number > upper) {
+      return { number: null, next, upper, changes: [], error: 'Choose a billing number from 1 to ' + upper + '.' };
+    }
+    const changes = [], step = old && number > old ? -1 : 1;
+    for (let at = number; at !== old; at += step) {
+      const inWay = others.filter(p => num(p) === at);
+      if (!inWay.length) break;
+      inWay.forEach(p => changes.push({ id: p.id, month: p.month || '', year: p.year || '', from: at, to: at + step }));
+    }
+    changes.sort((a, b) => a.from - b.from || String(a.id).localeCompare(String(b.id)));
+    return { number, next, upper, changes, error: '' };
+  }
+
   const api = {
     PF_LABELS,
     PF_BOQ_STALE_DAYS,
@@ -351,7 +382,8 @@
     pfDuplicateBillingNumbers,
     pfDuplicateText,
     pfNumberDownpayments,
-    pfDownpaymentName
+    pfDownpaymentName,
+    pfPlaceProgressBilling
   };
   Object.keys(api).forEach(key => { root[key] = api[key]; });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

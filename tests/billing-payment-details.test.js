@@ -27,6 +27,7 @@ const CODE = [
   cut(exp, 'function openEditProjectModal', '// ════════════════════════════════════════════════════════════\n// SELECT PROJECT'),
   cut(exp, 'function openCreateMonthModal', 'window.onFillFromPaymentRequest'),
   cut(exp, 'function onFundingTypeChange', '// ════════════════════════════════════════════════════════════\n// FOLDER CRUD'),
+  cut(exp, 'function _pcFundingLabel', 'function _pcPrintFundingSummary'),
 ].join('\n');
 
 function page(opts = {}) {
@@ -259,6 +260,50 @@ const SAVED = 'billingReceipts/' + OWNER + '/2026-10/aaaaaaaa-aaaa-4aaa-8aaa-aaa
     eq([['bank_transfer', 'BDO'], ['bank_transfer', ''], ['gcash', ''], ['', '']].map((a) => w.bpPayMethodLabel(...a)), ['Bank Transfer (BDO)', 'Bank Transfer', 'GCash', '']);
     eq(w.bpPaymentOf({ paymentMethod: 'bank_transfer', paymentBank: 'BPI' }), { method: 'bank_transfer', bank: 'BPI', reference: '', receiptPath: '' });
     assert.equal(w.bpPaymentOf({ monthlyBudget: 5 }), null);
+  });
+
+  // The same bank reference twice in one project is one payment entered twice (owner, 21 Dec 2026:
+  // it replaced "one progress billing a month", which stopped De Leon's real October re-entry).
+  const OCT = { id: 'g1', folderId: 'f', month: 'October', year: 2026, fundingType: 'progress', billingNumber: 1, monthlyBudget: 190000 };
+  const BPI = { method: 'bank_transfer', bank: 'BPI', reference: '1628110822153', receiptPath: SAVED };
+  const TAKEN = 'This reference number is already on Progress Billing #1 (October 2026) of this project, so this payment is already recorded. To change it, edit that billing.';
+  await test('R1 Add: a reference already on a billing of this project stops the save before the photo is stored', async () => {
+    const p = page({ projects: [OCT], saved: { g1: BPI } });
+    p.ctx.openCreateMonthModal('f');
+    p.pick('createProject', 'bank_transfer'); p.bank('createProject', 'BPI');
+    p.el('createProjectPayRef').value = ' 1628 1108 22153 '; p.photo('createProject');
+    await p.add();
+    eq([p.log.writes, p.log.uploads, p.log.closed], [[], [], []]);
+    assert.deepEqual([p.el('createProjectPayErr').hidden, p.el('createProjectPayErr').textContent], [false, TAKEN], 'spaces and letter case do not hide it');
+    p.el('createProjectPayRef').value = '1628110822999';
+    await p.add();
+    assert.equal(p.log.writes.filter((x) => x[0] === 'add').length, 1, 'a new reference saves');
+  });
+  await test('R2 another project\'s reference, a Cover period\'s, or a staff save are not stopped', async () => {
+    const p = page({ projects: [{ ...OCT, folderId: 'other' }, { ...OCT, id: 'c1', fundingType: 'president' }], saved: { g1: BPI, c1: BPI } });
+    p.ctx.openCreateMonthModal('f');
+    p.el('createProjectPayRef').value = '1628110822153';
+    await p.add();
+    assert.equal(p.log.writes.filter((x) => x[0] === 'add').length, 1);
+    const s = page({ role: 'staff', projects: [OCT], saved: { g1: BPI } });
+    s.ctx.openCreateMonthModal('f');
+    s.el('createProjectPayRef').value = '1628110822153';
+    await s.add();
+    assert.equal(s.log.writes.filter((x) => x[0] === 'add').length, 1);
+  });
+  await test('R3 Edit: typing another billing\'s reference stops it; a reference saved before still saves', async () => {
+    const p = page({ projects: [PERIOD, OCT], saved: { p1: full, g1: BPI } });
+    p.ctx._pcAllocationMap.p1 = { directPct: 70, indirectPct: 20, targetMarginPct: 10 };
+    p.ctx.openEditProjectModal('p1');
+    p.el('editProjectPayRef').value = '1628110822153';
+    await p.save();
+    eq(p.log.writes, []);
+    assert.equal(p.el('editProjectPayErr').textContent, TAKEN);
+    const q = page({ projects: [PERIOD, OCT], saved: { p1: BPI, g1: BPI } });
+    q.ctx._pcAllocationMap.p1 = { directPct: 70, indirectPct: 20, targetMarginPct: 10 };
+    q.ctx.openEditProjectModal('p1');
+    await q.save();
+    eq(q.budget(), { userId: OWNER, monthlyBudget: 50000 }, 'not typed here, so not checked');
   });
 
   await test('S1 staff never see the fields, and nothing they do sends one', async () => {

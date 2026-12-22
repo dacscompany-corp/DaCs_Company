@@ -2783,21 +2783,24 @@ window.pmWsSwitchTo = function(id) {
 // True when the Daily Expenses builder holds lines (or a half-typed line) that
 // differ from the saved bill for the selected day.
 let _pmWeekLoadedSig = null;
+let _pmWeekLoadedFor = null;     // project whose saved bills loaded OK; null = not loaded / failed
 function _pmWeekSig(entries) {
     return JSON.stringify((entries || []).map(e => [
         e.type, e.details || '', Number(e.amount) || 0, Number(e.days) || 0, Number(e.qty) || 0,
         e.unit || '', e.category || '', e.contractId || '', (e.receipts || []).length,
     ]));
 }
+function _pmWeekHasTypedLine() {
+    return _pmWeekStagedReceipts.length > 0 || ['pm-week-details', 'pm-week-amount'].some(id => {
+        const el = document.getElementById(id);
+        return el && String(el.value || '').trim() !== '';
+    });
+}
 function _pmWeekHasUnsaved() {
     const panel = document.getElementById('ws-panel-week');
     // (A past bill opened read-only keeps the draft underneath, so it counts too.)
     if (!panel || !panel.classList.contains('active')) return false;
-    const typed = ['pm-week-details', 'pm-week-amount'].some(id => {
-        const el = document.getElementById(id);
-        return el && String(el.value || '').trim() !== '';
-    });
-    if (typed || _pmWeekStagedReceipts.length) return true;
+    if (_pmWeekHasTypedLine()) return true;
     return _pmWeekLoadedSig !== null && _pmWeekSig(_pmWeekEntries) !== _pmWeekLoadedSig;
 }
 
@@ -3446,6 +3449,8 @@ async function _pmLoadWeekBuilder() {
         return;
     }
     _pmWeekViewDay = null;            // always land on the editable builder
+    const loadingFor = _pmActiveProject.id;
+    _pmWeekLoadedFor = null;
     if (!_pmWeekDate) _pmWeekDate = _pmToday();
     try {
         const snap = await db.collection('constructionProjects')
@@ -3454,6 +3459,7 @@ async function _pmLoadWeekBuilder() {
             .orderBy('weekEndingDate', 'desc')
             .get();
         _pmWeekBills = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        _pmWeekLoadedFor = loadingFor;
     } catch(e) {
         console.warn('PM week load:', e.message);
         _pmWeekBills = [];
@@ -3926,7 +3932,7 @@ function _pmWeekRenderEntries() {
     const host = document.getElementById('pm-week-entries');
     if (!host) return;
     if (!_pmWeekEntries.length) {
-        host.innerHTML = '<div class="pmw-empty-box">Nothing logged yet — add your first labor or materials cost above.</div>';
+        host.innerHTML = '<div class="pmw-empty-box">Nothing logged yet — add a cost above, or save the bill with no expenses.</div>';
         return;
     }
     const f = _pmWeekViewFilter;
@@ -4127,7 +4133,8 @@ function _pmWeekRenderReadonly(bill) {
         first = false; shown++;
     });
     if (entries.length && !shown) html += '<div class="pmw-empty-box">No entries in this view.</div>';
-    if (!entries.length) {  // legacy bill without an entries[] array
+    if (!entries.length) {  // legacy bill without an entries[] array, or a day with no expenses
+        if (!grand) html += '<div class="pmw-empty-box">No expenses for this day.</div>';
         if (bill.labor)     { html += _pmWeekGroupHead('labor', null, Number(bill.labor) || 0, false) + `<div class="pmw-entry ro" style="border-left:3px solid #157a52;"><div class="pmw-entry-main"><div class="pmw-entry-details">Labor total</div></div><span class="pmw-entry-amt num">${_pmPeso(bill.labor)}</span></div>`; }
         if (bill.materials) { html += _pmWeekGroupHead('materials', null, Number(bill.materials) || 0, !!bill.labor) + `<div class="pmw-entry ro" style="border-left:3px solid #5b6b7e;"><div class="pmw-entry-main"><div class="pmw-entry-details">Materials total</div></div><span class="pmw-entry-amt num">${_pmPeso(bill.materials)}</span></div>`; }
     }
@@ -4690,7 +4697,17 @@ window.pmCatSOA = function(type, nameFilter) {
 
 window.pmWeekSave = async function() {
     if (!_pmActiveProject) { alert('Please select a client project first.'); return; }
-    if (!_pmWeekEntries.length) { alert('Add at least one labor or materials line first.'); return; }
+    // A day with no expenses is a valid ₱0 bill. Only two things stop an empty save:
+    if (!_pmWeekEntries.length) {
+        // bills not loaded: the day may already have one, and this would add a second.
+        if (_pmWeekLoadedFor !== _pmActiveProject.id) {
+            alert('The saved bills have not loaded yet. Please refresh the page and try again.'); return;
+        }
+        // a typed line that was never added would be lost.
+        if (_pmWeekHasTypedLine()) {
+            alert('You have an entry that is not added yet. Click "+ Add to bill" first, or clear it to save with no expenses.'); return;
+        }
+    }
     const btn = document.getElementById('pm-week-save-btn');
     // Normalize every entry to a receipts[] of { file, dataUrl, url } so old and new
     // lines share one upload path.

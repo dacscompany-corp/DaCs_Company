@@ -79,7 +79,7 @@ const names = (list) => Object.fromEntries(PF.pfNumberDownpayments(list).map((p)
       _pendingFolderId: null, _expandedFolders: new Set(), _bpPayMap: {}, _bpPayOpen() {}, _bpPayPatch: async () => ({}), _uid: () => 'u',
       _pcPrepareEditProjectAllocation() {}, pcRenderBillingPreview() {}, pcFolderPolicy: () => ({}), _pcInsertInitialAllocation: async () => {}, _pcIsOwner: () => true,
       openExpModal() {}, closeExpModal() {}, showExpLoading() {}, showExpNotif: (t, k) => notes.push([k, t]), selectProject() {},
-      pcSaveAllocationAdjustment: async () => {}, _pcAllocationChanged: () => false, _pcAllocationMap: { a: {}, b: {} }, _bpPayNeedsUpdate: () => '', _bpPayError() {},
+      pcSaveAllocationAdjustment: async () => {}, _pcAllocationChanged: () => false, _pcAllocationMap: { a: {}, b: {} }, _bpPayNeedsUpdate: () => '', _bpPayError() {}, _bpPayDupe: () => '',
       firebase: { firestore: { FieldValue: { serverTimestamp: () => 'now' } } },
       db: { collection: (t) => ({ add: async (d) => { adds.push([t, d]); return { id: 'new' }; }, doc: (id) => ({ set: async (d) => { sets.push([t, id, d]); }, update: async (d) => { if (fail.update) throw new Error(fail.update); sets.push([t, id, d]); }, delete: async () => {} }) }) },
       document: { getElementById: (id) => (/^pmPr/.test(id) ? null : el(id)), querySelector(q) {
@@ -122,8 +122,9 @@ const names = (list) => Object.fromEntries(PF.pfNumberDownpayments(list).map((p)
     p.ctx.openEditProjectModal('m');
     eq(p.shown('editProject'), ['Partial Downpayment 2', 'Another part of the downpayment', 'Mobilization amount']);
   });
-  await test('two downpayments can share a month; every other billing type still refuses a second one', async () => {
-    const p = page([dp('a', 'July', 2026, at('2026-07-01')), { id: 'm', folderId: 'f', fundingType: 'mobilization', month: 'July', year: 2026 }]);
+  await test('two downpayments, or two progress billings, can share a month; Mobilization and Final Payment still refuse a second one', async () => {
+    const p = page([dp('a', 'July', 2026, at('2026-07-01')), { id: 'm', folderId: 'f', fundingType: 'mobilization', month: 'July', year: 2026 },
+      { id: 'g', folderId: 'f', fundingType: 'progress', billingNumber: 1, month: 'July', year: 2026 }, { id: 'z', folderId: 'f', fundingType: 'final', month: 'July', year: 2026 }]);
     const add = async (type) => {
       p.ctx.openCreateMonthModal('f', type);
       p.el('projMonth').value = 'July'; p.el('projYear').value = '2026'; p.el('projBudget').value = '50,000';
@@ -135,6 +136,11 @@ const names = (list) => Object.fromEntries(PF.pfNumberDownpayments(list).map((p)
     const before = p.adds.length;
     await add('mobilization');
     eq([p.adds.length - before, p.notes[p.notes.length - 1]], [0, ['error', 'July 2026 already has a mobilization period in this folder.']]);
+    await add('final');
+    eq([p.adds.length - before, p.notes[p.notes.length - 1]], [0, ['error', 'July 2026 already has a final period in this folder.']]);
+    await add('progress');
+    const prog = p.adds.filter(([t]) => t === 'projects').pop()[1];
+    eq([p.adds.length - before > 0, prog.fundingType, prog.month, prog.billingNumber], [true, 'progress', 'July', 2], 'the second one this month is Progress Billing #2');
   });
   const sept = () => [dp('a', 'September', 2026, at('2026-09-01'), { monthlyBudget: 185000 }), dp('b', 'September', 2026, at('2026-12-19'), { monthlyBudget: 50000 })];
   await test('Edit: ticking "Make this one the Downpayment" swaps the two names, and only the choice is saved', async () => {
