@@ -784,6 +784,7 @@ function openOverheadModal() {
     }
     _ovhdPopulateProjectSelects();
     _ovhdSetupPettyCash(null);
+    window.InputtedBy && InputtedBy.mark('overheadExpenseForm', null, 'prepend');   // 0147
     modal.classList.add('active');
 }
 
@@ -820,6 +821,7 @@ function openOverheadEditModal(id) {
     _ovhdReceiptPending = [];
     _ovhdRenderReceiptList();
     _ovhdSetupPettyCash(ex.pettyCashBy || null);
+    window.InputtedBy && InputtedBy.mark('overheadExpenseForm', ex, 'prepend');   // 0147
     modal.classList.add('active');
 }
 

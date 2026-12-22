@@ -1146,6 +1146,7 @@ function openEditProjectModal(projectId) {
     const numberBox = document.getElementById('editProjectNumber');
     if (numberBox) numberBox.value = '';   // refilled with this billing's own number
     onEditFundingTypeChange();
+    window.InputtedBy && InputtedBy.mark('editProjectForm', p, 'prepend');   // 0147
     openExpModal('editProjectModal');
 }
 
@@ -2950,6 +2951,7 @@ function openEditFolderModal(id) {
         _pcSetPolicyInputs('editFolder', pcFolderPolicy(id));
         pcRenderPolicyTotal('editFolder');
     }
+    window.InputtedBy && InputtedBy.mark('editFolderForm', f, 'prepend');   // 0147
     openExpModal('editFolderModal');
 }
 
@@ -5462,6 +5464,7 @@ async function openEditExpenseModal(id) {
         if (el) el.value = '';
     });
 
+    window.InputtedBy && InputtedBy.mark(document.querySelector('#editExpenseModal .aec-hd-sub'), e);   // 0147
     openExpModal('editExpenseModal');
     window.AddExpenseUI && window.AddExpenseUI.opened('editExpenseModal');   // buttons + summary for this expense
     if (_canSupplier) _expLoadSuppliers();
@@ -5683,6 +5686,7 @@ async function openEditPayrollModal(id) {
     const imgs = p.receiptImages?.length ? p.receiptImages : (p.receiptURL ? [p.receiptURL] : []);
     _editPayKept = [...imgs];
     _renderEditPayGrid();
+    window.InputtedBy && InputtedBy.mark(document.querySelector('#editPayrollModal .apr-hd-sub'), p);   // 0147
     openExpModal('editPayrollModal');
 }
 
@@ -9676,6 +9680,7 @@ function lcOpenNew(category) {
     const t = document.getElementById('lcModalTitle'); if (t) t.textContent = os ? 'New Out Source Contract' : 'New Labor Contract';
     lcApplyCategoryMode(os ? 'outsource' : 'labor');
     lcWorksPopulate(null);                 // resets to Single job, empty works
+    window.InputtedBy && InputtedBy.mark('laborContractForm', null, 'prepend');   // 0147: a new contract has none yet
     lcFillWorkerDatalist();
     openExpModal('laborContractModal');
     lcAgrPopulate(null);
@@ -9698,6 +9703,7 @@ function lcOpenEdit(id) {
     lcApplyCategoryMode(os ? 'outsource' : 'labor');
     lcWorksPopulate(c);                    // opens in whichever shape it was saved as
     lcFillWorkerDatalist();
+    window.InputtedBy && InputtedBy.mark('laborContractForm', c, 'prepend');   // 0147
     openExpModal('laborContractModal');
     lcAgrPopulate(c);
     // Linked Labor (0113): the reason box, and daily↔fixed locked once signed or paid.

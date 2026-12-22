@@ -2964,6 +2964,7 @@ window.pmOpenProjectModal = function() {
     document.getElementById('pmProjectFeePct').value     = '15';
     ['err-pmProjectClientName','err-pmProjectName'].forEach(_pmClearErr);
     _pmShareOpenForm(null);
+    _pmInputtedBy('pmProjectModalTitle', null);   // 0147
     document.getElementById('pmProjectModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
 };
@@ -2990,6 +2991,7 @@ window.pmEditProject = function(p) {
     _pmRenderTermsPdfState();
     ['err-pmProjectClientName','err-pmProjectName'].forEach(_pmClearErr);
     _pmShareOpenForm(p.id);
+    _pmInputtedBy('pmProjectModalTitle', p);   // 0147
     document.getElementById('pmProjectModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
 };
@@ -3318,6 +3320,7 @@ window.pmOpenWeeklyModal = function() {
     document.getElementById('pm-calc-fee').textContent   = '₱0.00';
     document.getElementById('pm-calc-total').textContent = '₱0.00';
     ['err-pmWeeklyDate','err-pmWeeklyLabor','err-pmWeeklyMaterials'].forEach(_pmClearErr);
+    _pmInputtedBy('pmWeeklyModalTitle', null);   // 0147
     document.getElementById('pmWeeklyModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
 };
@@ -3331,6 +3334,7 @@ window.pmEditWeeklyEntry = function(entry) {
     document.getElementById('pmWeeklyNotes').value         = entry.notes   || '';
     pmWeeklyCompute();
     ['err-pmWeeklyDate','err-pmWeeklyLabor','err-pmWeeklyMaterials'].forEach(_pmClearErr);
+    _pmInputtedBy('pmWeeklyModalTitle', entry);   // 0147
     document.getElementById('pmWeeklyModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
 };
@@ -3504,6 +3508,8 @@ function _pmWeekSyncDraft() {
         _pmWeekEntries = [];
     }
     _pmWeekLoadedSig = _pmWeekSig(_pmWeekEntries);   // "unsaved" = differs from this
+    // 0147: who entered this day's bill (none for a day not saved yet).
+    if (window.InputtedBy) InputtedBy.mark(document.querySelector('#ws-panel-week .pmw-pagehead-sub'), bill || null);
     _pmSet('pm-week-date', _pmFriLabel(_pmWeekDate));
     const saveBtn = document.getElementById('pm-week-save-btn');
     if (saveBtn) saveBtn.textContent = _pmWeekEditingId ? 'Update daily bill' : 'Save & send to client →';
@@ -4940,6 +4946,7 @@ window.pmOpenAddItemModal = function() {
     document.getElementById('pmAddItemEst').value   = '';
     document.getElementById('pmAddItemNotes').value = '';
     ['err-pmAddItemName','err-pmAddItemQty'].forEach(_pmClearErr);
+    _pmInputtedBy('pmAddItemTitle', null);   // 0147
     document.getElementById('pmAddItemModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
 };
@@ -4952,6 +4959,7 @@ window.pmEditProcItem = function(item) {
     document.getElementById('pmAddItemEst').value   = item.estPrice || '';
     document.getElementById('pmAddItemNotes').value = item.notes || '';
     ['err-pmAddItemName','err-pmAddItemQty'].forEach(_pmClearErr);
+    _pmInputtedBy('pmAddItemTitle', item);   // 0147
     document.getElementById('pmAddItemModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
 };
@@ -5227,6 +5235,7 @@ window.pmOpenMilestoneModal = function() {
     document.getElementById('pmMilestoneDate').value   = '';
     document.getElementById('pmMilestoneDesc').value   = '';
     ['err-pmMilestoneName','err-pmMilestoneOrder'].forEach(_pmClearErr);
+    _pmInputtedBy('pmMilestoneTitle', null);   // 0147
     document.getElementById('pmMilestoneModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
 };
@@ -5241,6 +5250,7 @@ window.pmEditMilestone = function(m) {
     document.getElementById('pmMilestoneDate').value   = m.plannedDate || '';
     document.getElementById('pmMilestoneDesc').value   = m.description || '';
     ['err-pmMilestoneName','err-pmMilestoneOrder'].forEach(_pmClearErr);
+    _pmInputtedBy('pmMilestoneTitle', m);   // 0147
     document.getElementById('pmMilestoneModal').style.display = 'flex';
     if (window.lucide) lucide.createIcons();
 };
@@ -7201,6 +7211,15 @@ async function _pmNotifyClientSelfPay(r, approved, reason) {
 // ══════════════════════════════════════════════════════════
 // Utilities
 // ══════════════════════════════════════════════════════════
+// 0147 "Inputted By": who entered the record (stamped by the database), first line of the
+// pop-up's body. null (a New form) removes it.
+function _pmInputtedBy(titleId, doc) {
+    const t = document.getElementById(titleId);
+    const head = t && t.closest('.pm-modal-header');
+    const body = head && head.nextElementSibling;
+    if (body && window.InputtedBy) InputtedBy.mark(body, doc || null, 'prepend');
+}
+
 window.pmCloseModal = function(id) {
     const el = document.getElementById(id);
     if (el) el.style.display = 'none';
@@ -8181,6 +8200,7 @@ window.pmLcOpenNew = function() {
     _pmWorksPopulate(null);                // resets to Single job, empty works
     _pmLcAgrPopulate(null);
     _pmPopulateContractPicker();
+    _pmInputtedBy('pmLcModalTitle', null);   // 0147
     document.getElementById('pmLaborContractModal').style.display = 'flex';
 };
 window.pmLcOpenEdit = function(id) {
@@ -8196,6 +8216,7 @@ window.pmLcOpenEdit = function(id) {
     _pmWorksPopulate(c);                   // opens in whichever shape it was saved as
     _pmLcAgrPopulate(c);
     _pmPopulateContractPicker();
+    _pmInputtedBy('pmLcModalTitle', c);   // 0147
     document.getElementById('pmLaborContractModal').style.display = 'flex';
 };
 window.pmLcSave = async function(e) {
@@ -8976,6 +8997,7 @@ window.pmOcOpenNew = function() {
     _pmOcShapePopulate(null);          // resets to Agreed total, cap box shown
     _pmOcAgrPopulate(null);            // clear any PDF left picked by the last open
     _pmPopulateOutsourcePicker();
+    _pmInputtedBy('pmOcModalTitle', null);   // 0147
     document.getElementById('pmOutsourceContractModal').style.display = 'flex';
 };
 window.pmOcOpenEdit = function(id) {
@@ -8990,6 +9012,7 @@ window.pmOcOpenEdit = function(id) {
     _pmOcShapePopulate(c);             // opens in whichever shape it was saved as
     _pmOcAgrPopulate(c);               // show the signed PDF this vendor already has
     _pmPopulateOutsourcePicker();
+    _pmInputtedBy('pmOcModalTitle', c);   // 0147
     document.getElementById('pmOutsourceContractModal').style.display = 'flex';
 };
 window.pmOcSave = async function(e) {

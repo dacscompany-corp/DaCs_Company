@@ -28,6 +28,7 @@ folders put the `construction_projects.id` in the **second path segment**
 - `userId` = the **owner's** Firebase UID. Staff write the owner's UID (via `ownerUid` indirection), so owner + staff share one dataset.
 - `clientEmail` / `clientUid` = link to a customer; client read access is **email-matched**.
 - `createdAt` / `updatedAt` = `serverTimestamp()` unless noted.
+- `inputtedBy` / `inputtedByName` / `inputtedAt` (migration 0147, "Inputted By") = the account that **created** the row, its full name at that moment, and when. Set **only by the database** (trigger `trg_inputted_by` → `stamp_inputted_by()`, from `auth.uid()`) on the 32 tables listed in `0147_inputted_by.sql` (Project Control, PM, invoices, quotations, reimbursements, warranty draws, requests, inventory); an UPDATE copies the original back, so another person's edit never changes it. The shim never sends them (`INPUTTED_FIELDS`). Null = saved before 0147 or by the system; shown as "Not recorded" (`js/inputted-by.js`). A label only — no peso, staff see it.
 
 ---
 

@@ -6,8 +6,8 @@
 one-offs — that habit is why `0020_schema_drift_catchup.sql`, `0025` and the drift they
 capture exist. Write the migration, apply the migration, commit the migration.
 
-- **Next number = highest existing + 1** (**0147** — highest on disk is
-  `0146_receipt_recorded_payment.sql`; **0138** was reserved by the receipt Paid via plan and applied after 0139/0140). Sort the folder before you pick; don't
+- **Next number = highest existing + 1** (**0148** — highest on disk is
+  `0147_inputted_by.sql`; **0138** was reserved by the receipt Paid via plan and applied after 0139/0140). Sort the folder before you pick; don't
   trust this line if it looks stale. Duplicate numbers are how we got into trouble. **0109** (WorkMate Stage 4) was reserved before 0110 and is applied live after it.
 - **`0075` and `0076` are TAKEN but not on `main`.** They belong to the abandoned
   project cost-plan branch (`project_cost_plans`, then its `%` columns) and **both

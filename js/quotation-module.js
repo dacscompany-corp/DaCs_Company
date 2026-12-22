@@ -949,7 +949,7 @@
             </div>
         </div>
 
-        ${qtBand('Document info', "Client, project, and everything that prints in the sheet header")}
+        ${qtBand('Document info', "Client, project, and everything that prints in the sheet header")}${q.id && window.InputtedBy ? InputtedBy.html(q) : ''}
         <div class="qt-split">
             <div class="qt-stack">
                 <div class="qt-panel">

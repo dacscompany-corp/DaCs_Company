@@ -45,6 +45,7 @@ const code = [
   slice('function fieldToCol(', '\n') + '\n',
   slice('const SERVER_TS', '\n') + '\n',
   slice('function tsToISO(', '\n}') + '\n}',
+  slice('const INPUTTED_FIELDS', '\n') + '\n',   // toRow skips the server-owned Inputted By fields (0147)
   slice('function toRow(cfg, data)', '// row (snake) → doc data'),
   'class Query { constructor(cfg, ctx) { this.cfg = cfg; this.ctx = ctx; } }',
   'class DocRef { constructor(cfg, id, ctx, pre) { this.cfg = cfg; this.id = id; this.ctx = ctx; this._pre = pre; } }',
