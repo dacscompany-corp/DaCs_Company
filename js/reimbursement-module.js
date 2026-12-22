@@ -421,6 +421,7 @@
         document.getElementById('rbEditingId').value = r ? r.id : '';
         _rbSet('rbFormTitle', r ? 'Edit Reimbursement' : 'New Reimbursement');
         _rbSet('rbFormRef', r ? _rbEsc(r.refNo || '') : _rbEsc(_rbNextRefNo()));
+        if (window.InputtedBy) InputtedBy.mark('rbFormRef', r || null);   // 0147: who entered it
 
         const set = (fid, v) => { const el = document.getElementById(fid); if (el) el.value = v == null ? '' : v; };
         set('rbFolderId',        r ? (r.folderId || '') : '');
@@ -679,6 +680,7 @@
             + line('Latest remark', _rbEsc(r.remarks || '—'))
 
             + '<div class="rb-d-section">Record</div>'
+            + (window.InputtedBy ? line('Inputted By', _rbEsc(InputtedBy.text(r))) : '')   // 0147
             + line('Created', _rbEsc(_rbTs(r.createdAt)) + (r.createdBy ? ' · ' + _rbEsc(String(r.createdBy).split('@')[0]) : ''))
             + line('Last updated', _rbEsc(_rbTs(r.updatedAt)))
 

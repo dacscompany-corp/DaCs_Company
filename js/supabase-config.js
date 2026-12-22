@@ -181,6 +181,11 @@ function buildReverse(cfg) {
   if (cfg.rename) for (const k in cfg.rename) rev[cfg.rename[k]] = k;
   return rev;
 }
+// "Inputted By" (0147): who entered a row and when. The DATABASE sets these on
+// insert (trigger, from the signed-in account) and keeps them on every update, so
+// the browser never sends them: a doc read and saved back cannot overwrite the
+// original inputter, and a table without the columns never sees them.
+const INPUTTED_FIELDS = { inputtedBy: 'inputted_by', inputtedByName: 'inputted_by_name', inputtedAt: 'inputted_at' };
 // doc data (camel) → row (snake), converting ts/json/sentinels
 function toRow(cfg, data) {
   if (cfg.kv) return null; // handled specially by caller
@@ -191,7 +196,7 @@ function toRow(cfg, data) {
     const row = {};
     const blob = {};
     for (const k in data) {
-      if (k === 'id') continue;
+      if (k === 'id' || k in INPUTTED_FIELDS) continue;
       let v = data[k];
       if (tsSet.has(k)) { row[camelToSnake(k)] = tsToISO(v); continue; }
       if (v === SERVER_TS) v = new Date().toISOString();
@@ -203,6 +208,7 @@ function toRow(cfg, data) {
   const row = {};
   for (const k in data) {
     if (cfg.children && cfg.children[k]) continue;           // children handled separately
+    if (k in INPUTTED_FIELDS) continue;                      // server-owned (0147)
     const col = fieldToCol(cfg, k);
     let v = data[k];
     if (tsSet.has(k)) v = tsToISO(v);
@@ -221,6 +227,7 @@ function fromRow(cfg, row) {
       const col = camelToSnake(f);
       if (col in row) out[f] = wrapTs(row[col]);
     }
+    for (const f in INPUTTED_FIELDS) if (INPUTTED_FIELDS[f] in row) out[f] = row[INPUTTED_FIELDS[f]];
     return out;
   }
   const rev = buildReverse(cfg);

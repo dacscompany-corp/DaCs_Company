@@ -1080,6 +1080,7 @@
 
         _wfText('wfDrawTitle', e ? 'Edit what you spent' : 'Record money spent');
         _wfText('wfDrawRef', e ? (e.refNo || '') : _wfNextRefNo('WF', _wfExp));
+        if (window.InputtedBy) InputtedBy.mark('wfDrawRef', e);   // 0147: who entered it
 
         const set = (elId, v) => { const el = document.getElementById(elId); if (el) el.value = v; };
         set('wfExpDescription', e ? (e.description || '') : '');

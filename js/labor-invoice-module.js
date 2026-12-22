@@ -358,7 +358,7 @@
             <button class="inv-btn inv-btn-ghost" onclick="window.labInvBackToList()">
                 <i data-lucide="arrow-left" style="width:15px;height:15px;"></i> Back
             </button>
-            <h2 class="inv-page-title" style="margin:0;">${isEdit ? 'Edit Labor Invoice' : 'New Labor Invoice'}</h2>
+            <div><h2 class="inv-page-title" style="margin:0;">${isEdit ? 'Edit Labor Invoice' : 'New Labor Invoice'}</h2>${isEdit && window.InputtedBy ? InputtedBy.html(inv) : ''}</div>
             <div class="inv-header-actions">
                 ${isEdit ? `<button class="inv-btn inv-btn-outline" onclick="window.labInvPrint('${inv.id}')">
                     <i data-lucide="printer" style="width:15px;height:15px;"></i> Print
