@@ -2869,7 +2869,10 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
       h("div", { className: "ovx-head" },
         h("div", { className: "ovx-head-text" },
           h("div", { className: "ovx-eyebrow" }, ["Overhead", project && project.name, project && project.code].filter(Boolean).join(" · ")),
-          h("h2", { id: "ovhdDrillTitle", className: "ovx-title" }, editingId ? "Edit Overhead Expense" : "Add Overhead Expense")),
+          h("h2", { id: "ovhdDrillTitle", className: "ovx-title" }, editingId ? "Edit Overhead Expense" : "Add Overhead Expense"),
+          // 0147: who entered it — the database stamps it; a label only, no peso.
+          editingId && window.InputtedBy ? h("div", { className: "dacs-inputted-by", style: { fontSize: 12, color: "#6b7280", marginTop: 4 } },
+            h("span", { style: { fontWeight: 600, color: "#4b5563" } }, "Inputted By: "), InputtedBy.text(overheadTx.find((x) => x.id === editingId))) : null),
         h("button", { type: "button", className: "ovx-x", "aria-label": "Close", title: "Close", onClick: closeModal }, ovxIcon(OVX_X))),
       h("div", { className: "ovx-body" },
         // Free text + suggestions for the category. The old "Indirect Support
@@ -4766,7 +4769,7 @@ function PortalApp() {
   // ALL-TIME overhead and report a nonsense margin.
   const overheadRowsTx = React.useMemo(() => filterByPeriod(overheadRows, period), [overheadRows, period]);
   const overheadTx = React.useMemo(
-    () => overheadRowsTx.map((e) => ({ id: e.id, folderId: e.folderId, billingPeriodId: e.billingPeriodId || null, history: e.history, category: e.category || "Uncategorized", amount: Number(e.amount) || 0, date: (e.date || "").toString().slice(0, 10), description: e.description || "", receiptImages: Array.isArray(e.receiptImages) ? e.receiptImages : null, receiptUrl: e.receiptUrl || "", pettyCashBy: e.pettyCashBy || null })).sort((a, b) => (b.date || "").localeCompare(a.date || "")),
+    () => overheadRowsTx.map((e) => ({ id: e.id, folderId: e.folderId, billingPeriodId: e.billingPeriodId || null, history: e.history, category: e.category || "Uncategorized", amount: Number(e.amount) || 0, date: (e.date || "").toString().slice(0, 10), description: e.description || "", receiptImages: Array.isArray(e.receiptImages) ? e.receiptImages : null, inputtedBy: e.inputtedBy || null, inputtedByName: e.inputtedByName || null, inputtedAt: e.inputtedAt || null, receiptUrl: e.receiptUrl || "", pettyCashBy: e.pettyCashBy || null })).sort((a, b) => (b.date || "").localeCompare(a.date || "")),
     [overheadRowsTx]
   );
   const childFolders = React.useMemo(

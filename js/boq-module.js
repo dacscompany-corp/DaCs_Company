@@ -205,6 +205,10 @@
                         <span class="ov-folder-card__stat-label">Last Updated</span>
                         <span class="ov-folder-card__stat-value">${updatedStr || '—'}</span>
                     </div>
+                    ${hasDoc && window.InputtedBy ? `<div class="ov-folder-card__stat-row">
+                        <span class="ov-folder-card__stat-label">Inputted By</span>
+                        <span class="ov-folder-card__stat-value">${escHtml(InputtedBy.text(doc))}</span>
+                    </div>` : ''}
                 </div>
                 <button class="ov-folder-card__view-btn" style="margin-top:1.1rem;" onclick="event.stopPropagation();boqSelectFolder('${f.id}')">
                     ${hasDoc ? 'Open Report' : 'Create Report'} &rarr;

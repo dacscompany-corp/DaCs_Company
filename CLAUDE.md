@@ -26,6 +26,11 @@ Querying one with the other's id silently matches nothing.
 
 **`projects` means "billing period"**, not project.
 
+**"Inputted By" (0147) is the database's to write.** `inputted_by` / `inputted_by_name` / `inputted_at`
+are stamped by trigger from the signed-in account on insert and copied back on every update; the
+shim never sends them (`INPUTTED_FIELDS`). Never write them from JS, never "fix" an old null with a
+guess. A new user-entered table gets the trigger in a new migration; show it with `js/inputted-by.js`.
+
 **Dates:** never `toISOString().slice(0,10)` for a local date key — PH is UTC+8 and it rolls back
 a day. Build from local parts.
 
