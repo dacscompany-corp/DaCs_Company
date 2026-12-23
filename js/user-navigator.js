@@ -38,6 +38,14 @@
     let _easy            = new Set();
     let _easyLoaded      = false;
     const _easyRoles     = ['worker', 'teamLeader'];
+    // Phone alerts switch (0147): uid -> {on, phone}, for the same two roles.
+    // The main owner only; hidden when the list cannot be read.
+    let _alerts          = new Map();
+    let _alertsLoaded    = false;
+    async function _loadAlerts() {
+        _alerts = new Map((await window.PhoneAlerts.companyList() || []).map(a => [a.user_id, a]));
+        _alertsLoaded = true;
+    }
     let _loading         = false;
     let _activeTab       = 'all';
 
@@ -147,6 +155,14 @@
             }
         }
 
+        _alertsLoaded = false;
+        if (window.currentUserRole === 'owner' && window.PhoneAlerts) {
+            try { await _loadAlerts(); } catch (e) {
+                // Before migration 0147, or not the main owner: no switch.
+                console.warn('UserNavigator: Phone alerts switch unavailable —', e.message || e);
+            }
+        }
+
         _loading = false;
         _showLoading(false);
 
@@ -222,6 +238,15 @@
                   : 'Click to give this worker the easy Requests look.'}"
                   onclick="unToggleEasy('${user.uid}', ${isEasy ? 'false' : 'true'})">Easy Requests: ${isEasy ? 'On' : 'Off'}</button>`
             : '';
+        // The Phone alerts switch (0147): main owner only, same rows. Under it, what the phone says.
+        const a = _alerts.get(user.uid) || { on: false };
+        const alertsBtn = (_alertsLoaded && _easyRoles.indexOf(user.role) !== -1)
+            ? `<span class="un-alerts"><button class="un-btn-toggle ${a.on ? 'un-btn-activate' : 'un-btn-deactivate'}" title="${a.on
+                  ? 'Phone alerts: this worker gets Time In and Time Out reminders, and news about tasks and requests. Click to turn off.'
+                  : 'Click to let WorkMate remind this worker to Time In and Time Out, and tell them about tasks and requests.'}"
+                  onclick="unToggleAlerts('${user.uid}', ${a.on ? 'false' : 'true'})">Phone alerts: ${a.on ? 'On' : 'Off'}</button>${
+                  a.on ? `<span class="un-alerts-note">${window.PhoneAlerts.phoneWords(a.phone)}</span>` : ''}</span>`
+            : '';
 
         return `<tr data-uid="${user.uid}">
             <td><div class="un-user-cell">
@@ -245,6 +270,7 @@
                 ${buyerBtn}
                 ${ojtBtn}
                 ${easyBtn}
+                ${alertsBtn}
                 ${toggleBtn}
             </div></td>
         </tr>`;
@@ -298,6 +324,17 @@
             const raw = String((e && e.message) || e || '');
             const code = Object.keys(easyWords).find(k => raw.indexOf(k) !== -1);
             alert('Could not change the Easy Requests switch: ' + (code ? easyWords[code] : raw));
+        }
+    };
+
+    // Turn a worker's Phone alerts on or off (0147, main owner only).
+    window.unToggleAlerts = async function (uid, on) {
+        try {
+            await window.PhoneAlerts.set(uid, !!on);
+            await _loadAlerts();
+            if (typeof window.unFilterUsers === 'function') window.unFilterUsers(); else _renderTable(_allUsers);
+        } catch (e) {
+            alert('Could not change the Phone alerts switch: ' + window.PhoneAlerts.errorText(e));
         }
     };
 

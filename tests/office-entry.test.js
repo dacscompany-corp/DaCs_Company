@@ -252,8 +252,9 @@ test('NR-UI-2 admin.html loads the form after the request view, with fresh cache
   // 20261219a: RA.officeName is shared with Materials Quotation (19 Dec 2026).
   const form = ADMIN.indexOf('<script src="js/requests-admin-new.js?v=20261219a"></script>');
   assert(detail > 0 && form > detail, 'script tag after requests-admin-detail.js');
-  for (const f of ['requests-admin-queue.js', 'requests-admin-core.js', 'split-view.js'])
-    assert(ADMIN.includes('<script src="js/' + f + '?v=20261214a"></script>'), f + ' cache-buster bumped');
+  // requests-admin-queue.js and split-view.js again by Phone alerts (0147, 23 Dec 2026).
+  for (const [f, v] of [['requests-admin-queue.js', '20261223a'], ['requests-admin-core.js', '20261214a'], ['split-view.js', '20261223a']])
+    assert(ADMIN.includes('<script src="js/' + f + '?v=' + v + '"></script>'), f + ' cache-buster bumped');
 });
 
 test('NR-UI-3 one operation id per form; Save is off while saving', () => {

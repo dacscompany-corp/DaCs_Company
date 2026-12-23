@@ -230,8 +230,10 @@
             notice: data.capped ? SV.notice('gold', 'list-filter', 'Showing the newest 300 requests.',
                 'Requests with a reduction or an offline edit to resolve are always included.') : '',
             search: { placeholder: 'Search worker, project, item…', value: ui.text, onInput: text => { ui.text = text; draw({ leaveSelection: true }); } },
-            toolbar: batchSelect(),
+            // Phone alerts (0147): "Alert this device" beside the batch box.
+            toolbar: batchSelect() + (root.PhoneAlerts ? root.PhoneAlerts.deviceSwitchHtml() : ''),
             onToolbar: el => {
+                if (root.PhoneAlerts) root.PhoneAlerts.wireDeviceSwitch(el);
                 el.querySelector('[data-batch]').addEventListener('change', e => { ui.batchId = e.target.value; draw({ leaveSelection: true }); });
             },
             showing: list.length ? 'Showing ' + list.length + ' of ' + inTab.length : '',

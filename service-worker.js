@@ -2,7 +2,7 @@
    Receives the nightly Project Management summary push and shows it.
    Also receives files shared from the Android share sheet (manifest-admin-v2.json
    share_target) and hands them to /share-capture.html via the Cache API.
-   SW_VERSION: 2026-09-23-share-diag2  (bump to force clients to pick up icon/badge changes) */
+   SW_VERSION: 2026-12-23-office-alerts  (bump to force clients to pick up icon/badge changes) */
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -154,7 +154,7 @@ self.addEventListener('push', (event) => {
     requireInteraction: !!data.requireInteraction,
     vibrate:  Array.isArray(data.vibrate) ? data.vibrate : [80],
     actions:  Array.isArray(data.actions) ? data.actions : [],
-    data:     { url: data.url || '/admin.html', pid: data.pid || '', tab: data.tab || 'overview' },
+    data:     { url: data.url || '/admin.html', pid: data.pid || '', tab: data.tab || 'overview', view: data.view || '' },
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
@@ -177,6 +177,7 @@ self.addEventListener('notificationclick', (event) => {
       if (p === targetPath) {
         await c.focus();
         if (d.pid) c.postMessage({ type: 'pm-deeplink', pid: d.pid, tab: d.tab }); // admin deep-link only
+        if (d.view) c.postMessage({ type: 'al-open', view: d.view });                       // office alert (0147)
         return;
       }
     }

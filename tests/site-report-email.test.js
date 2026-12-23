@@ -222,7 +222,8 @@ const item = (over) => Object.assign({
   });
   test('D2 the worker calls it every 5 minutes; every other unknown cron still runs the nightly push', () => {
     const W = read('cloudflare-worker-notify/worker.js');
-    ok(/event\.cron === '\*\/5 \* \* \* \*'\) ctx\.waitUntil\(srEmailRun\(env\)\)/.test(W), 'the 5-minute branch');
+    // Beside the phone and office alerts since 0147; tests/phone-alerts-web.test.js proves neither stops the other.
+    ok(/event\.cron === '\*\/5 \* \* \* \*'\) ctx\.waitUntil\(Promise\.all\(\[srEmailRun\(env\), alRun\(env\)\]\.map\(logged\)\)\)/.test(W), 'the 5-minute branch');
     ok(/else ctx\.waitUntil\(run\(env, false\)\);/.test(W), 'the nightly push stays the default');
     ok(/functions\/v1\/sr-report-email/.test(W) && /Bearer \$\{env\.REPORT_EMAIL_KEY\}/.test(W), 'calls the function with the shared key');
     ok(/job === 'email'/.test(W), '/run?job=email for a manual run');

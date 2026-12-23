@@ -3101,6 +3101,8 @@
         let rows = [], todayCounts, configs, closures, cfg, infos = [], defaultStart = '';
         // The Office (0129): a name and a fence, nothing else. Its fence is read per active office.
         let offices = [];
+        // Phone alerts (0147): the reminder times card; null = not shown.
+        let alerts = null;
         const officeFences = new Map();
         let state = 'loading';
         let errorText = '';
@@ -3182,6 +3184,7 @@
                     .map(([id, label, help]) => ({ id, label, count: counts[id], help })),
                 tab: ATT_SITES_UI.filter,
                 onTab: id => { ATT_SITES_UI.filter = id; draw(); },
+                aside: alerts ? window.PhoneAlerts.settingsCardHtml(alerts) : '',
                 search: { placeholder: 'Search sites', value: ATT_SITES_UI.q, onInput: v => { ATT_SITES_UI.q = v; draw(); } },
                 showing: ATT_SITES_UI.q.trim() ? 'Showing ' + list.length + ' of ' + inTab : '',
                 groups: officeGroups().concat([{ title: offices.length && ATT_SITES_UI.filter === 'all' ? 'Sites' : '', rows: list.map(i => ({
@@ -3197,6 +3200,7 @@
                 })) }]),
                 empty: 'No sites match' + (ATT_SITES_UI.q.trim() ? ' “' + attEsc(ATT_SITES_UI.q.trim()) + '”' : '') + ' in this filter.',
             }));
+            if (alerts) window.PhoneAlerts.wireSettingsCard(container, alerts);
         }
 
         // ── Offices (0129) ──────────────────────────────────────────
@@ -3413,12 +3417,15 @@
         async function load(o) {
             if (!(o && o.refreshPanel)) { state = 'loading'; draw(); }
             try {
-                [rows, todayCounts, configs, closures, cfg, offices] = await Promise.all([
+                [rows, todayCounts, configs, closures, cfg, alerts, offices] = await Promise.all([
                     attLoadAdminProjects(), attWorkersTodayByProject(), attLoadProjectConfigs(),
                     attClosureCounts(),
                     // The company default, so a site with no override can name
                     // the time it actually uses instead of saying "default".
                     attLoadRewardConfig().catch(() => null),
+                    // Not fatal either: before 0147 the page draws without the card.
+                    // Read once per visit: a reload after a site changed keeps times not saved yet.
+                    alerts ? alerts : window.PhoneAlerts ? window.PhoneAlerts.settings().catch(e => { console.warn('attendance: phone alerts failed:', e.message || e); return null; }) : null,
                     // The Offices (0129). Not fatal: sites still draw without them.
                     window.sbClient.rpc('att_office_list').then(r => {
                         if (r.error) throw r.error;

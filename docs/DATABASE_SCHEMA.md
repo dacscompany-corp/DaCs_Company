@@ -1567,3 +1567,28 @@ The main owner gives a worker or team leader a simpler Requests tab in the WorkM
 | `req_easy_company_list()` | `uuid[]` (sorted) of the company's switched-on people, owner / staff only, else `NOT_ADMIN` |
 
 All three: `security definer`, `search_path = public`, revoked from `public` and `anon`, granted to `authenticated`.
+
+## Phone alerts (0147)
+
+WorkMate reminds workers to Time In and Time Out and tells them about tasks and requests; Dacs Web tells the office about new requests and problems. Spec `docs/superpowers/specs/2026-12-22-workmate-phone-alerts-design.md`; test `supabase/tests/al_alerts.pglite.mjs`. Off for everyone until the main owner switches a person on. **No existing function, trigger or table changes**; outside the money model, and no alert carries an amount.
+
+| Table | Columns / rule |
+|---|---|
+| `al_accounts` | `user_id` (pk, cascade), `owner_id`, `set_by`, `set_at`. A row present = alerts are on. Nothing from before `set_at` is ever sent |
+| `al_settings` | One row per company: `in1`, `in2`, `out1`, `out2` (`time`, null = that reminder is off), `days` (ISO weekdays), `paused`. **No row = 08:50, 09:20, 17:30, 20:00, Monday to Friday** (`al_config`) |
+| `al_devices` | One row per phone: `install_id` (pk, a random id WorkMate makes), `user_id`, `owner_id`, `address` (Firebase installation id, unique, null = reminders only), `allowed`, `app_version`, `seen_at`. The last person to sign in has the phone |
+| `al_office_devices` | One row per browser with "Alert this device" on: `user_id`, `owner_id`, `endpoint`, `p256dh`, `auth`. Not `push_subscriptions` (0011), which is per project |
+| `al_queue` | One row per event and person (`unique (source, source_id, user_id)`): `audience` worker/office, `kind` N1-N9 / S1-S3, `target`, `due_at`, `state` waiting/sending/sent/dropped/failed, `why`, `tries`. Rows are deleted after 30 days |
+
+RLS on, **no policies**, all privileges revoked on all five: only the `security definer` functions below touch them.
+
+| Function | Who | What it does |
+|---|---|---|
+| `al_me()` | The worker | `{on, reminders: [{kind, at, day}]}` for 14 days. The phone makes the Time In / Time Out reminders itself. Time In ones only on `al_work_day` (a chosen weekday on which not every open site is closed) |
+| `al_device_save(install, address, allowed, version)`, `al_device_remove(install)` | The signed-in account | This phone. Someone whose switch is off leaves no row |
+| `al_set(user, on)`, `al_settings_save(p)` | **Main owner** | Refusals `NOT_MAIN_OWNER`, `USER_NOT_FOUND`, `ALERTS_ROLE_NOT_ALLOWED`, `BAD_TIMES`, `BAD_DAYS` |
+| `al_company_list()`, `al_settings_get()` | Owner, active staff | `phone` is `ready`, `reminders` (no Firebase address), `off` (not allowed on the phone) or `none`; else `NOT_ADMIN` |
+| `al_office_device_save / _remove / _has` | Owner, active staff | Their own browser |
+| `al_collect()` | `service_role` | Reads the last 24 hours of `wp_events`, `pr_events` and `tl_problems` into `al_queue`; safe to repeat |
+| `al_claim(limit)` / `al_office_claim(limit)` | `service_role` | What is due (Monday to Saturday, 07:00 to 19:00 Manila), **checked again**, one message per person and thing (phones) or per person (office) |
+| `al_done(ids)`, `al_failed(ids, error)`, `al_device_gone(install)`, `al_office_device_gone(id)` | `service_role` | The sender's answers. Retries after 5, 15 and 60 minutes, then `failed` |

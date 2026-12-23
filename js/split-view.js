@@ -335,6 +335,16 @@
         return typeof g !== 'function' || g() !== false;
     }
 
+    // For code that opens another screen by itself (a tapped office alert):
+    // may the open pop-up go? The page's own question decides. A form or a
+    // kept page without one is asked about here, as a click outside spares it.
+    function mayLeave() {
+        if (!pop || pop.hidden) return true;
+        if (guarded()) return mayClose();
+        return !popPanel().querySelector('form.sv-form, [data-sv-keep]') ||
+            root.confirm('Leave this page? What you typed here will be lost.');
+    }
+
     function openPop(key) {
         const p = popEl();
         p.dataset.svKey = key;
@@ -902,6 +912,6 @@
 
     root.SplitView = Object.assign({}, pure, {
         render, panelHtml, page, section, notice, facts, history, pills, form, nextStep, toast, closePop, open: openItem, error, fill, esc, isPhone,
-        lines, lbtn, table, note, guardClose,
+        lines, lbtn, table, note, guardClose, mayLeave,
     });
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -105,12 +105,14 @@ async function _pmEndpointStillUsed(endpoint) {
 }
 
 // The same browser subscription may also carry the Site Daily Report reminder
-// or evening summary (0130). Ask through SiteReportData, the only caller of sr_*.
+// or evening summary (0130), or the office alerts (0147). Ask through
+// SiteReportData and PhoneAlerts, the only callers of sr_* and al_*.
 async function _srEndpointStillUsed(endpoint) {
-    const D = window.SiteReportData;
-    if (!D || typeof D.pushHas !== 'function') return false;
+    const D = window.SiteReportData, A = window.PhoneAlerts;
     try {
-        return !!(await D.pushHas(endpoint, 'summary')) || !!(await D.pushHas(endpoint, 'reminder'));
+        if (D && typeof D.pushHas === 'function' &&
+            (!!(await D.pushHas(endpoint, 'summary')) || !!(await D.pushHas(endpoint, 'reminder')))) return true;
+        return !!(A && await A.deviceHas(endpoint));
     } catch (_) { return true; }  // on error, keep the sub
 }
 

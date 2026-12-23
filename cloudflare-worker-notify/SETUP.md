@@ -96,3 +96,20 @@ One-time setup (each step needs the owner's go-ahead):
 
 Test by hand: `/run?key=YOUR_TRIGGER_KEY&job=email&debug=1` answers with how many were claimed, sent and
 failed. While `GMAIL_APP_PASSWORD` is unset the function takes nothing, so reports wait in the queue.
+
+## Phone and office alerts (0147)
+The same `*/5 * * * *` cron also wakes the `wm-alerts` Edge Function (WorkMate phones, through Firebase) and
+then sends the office's own alerts (new request, problem on site) as web pushes. No new cron, no new
+worker secret: it uses `REPORT_EMAIL_KEY` and the VAPID keys already here. One failing never stops the
+report emails, and the other way round.
+
+One-time setup (each step needs the owner's go-ahead):
+1. Apply migration `0147`, then deploy the function **without** the sign-in check (the shared key protects it):
+   `npx supabase functions deploy wm-alerts --no-verify-jwt`.
+2. `npx wrangler deploy` in this folder. Office alerts work from here on.
+3. For the phones: make the Firebase project, then Firebase › Project settings › Service accounts ›
+   Generate new private key. Paste the whole JSON file into **Supabase › Edge Functions › Secrets** as
+   `FIREBASE_SERVICE_ACCOUNT`, then delete the file. It never goes into chat, the app or git.
+
+Test by hand: `/run?key=YOUR_TRIGGER_KEY&job=alerts&debug=1`. While `FIREBASE_SERVICE_ACCOUNT` is unset the
+answer says so, nothing is sent to phones and the alerts wait (up to 24 hours).

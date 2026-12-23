@@ -66,6 +66,8 @@
     <link rel="stylesheet" href="css/closeout-dialog.css?v=20260803f">
     <!-- Office split-view frame (Attendance / Requests / Work Plan redesign), js/split-view.js -->
     <link rel="stylesheet" href="css/split-view.css?v=20261201b">
+    <!-- Phone alerts (0147), js/phone-alerts.js; after split-view.css, whose folded box it uses. -->
+    <link rel="stylesheet" href="css/phone-alerts.css?v=20261223a">
     <link rel="stylesheet" href="css/weekly-report.css?v=20261123b">
     <!-- Mobile (iOS/Android) responsiveness layer — loads AFTER everything so it overrides module grids at phone widths -->
     <link rel="stylesheet" href="css/admin-mobile.css">
@@ -6050,17 +6052,19 @@
 <script src="js/pc-expense-reports.js?v=20261204a"></script>
 <script src="js/reimbursement-module.js?v=20261213a"></script>
 <script src="js/construction-module.js"></script>
-<script src="js/boq-module.js"></script>
-<script src="js/quotation-module.js"></script>
-<script src="js/attendance-admin.js?v=20261116c"></script>
+<script src="js/boq-module.js?v=20261222a"></script>
+<script src="js/quotation-module.js?v=20261222a"></script>
+<!-- Phone alerts (0147): the only caller of al_*; before every screen that shows a part of it. -->
+<script src="js/phone-alerts.js?v=20261223a"></script>
+<script src="js/attendance-admin.js?v=20261223a"></script>
 <script src="js/app-updates-admin.js?v=20261116c"></script>
 <!-- The shared split-view frame + NavCounts; before every screen that uses it. -->
-<script src="js/split-view.js?v=20261214a"></script>
+<script src="js/split-view.js?v=20261223a"></script>
 <script src="js/weekly-report-data.js?v=20261123b"></script>
 <script src="js/weekly-report-print.js?v=20261123b"></script>
 <script src="js/weekly-report-admin.js?v=20261123b"></script>
 <script src="js/requests-admin-core.js?v=20261214a"></script>
-<script src="js/requests-admin-queue.js?v=20261214a"></script>
+<script src="js/requests-admin-queue.js?v=20261223a"></script>
 <script src="js/requests-admin-detail.js?v=20261214a"></script>
 <script src="js/requests-admin-new.js?v=20261219a"></script>
 <script src="js/requests-admin-setup.js?v=20261129a"></script>
@@ -6095,7 +6099,7 @@
 <script src="js/workplan-admin-task.js?v=20261116b"></script>
 <script src="js/workplan-admin-meetings.js?v=20261116b"></script>
 <script src="js/quotation-print.js"></script>
-<script src="js/user-navigator.js?v=20261219a"></script>
+<script src="js/user-navigator.js?v=20261223a"></script>
 <script src="js/client-accounts.js"></script>
 <script src="js/payment-requests.js"></script>
 <script src="js/invoice-module.js?v=20261126a"></script>
@@ -6108,7 +6112,7 @@
 <script src="js/pm-admin.js?v=20261222a"></script>
 <script src="js/pm-report-print.js?v=20260915a"></script>
 <script src="js/expense-inbox.js"></script>
-<script src="js/push-notify.js"></script>
+<script src="js/push-notify.js?v=20261223a"></script>
 <!-- Warranty Fund loads BEFORE the closeout module: termination-requests.js
      reads window.WF_CONST and calls window.wfRecordCloseout(). Both are
      resolved lazily, so this order is for clarity rather than correctness —

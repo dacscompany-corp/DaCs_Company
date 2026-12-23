@@ -6,8 +6,8 @@
 one-offs — that habit is why `0020_schema_drift_catchup.sql`, `0025` and the drift they
 capture exist. Write the migration, apply the migration, commit the migration.
 
-- **Next number = highest existing + 1** (**0147** — highest on disk is
-  `0146_receipt_recorded_payment.sql`; **0138** was reserved by the receipt Paid via plan and applied after 0139/0140). Sort the folder before you pick; don't
+- **Next number = highest existing + 1** (**0148** — highest on disk is
+  `0147_inputted_by.sql` and `0147_workmate_phone_alerts.sql`, two files made at the same time that share no object; **0138** was reserved by the receipt Paid via plan and applied after 0139/0140). Sort the folder before you pick; don't
   trust this line if it looks stale. Duplicate numbers are how we got into trouble. **0109** (WorkMate Stage 4) was reserved before 0110 and is applied live after it.
 - **`0075` and `0076` are TAKEN but not on `main`.** They belong to the abandoned
   project cost-plan branch (`project_cost_plans`, then its `%` columns) and **both
@@ -35,7 +35,7 @@ each pair was audited 2026-07-12 and filename order is **safe**:
 | **0022 client_terms_pdf / drop_terms_columns** | **Conflicting on purpose** — see below |
 | 0023 agreement_doc_versions / worker_agreement | Independent |
 
-Numbers 0024 onward are unique — no new duplicates since the audit.
+Numbers 0024 onward are unique, except **0147** (`inputted_by` / `workmate_phone_alerts`, 23 Dec 2026): independent, either order.
 
 **There is no 0034.** It was written and withdrawn in the same session (it added a
 column that was reworked before anything shipped). `0035_weekly_bill_overhead.sql`
@@ -277,6 +277,8 @@ file creates the policy only when it is missing, so applying it live changes not
 **0145 (The owner chooses which downpayment is the Downpayment) — LIVE (applied and checked 20 Dec 2026: the function body equals the file; billing periods, amounts, costs and receipts unchanged; owner, 20 Dec 2026: "make it swap"). The De Leon Residence ₱50,000 September billing was marked as the Downpayment the same day, at the owner's request.** File `0145_choose_first_downpayment.sql`. Adds `projects.downpayment_first_at` (null = never chosen) and restates 0144's `bar_period_name` to put the newest choice first, the rest in date order. `created_at` is never edited for this: 0096's funding order reads it to decide which billing of a month a purchase is charged to. Changes no row, amount or issued receipt. **Outside the money model.** Run after 0144. The web code is published separately. Tests: `supabase/tests/partial_downpayments.pglite.mjs`, `tests/partial-downpayments.test.js`. Spec: `docs/superpowers/specs/2026-12-20-partial-downpayments-design.md`.
 
 **0146 (Project Control's receipts print how their own billing was paid) — LIVE (applied and checked 21 Dec 2026, owner approval the same day: the three function bodies' md5 equal the file, security definer, no execute for anon, `bar_new_recorded_receipt` closed to authenticated; the 6 receipts, 66 billing periods, 62 budgets, receipt counters and the other 43 receipt functions unchanged; written and tested 20 Dec 2026).** File `0146_receipt_recorded_payment.sql`. New `bar_issue_recorded` / `bar_reissue_recorded` (0118's, on the private `bar_new_recorded_receipt`) copy the billing's `payment_method` / `payment_bank` onto the receipt instead of Settings' account; nothing recorded saves `{}`. No existing function, table, billing or receipt changes. Run after 0143 and 0145, and **before** publishing the web code that calls it.
+
+**0147 (Phone alerts for WorkMate, and office alerts in Dacs Web) — LIVE (applied and checked 23 Dec 2026, owner approval the same day: rehearsed on live first and rolled back; the 28 function bodies' md5 equal the file, security definer with search_path, no execute for anon, the five tables closed with row level security; every other function, trigger, policy and column unchanged; nobody switched on. Run from the file with the CLI, so it has no row in `schema_migrations`).** The `wm-alerts` Edge Function and the `dacs-notify` worker are live too (same day); Dacs Web is not live yet. File `0147_workmate_phone_alerts.sql`. New `al_*` tables and functions only: the switch per worker and team leader (off for everyone), the company's reminder times, each phone's address, the queue of news about tasks and requests, and the office's own alerts per browser. It reads the `wp_*`, `pr_*`, `tl_*` and attendance tables and changes none of them, no existing function and no policy. No name of a client or project and no amount is ever in an alert. **Outside the money model.** Run after 0137. Order: this file, then the `wm-alerts` Edge Function and the `dacs-notify` worker (`cloudflare-worker-notify/SETUP.md`), then the web code. Tests: `supabase/tests/al_alerts.pglite.mjs`, `supabase/tests/wm_alerts_fcm.mjs`, `tests/phone-alerts-web.test.js`. Spec: `docs/superpowers/specs/2026-12-22-workmate-phone-alerts-design.md`.
 
 Get the truth before relying on this line:
 
