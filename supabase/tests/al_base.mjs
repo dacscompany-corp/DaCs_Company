@@ -2,8 +2,9 @@
 // Phone alerts (0147) on PGlite: minimal copies of the live tables it reads
 // (columns from 0065, 0085, 0093, 0107, 0111, 0129, 0136) and the live
 // helpers it calls, lifted VERBATIM from their migrations. No existing
-// function is changed by 0147, so nothing else is needed. Nothing here talks
-// to the live database.
+// function is changed by 0147, so nothing else is needed. For 0148 also the
+// site report tables and helpers it reads, VERBATIM from 0130. Nothing here
+// talks to the live database.
 // ════════════════════════════════════════════════════════════════════
 import fs from 'node:fs';
 import path from 'node:path';
@@ -15,6 +16,7 @@ const id = (n) => '10000000-0000-4000-8000-' + String(n).padStart(12, '0');
 export const IDS = {
   OWNER: id(1), SUB: id(2), STAFF: id(3), A: id(4), B: id(5), L: id(6), O: id(7), X: id(8),
   OTHER_OWNER: id(9), OUTSIDER: id(10),
+  SV1: id(11), SV2: id(12), OJT_STAFF: id(13),
   SITE1: id(21), SITE2: id(22), PM1: id(23), OTHER_SITE: id(24), TEAM: id(31),
 };
 
@@ -27,6 +29,12 @@ export function alBase(ROOT) {
   const M93 = mig('0093_workmate_my_work.sql');
   const M94 = mig('0094_workmate_work_plan_office.sql');
   const M129 = mig('0129_ojt_office_attendance.sql');
+  const M130 = mig('0130_site_daily_report.sql');
+  const table130 = (n) => {
+    const i = M130.indexOf('create table if not exists ' + n + ' (');
+    if (i < 0) throw new Error('0130 has no table ' + n);
+    return M130.slice(i, M130.indexOf('\n);', i) + 3);
+  };
   const I = IDS;
   return `
 create role anon; create role authenticated; create role service_role;
@@ -42,7 +50,7 @@ alter default privileges in schema public grant all on sequences to anon, authen
 alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
 
 create table profiles (id uuid primary key references auth.users(id) on delete cascade, role text, owner_id uuid,
-  status text default 'active', display_name text, worker_no int, allowed_modules jsonb);
+  status text default 'active', display_name text, first_name text, last_name text, worker_no int, allowed_modules jsonb);
 create table folders (id uuid primary key, owner_id uuid not null, parent_folder_id uuid, name text, completed_at timestamptz);
 create table construction_projects (id uuid primary key, owner_id uuid, project_name text, client_name text, status text);
 create table attendance_project_config (id uuid primary key default gen_random_uuid(), owner_id uuid not null,
@@ -103,8 +111,10 @@ ${fnText(M93, 'wp_can_check')}
 ${fnText(M93, 'wp_task_blocked')}
 ${fnText(M129, 'ojt_is')}
 ${fnText(M129, 'ojt_is_main_owner')}
+${['sr_supervisor_sites', 'sr_reports', 'sr_needs', 'sr_need_events', 'sr_replies', 'sr_push_subscriptions'].map(table130).join('\n')}
+${['sr_is_ojt', 'sr_site_supervisor', 'sr_person_name'].map((n) => fnText(M130, n)).join('\n')}
 
-insert into auth.users (id) values ${[I.OWNER, I.SUB, I.STAFF, I.A, I.B, I.L, I.O, I.X, I.OTHER_OWNER, I.OUTSIDER].map((i) => `('${i}')`).join(', ')};
+insert into auth.users (id) values ${[I.OWNER, I.SUB, I.STAFF, I.A, I.B, I.L, I.O, I.X, I.OTHER_OWNER, I.OUTSIDER, I.SV1, I.SV2, I.OJT_STAFF].map((i) => `('${i}')`).join(', ')};
 insert into profiles (id, role, owner_id, status, display_name, worker_no) values
   ('${I.OWNER}', 'owner', null, 'active', 'Main Owner', null),
   ('${I.SUB}', 'owner', '${I.OWNER}', 'active', 'Second Owner', null),
@@ -115,8 +125,11 @@ insert into profiles (id, role, owner_id, status, display_name, worker_no) value
   ('${I.O}', 'worker', '${I.OWNER}', 'active', 'Ojie T.', 7),
   ('${I.X}', 'worker', '${I.OWNER}', 'inactive', 'Xan M.', 8),
   ('${I.OTHER_OWNER}', 'owner', null, 'active', 'Other Owner', null),
-  ('${I.OUTSIDER}', 'worker', '${I.OTHER_OWNER}', 'active', 'Out Sider', 9);
-insert into ojt_accounts (user_id, owner_id, set_by) values ('${I.O}', '${I.OWNER}', '${I.OWNER}');
+  ('${I.OUTSIDER}', 'worker', '${I.OTHER_OWNER}', 'active', 'Out Sider', 9),
+  ('${I.SV1}', 'supervisor', '${I.OWNER}', 'active', 'Ana R.', null),
+  ('${I.SV2}', 'supervisor', '${I.OWNER}', 'active', 'Rey S.', null),
+  ('${I.OJT_STAFF}', 'staff', '${I.OWNER}', 'active', 'Office Intern', null);
+insert into ojt_accounts (user_id, owner_id, set_by) values ('${I.O}', '${I.OWNER}', '${I.OWNER}'), ('${I.OJT_STAFF}', '${I.OWNER}', '${I.OWNER}');
 insert into folders (id, owner_id, name) values
   ('${I.SITE1}', '${I.OWNER}', 'Agner Residence'), ('${I.SITE2}', '${I.OWNER}', 'Santos Residence'),
   ('${I.OTHER_SITE}', '${I.OTHER_OWNER}', 'Other Site');

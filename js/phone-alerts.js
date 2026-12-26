@@ -4,8 +4,10 @@
 //   user-navigator.js        the Phone alerts switch on a worker's row
 //   attendance-admin.js      the reminder times card on Sites & schedule
 //   requests-admin-queue.js  "Alert this device" (this browser's own alerts)
+//   daily-reports-admin.js   the same switch (site needs, 0148)
 //   push-notify.js           asks before it drops the browser's subscription
-// It also opens the page a tapped office alert points to.
+// It also opens the page a tapped alert points to: the office's, or a site
+// supervisor's own tab.
 //
 // Every function takes only the server's answer or the state given to it, so
 // before 0147 is live nothing of this shows. Outside the money model.
@@ -114,7 +116,7 @@
     function deviceInner(state) {
         if (!state) return '';
         return '<button type="button" class="sv-chip' + (state.on ? ' is-on' : '') + '" data-al-device aria-pressed="' + !!state.on + '"' +
-              (state.busy ? ' disabled' : '') + ' title="An alert on this device when a worker sends a request, or reports a problem or a tool.">' +
+              (state.busy ? ' disabled' : '') + ' title="An alert on this device when a worker sends a request or reports a problem or a tool, or a supervisor asks for something.">' +
               '<i data-lucide="bell"></i>Alert this device</button>' +
             (state.err ? '<span class="al-msg is-bad" role="status">' + esc(state.err) + '</span>' : '');
     }
@@ -239,12 +241,27 @@
             const b = e.target.closest('[data-al-device]');
             if (b && !b.disabled) toggleDevice(b.getAttribute('aria-pressed') !== 'true');
         });
-        if (device === undefined) loadDevice();
+        if (device === undefined && !asking) { asking = true; loadDevice(); }
     }
+    let asking = false;   // Daily Reports draws itself several times before the first answer
 
-    // ── 7. Opening the page an office alert points to ───────────────
-    const VIEWS = ['reqQueue', 'wpBoard', 'reqTools'];
-    const alertView = (v) => (VIEWS.indexOf(v) !== -1 ? v : '');
+    // ── 7. Opening the page an alert points to ──────────────────────
+    const VIEWS = ['reqQueue', 'wpBoard', 'reqTools', 'dailyReports'];
+    const SITE_TABS = { siteNeeds: 'needs', siteToday: 'today' };   // a supervisor's own page (0148)
+    const alertView = (v) => (VIEWS.indexOf(v) !== -1 || Object.keys(SITE_TABS).indexOf(v) !== -1 ? v : '');
+
+    // An office alert on a supervisor's phone, or the other way round, opens
+    // nothing: someone else was signed in here when it was sent.
+    function openAlert(view) {
+        const tab = SITE_TABS[view], daily = root.DailyReportsAdmin;
+        if ((root.currentUserRole === 'supervisor') !== !!tab) return;
+        if (tab) { if (root.SiteReportPhone) root.SiteReportPhone.openTab(tab); return; }
+        // The request or problem is still in its list; typed work would be gone.
+        if (root.SplitView && !root.SplitView.mayLeave()) return;
+        if (view === 'dailyReports' && daily) { daily.openNeeds(); return; }
+        if (daily && !daily.mayLeave()) return;
+        root.switchView(view);
+    }
 
     // Waits for the sign-in, and then a moment more: the office's own first
     // page opens 160 ms after it (applyRoleBasedUI) and would cover this one.
@@ -252,9 +269,7 @@
         const dash = document.getElementById('dashboardScreen');
         const ready = root.currentUserRole && typeof root.switchView === 'function' && dash && dash.style.display === 'grid';
         if (ready && settled) {
-            // The request or problem is still in its list; typed work would be gone.
-            if (root.SplitView && !root.SplitView.mayLeave()) return;
-            root.switchView(view);
+            openAlert(view);
             if (new URLSearchParams(location.search).has('alview')) { try { history.replaceState({}, '', location.pathname); } catch (e) { /* the address only */ } }
             return;
         }

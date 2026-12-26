@@ -656,11 +656,11 @@ console.log('\nX. Stock cost moves are ordinary expense rows');
        'lcPaid no longer sums payroll - the outsource drawdown path has been rerouted'));
 
   test('the in-house / Out Source split is DERIVED, not a stored payroll field', () =>
-    ok(portalSrc.indexOf('_laborSplit') !== -1 && portalSrc.indexOf('_osIds') !== -1,
+    ok(portalSrc.indexOf('const _osIds = new Set((contracts || []).filter(_isOutsourceC)') !== -1,
        'the derived split is gone; if it became a payroll column it needs a migration and a backfill'));
 
   test('the derived split reads the CONTRACT, never a flag on the payroll row', () =>
-    ok(portalSrc.indexOf('t.contractId && _osIds.has(t.contractId)') !== -1,
+    ok(portalSrc.indexOf('p.contractId && _osIds.has(p.contractId)') !== -1,
        'the split stopped resolving through the contract - a stamped payroll flag freezes history'));
 
   // Superseded 2026-09-05. A vendor DOES sign an agreement now — its own Out
@@ -2149,7 +2149,7 @@ console.log('\nQ. Daily basis — uncapped contracts');
     // both into a single total subtracts the daily payments from a ceiling they
     // were never drawn against, and the card reads "Over by" on an untouched cap.
     [['js/pm-admin.js', pmSrc, 'const capped   = cs.filter'],
-     ['js/portal-app.compiled.js', read('js/portal-app.compiled.js'), 'const cappedRows = crows.filter']]
+     ['js/portal-app.compiled.js', read('js/portal-app.compiled.js'), 'const capped = p.jobs.filter((r) => r.capped)']]
       .forEach(([f, src, marker]) =>
         ok(src.indexOf(marker) !== -1,
            f + ': the worker card sums capped and daily jobs together again'));
@@ -3007,6 +3007,20 @@ console.log('\nAC. Site Daily Report moves no money');
     const w = mig.match(/\b(insert\s+into|update|delete\s+from)\s+(public\.)?(expenses|payroll|purchases|purchase_lines|purchase_line_covers|payments|purchase_payments|projects|project_budgets|overhead_expenses|boq_documents)\b/i);
     ok(!w, '0133 writes a money table: ' + (w && w[0]));
     ok(!/(insert\s+into|update|delete\s+from)\s+(public\.)?construction_projects\b/i.test(mig), '0133 writes a Project Management project');
+  });
+  // 0149: the type of work at Time Out, and the morning progress report (one PDF per site).
+  test('0149 and the progress-report-email function write no money table and read no amount', () => {
+    const strip = (s) => s.replace(/\r\n/g, '\n').replace(/\/\*[\s\S]*?\*\//g, '').replace(/--[^\n]*/g, '').replace(/\/\/[^\n]*/g, '');
+    const mig = strip(read('supabase/migrations/0149_morning_progress_report.sql'));
+    ok(mig.length > 1000, 'SLICE NOT FOUND: 0149 is empty');
+    const w = mig.match(/\b(insert\s+into|update|delete\s+from)\s+(public\.)?(expenses|payroll|purchases|purchase_lines|purchase_line_covers|payments|purchase_payments|projects|project_budgets|overhead_expenses|boq_documents|folders|construction_projects)\b/i);
+    ok(!w, '0149 writes a money or project table: ' + (w && w[0]));
+    const r = mig.match(/\b(from|join)\s+(public\.)?(expenses|payroll|purchases|payments|projects|project_budgets|overhead_expenses|payment_requests)\b/i);
+    ok(!r, '0149 reads a money table: ' + (r && r[0]));
+    const fn = strip(['index.ts', 'step.mjs', 'doc.mjs'].map((f) => read('supabase/functions/progress-report-email/' + f)).join('\n'));
+    ok(fn.length > 1000, 'SLICE NOT FOUND: progress-report-email is empty');
+    ok(!/\.from\(\s*["'](expenses|payroll|purchases|payments|projects|overhead_expenses|boq_documents)["']/.test(fn), 'progress-report-email reads a money table');
+    ok(!/\bmp_[a-z]/.test(read('js/portal-app.compiled.js')), 'the portal names a morning report function');
   });
 }
 

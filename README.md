@@ -119,8 +119,6 @@ Registry: `PRIMARY_NAV` in [js/admin.js:2185](js/admin.js#L2185).
 | **Overhead** (`expOverhead`) | [overhead-module.js](js/overhead-module.js) | Company + project overhead ledger |
 | **Accomplishment** (`boqBuilder`) | [boq-module.js](js/boq-module.js) | BOQ builder + accomplishment reports |
 | **Clients** (`clientAccounts`) | [client-accounts.js](js/client-accounts.js) | Design-client accounts. **Owner only** |
-| **Payment Requests** (`paymentRequests`) | [payment-requests.js](js/payment-requests.js) | Client billing + SOA |
-| **Invoice Receipt** (`invoices`) | [invoice-module.js](js/invoice-module.js) | Sales invoices |
 | *Budget Overview* (`expOverview`) | expenses-module.js | Folder/period grid — reached from the portal |
 | *Expenses* (`expExpenses`) | expenses-module.js | Per-period cost entry |
 
@@ -157,13 +155,11 @@ line items → sub-items) with reordering, division templates, save/apply/delete
 photo attachments, `percentCompletion` per line item, status workflow, print + PDF export, and
 fill-from-expense. Its % complete is what drives **earned revenue** everywhere else.
 
-**Payment Requests** ([payment-requests.js](js/payment-requests.js)) — create/track requests,
-QR payment settings, receipt verification, and **SOA** (Statement of Account) generation with a
-client-request queue (`sowa_requests`).
-
-**Invoices** — [invoice-module.js](js/invoice-module.js) (material/sales invoices, line items,
-defaults, print) and [labor-invoice-module.js](js/labor-invoice-module.js) (labor invoices built
-from PM weekly-bill entries).
+**Payment Requests and Invoice Receipt** were removed from the menu on 25 Dec 2026 (owner). Their records
+stay in the database. [payment-qr.js](js/payment-qr.js) keeps the Payment QR codes window (Project
+Management → Projects); [invoice-module.js](js/invoice-module.js) keeps the payroll prints, Business settings
+and the final invoice Project Closeout issues. [labor-invoice-module.js](js/labor-invoice-module.js) builds
+labor invoices from PM weekly-bill entries.
 
 ### 4.2 Construction — materials & orders
 *Section id `construction` · [construction-module.js](js/construction-module.js)*
@@ -252,7 +248,7 @@ BOQ-driven: sees its accomplishment report, invoices, payment requests, and uplo
 
 **Shared by all three**: [client-payment.js](js/client-payment.js) — payment requests, QR/manual
 payment methods, receipt upload, T&C acceptance, and self-pay routing (construction self-pay →
-Money → Payment; cost-plus → Payment Requests).
+Money → Payment; a cost-plus payment has had no office screen since 25 Dec 2026).
 
 ---
 

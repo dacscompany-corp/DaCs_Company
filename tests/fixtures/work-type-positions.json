@@ -1,0 +1,19 @@
+[
+  {"position": null, "general": true, "heading": "Other"},
+  {"position": "  ", "general": true, "heading": "Other"},
+  {"position": "Helper", "general": true, "heading": "Helper"},
+  {"position": "helper (Team A)", "general": true, "heading": "Helper"},
+  {"position": "Laborer", "general": true, "heading": "Laborer"},
+  {"position": "Worker", "general": true, "heading": "Worker"},
+  {"position": "Team Leader", "general": true, "heading": "Team Leader"},
+  {"position": "Electrical Works", "general": false, "heading": "Electrical"},
+  {"position": "Electrician", "general": false, "heading": "Electrical"},
+  {"position": "Mason", "general": false, "heading": "Masonry"},
+  {"position": "Tiling Works", "general": false, "heading": "Tiling"},
+  {"position": "Painting Works", "general": false, "heading": "Painting"},
+  {"position": "Carpentry Works", "general": false, "heading": "Carpentry"},
+  {"position": "Ceiling Installer", "general": false, "heading": "Ceiling"},
+  {"position": "Plumber", "general": false, "heading": "Plumbing"},
+  {"position": "Helper - Electrical", "general": false, "heading": "Electrical"},
+  {"position": "Welder", "general": false, "heading": "Welder"}
+]

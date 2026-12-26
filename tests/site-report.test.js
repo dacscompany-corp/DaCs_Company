@@ -493,7 +493,7 @@ test('E4 showDashboard returns for a supervisor before any office load', () => {
   const ret = body.indexOf("if (currentUserRole === 'supervisor') return;");
   ok(ret > 0, 'early return with the sr-mode class');
   ok(body.indexOf("getElementById('userEmail').textContent") < ret, 'after userEmail is set');
-  for (const call of ['initExpensesModule()', 'loadProjects()', '_syncPaymentBadge()', '_syncFeedbackBadgeEager()', "db.collection('appointments')"]) {
+  for (const call of ['initExpensesModule()', 'loadProjects()', '_syncFeedbackBadgeEager()', "db.collection('appointments')"]) {
     ok(body.indexOf(call) > ret, call + ' comes after the return');
   }
   eq((ADMIN_JS.match(/currentUserRole !== 'supervisor' && typeof loadNotifications === 'function'/g) || []).length, 2, 'both loadNotifications call sites skip a supervisor');
@@ -517,11 +517,12 @@ test('E6 init lines, view divs, script tags in order, css link, apple tags', () 
   // and the email list (0132) moved core, data and the office page on again.
   // The grouped site pickers (0133, 9 Dec 2026) moved the office page on again, and so did
   // the Supervisors tab redesign (9 Dec 2026).
-  // The target completion bar (0134, 9 Dec 2026) moved core, the phone screen and the CSS on again.
+  // The target completion bar (0134, 9 Dec 2026) moved core, the phone screen and the CSS on again,
+  // and so did the quick report and the need alerts (0148, 24 Dec 2026), with the office page.
   ok(ADMIN_HTML.includes('js/site-report-data.js?v=20261208d'), 'site-report-data version for 0132');
-  ok(ADMIN_HTML.includes('js/daily-reports-admin.js?v=20261209b'), 'daily-reports-admin version for the Supervisors redesign');
-  for (const f of ['site-report-core', 'site-report-phone']) ok(ADMIN_HTML.includes('js/' + f + '.js?v=20261209c'), f + ' version for the target bar');
-  ok(ADMIN_HTML.includes('css/site-report.css?v=20261209b'), 'site-report.css version for the target bar');
+  ok(ADMIN_HTML.includes('js/daily-reports-admin.js?v=20261224a'), 'daily-reports-admin version for the need alerts');
+  for (const f of ['site-report-core', 'site-report-phone']) ok(ADMIN_HTML.includes('js/' + f + '.js?v=20261224a'), f + ' version for the quick report');
+  ok(ADMIN_HTML.includes('css/site-report.css?v=20261224a'), 'site-report.css version for the quick report');
   ok(/<link rel="stylesheet" href="css\/site-report\.css\?v=\d{8}[a-z]">/.test(ADMIN_HTML), 'site-report.css linked with a cache-bust');
   ok(ADMIN_HTML.includes('<link rel="apple-touch-icon" href="icons/icon-192.png">'));
   ok(ADMIN_HTML.includes('<meta name="apple-mobile-web-app-capable" content="yes">'));
@@ -846,13 +847,15 @@ function gPage(opts) {
   const SVstub = {
     render: (host, c) => { cfg = c; log.push(['render', c.tab]); },
     panelHtml: (p) => JSON.stringify(p), section: (t, h) => h, lines: (l) => JSON.stringify(l), nextStep: (t, b) => t + b,
-    error: (el, m) => { el.innerHTML = m; }, fill: (el, h) => { el.innerHTML = h; }, toast: (m) => log.push(['toast', m])
+    error: (el, m) => { el.innerHTML = m; }, fill: (el, h) => { el.innerHTML = h; }, toast: (m) => log.push(['toast', m]),
+    guardClose: (el, fn) => { el.svGuard = fn; }, closePop: () => log.push(['closePop'])
   };
   sb.SplitView = SVstub;
   vm.createContext(sb);
   vm.runInContext(read('js/site-report-core.js'), sb, { filename: 'site-report-core.js' });
   vm.runInContext(read('js/daily-reports-admin.js'), sb, { filename: 'daily-reports-admin.js' });
-  const host = { innerHTML: '', handlers: {}, addEventListener(t, f) { (this.handlers[t] = this.handlers[t] || []).push(f); } };
+  if (opts.setup) opts.setup(sb);
+  const host = { innerHTML: '', style: { display: 'block' }, handlers: {}, addEventListener(t, f) { (this.handlers[t] = this.handlers[t] || []).push(f); } };
   const fire = async (type, dataset, extra) => {
     const t = Object.assign({
       dataset: dataset, value: '', closest(sel) { const a = sel === '[data-dr-act]' ? 'drAct' : sel === '[data-dr-f]' ? 'drF' : null; return a && this.dataset[a] != null ? this : null; }
@@ -1656,6 +1659,272 @@ test('Q7 Project Control shows the target date under the project name; the money
     const at = pc.indexOf('function ' + f + '('), body = pc.slice(at, pc.indexOf('\n}', at));
     ok(at >= 0 && !/targetDate|targetEndDate|startDate/.test(body), f + ' stays free of the dates');
   }
+});
+
+// ── R. Quick report: the plan follows the work (24 Dec 2026) ────────
+// Spec: docs/superpowers/specs/2026-12-24-quick-report-need-alerts-design.md §4
+console.log('\nR. Quick report: plan and crew');
+const R_W1 = '11111111-1111-4111-8111-111111111111', R_W2 = '22222222-2222-4222-8222-222222222222', R_W3 = '33333333-3333-4333-8333-333333333333';
+const rDraft = (work, plan) => Object.assign(SRC.newDraft({ day: '2026-12-24' }), {
+  work: work.map((t) => ({ text: t, boq_item_id: null, from_plan: false, state: null, reason: null, note: '' })),
+  plan: (plan || []).map((t) => ({ text: t, boq_item_id: null }))
+});
+const rPlan = (d) => d.plan.map((p) => p.text);
+const rWhy = (d) => d.plan.map(SRC.planWhy);
+
+test('R1 Ongoing and Not yet put the line in the plan at once, with a label; the BOQ item comes along', () => {
+  const d = rDraft(['Tile laying', 'Paint primer', 'Doors']);
+  d.work[0].boq_item_id = 'b1';
+  SRC.setWorkState(d, 0, 'ongoing'); SRC.setWorkState(d, 1, 'not_yet'); SRC.setWorkState(d, 2, 'done');
+  eq(rPlan(d), ['Tile laying', 'Paint primer']);
+  eq(rWhy(d), ['still ongoing', 'not yet done']);
+  eq(d.plan[0].boq_item_id, 'b1');
+  SRC.setWorkState(d, 0, 'not_yet');
+  eq([rPlan(d).length, rWhy(d)[0]], [2, 'not yet done'], 'the same line, a new label');
+});
+test('R2 Done or deleting the line takes it out again; the other lines stay', () => {
+  const d = rDraft(['A1', 'B1', 'C1'], ['Mine']);
+  [0, 1, 2].forEach((i) => SRC.setWorkState(d, i, 'ongoing'));
+  SRC.setWorkState(d, 1, 'done');
+  eq(rPlan(d), ['Mine', 'A1', 'C1']);
+  SRC.removeWork(d, 0);
+  eq([d.work.map((w) => w.text), rPlan(d)], [['B1', 'C1'], ['Mine', 'C1']]);
+  SRC.setWorkState(d, 1, 'done');
+  eq(rPlan(d), ['Mine'], 'the right line, although the rows moved');
+});
+test('R3 rewording the work rewords the plan, until the plan line was changed by hand', () => {
+  const d = rDraft(['Tile']);
+  SRC.setWorkState(d, 0, 'ongoing');
+  eq(SRC.rewordWork(d, 0, 'Tile laying', 'b2'), true);
+  eq([d.work[0].text, d.work[0].boq_item_id, d.plan[0].text, d.plan[0].boq_item_id], ['Tile laying', 'b2', 'Tile laying', 'b2']);
+  eq(SRC.rewordWork(d, 0, 'Tile laying', 'b2'), false, 'nothing new, nothing to repaint');
+  eq(SRC.editPlan(d, 0, 'Tile laying', 'b2'), false, 'the same text is not a change');
+  eq(SRC.editPlan(d, 0, 'Grout the tiles', null), true);
+  eq(rWhy(d), [''], 'theirs now: no label');
+  eq(SRC.rewordWork(d, 0, 'Tiles', null), false);
+  SRC.setWorkState(d, 0, 'not_yet');
+  eq(rPlan(d), ['Grout the tiles'], 'not doubled by a second tap');
+  SRC.setWorkState(d, 0, 'done');
+  eq(rPlan(d), ['Grout the tiles'], 'not taken out either');
+});
+test('R4 ✕ keeps it out until Ongoing or Not yet is tapped again', () => {
+  const d = rDraft(['Tile']);
+  SRC.setWorkState(d, 0, 'ongoing');
+  d.plan.splice(0, 1);
+  SRC.rewordWork(d, 0, 'Tile laying', null);
+  eq(rPlan(d), []);
+  SRC.setWorkState(d, 0, 'ongoing');
+  eq(rPlan(d), ['Tile laying']);
+});
+test('R5 text already in the plan is not added twice, and that line stays the supervisor\'s own', () => {
+  const d = rDraft(['Tile laying'], ['  tile   LAYING ']);
+  SRC.setWorkState(d, 0, 'ongoing');
+  eq(d.plan.length, 1);
+  SRC.setWorkState(d, 0, 'done');
+  eq(d.plan.length, 1);
+});
+test('R6 the plan keeps its limit of 40 lines', () => {
+  const d = rDraft(['One more'], Array.from({ length: 40 }, (_, i) => 'Line ' + i));
+  SRC.setWorkState(d, 0, 'ongoing');
+  eq(d.plan.length, 40);
+});
+test('R7 marked Ongoing before anything is typed: one plan line that follows the typing (Review Focus 1)', () => {
+  const d = rDraft([''], ['']);
+  SRC.setWorkState(d, 0, 'ongoing');
+  SRC.rewordWork(d, 0, 'T', null); SRC.rewordWork(d, 0, 'Tile', null);
+  eq(rPlan(d), ['', 'Tile']);
+});
+test('R8 the words beside a plan line never leave the phone; the link survives a saved draft', () => {
+  const d = rDraft(['Tile', 'Doors']);
+  SRC.setWorkState(d, 0, 'ongoing');
+  eq(SRC.toBody(d).plan, [{ text: 'Tile', boq_item_id: null }]);
+  eq(Object.keys(SRC.toBody(d).work[0]).sort(), ['boq_item_id', 'from_plan', 'note', 'reason', 'state', 'text']);
+  ok(!('crewFrom' in SRC.toBody(d)));
+  const again = JSON.parse(JSON.stringify(d));
+  SRC.setWorkState(again, 1, 'ongoing');
+  SRC.setWorkState(again, 0, 'done');
+  eq(rPlan(again), ['Doors'], 'the ids do not collide after a reload');
+});
+test('R9 a sent report opens with its plan as sent; only a new tap adds, and Done still clears', () => {
+  const work = (text, state) => ({ text, boq_item_id: null, from_plan: false, state, reason: null, note: '' });
+  const d = SRC.newDraft({ day: '2026-12-24', last_crew: [R_W3], plan_from: '2026-12-23', report: { body: { kind: 'report',
+    work: [work('Tile', 'ongoing'), work('Paint', 'ongoing'), work('Doors', 'done')], plan: [{ text: 'Tile', boq_item_id: null }, { text: 'Doors', boq_item_id: null }], crew: [R_W1] } } });
+  eq(rPlan(d), ['Tile', 'Doors'], 'Paint was taken out before sending: it stays out');
+  eq([d.crew, d.crewFrom], [[R_W1], null], 'its own crew');
+  SRC.setWorkState(d, 1, 'ongoing');
+  eq(rPlan(d), ['Tile', 'Doors', 'Paint']);
+  SRC.setWorkState(d, 0, 'done');
+  eq(rPlan(d), ['Doors', 'Paint']);
+});
+test('R10 a new report starts with the last crew and says which day it is from', () => {
+  const start = { day: '2026-12-24', plan_from: '2026-12-23', plan: [], last_crew: [R_W1, R_W2] };
+  eq([SRC.newDraft(start).crew, SRC.newDraft(start).crewFrom], [[R_W1, R_W2], '2026-12-23']);
+  const none = SRC.newDraft(Object.assign({}, start, { last_crew: [] }));
+  eq([none.crew, none.crewFrom], [[], null], 'no crew, no day');
+  eq(SRC.newDraft({ day: '2026-12-24', plan_from: '2026-12-23', plan: [] }).crew, [], 'before 0148');
+});
+test('R11 someone who can no longer be picked leaves the crew (P6)', () => {
+  const d = SRC.newDraft({ day: '2026-12-24', plan_from: '2026-12-23', last_crew: [R_W1, R_W2] });
+  SRC.keepKnownCrew(d, { crew_choices: [{ id: R_W2, name: 'Ben' }] });
+  eq([d.crew, d.crewFrom], [[R_W2], '2026-12-23']);
+  SRC.keepKnownCrew(d, { crew_choices: [] });
+  eq([d.crew, d.crewFrom], [[], null]);
+});
+
+// ── S. Quick report and alerts on the phone ─────────────────────────
+console.log('\nS. Quick report and alerts on the phone');
+const S_CREW = [{ id: R_W1, name: 'Ana Cruz', role: 'worker' }, { id: R_W2, name: 'Ben Reyes', role: 'worker' }, { id: R_W3, name: 'Carl Uy', role: 'worker' }];
+const sStart = (over) => fStartData(Object.assign({ crew_choices: S_CREW, last_crew: [R_W2, R_W3], plan_from: '2026-12-05' }, over || {}));
+const sSection = (p, from, to) => { const h = p.host.innerHTML, a = h.indexOf(from), b = to ? h.indexOf(to, a) : h.length; ok(a >= 0 && b > a, 'section ' + from); return h.slice(a, b); };
+const sCrew = (p) => sSection(p, 'Who works tomorrow', 'What I need from the office');
+const sPlan = (p) => sSection(p, 'Work planned for tomorrow', 'Who works tomorrow');
+const sBody = (p) => p.log.filter((c) => c[0] === 'send').pop()[4];
+
+atest('S1 a tap on Ongoing shows the plan line with its label, and it is sent', async () => {
+  const p = fPhone({ start: sStart() }); await p.start();
+  await p.tap('open', { site: '0' });
+  ok(!sPlan(p).includes('Wall tiling'), 'not there yet');
+  await p.tap('ws', { i: '0', v: 'ongoing' });
+  ok(sPlan(p).includes('value="Wall tiling - CR 1"') && sPlan(p).includes('still ongoing'), 'line and label');
+  await p.type('work.0.text', 'Wall tiling - CR 2');
+  await p.files('photo');
+  ok(sPlan(p).includes('value="Wall tiling - CR 2"'), 'follows the wording');
+  await p.tap('send');
+  eq(sBody(p).plan, [{ text: 'Wall tiling - CR 2', boq_item_id: null }]);
+});
+atest('S2 ✕ in the plan, deleting the work line, and a plan line changed by hand', async () => {
+  const p = fPhone({ start: sStart() }); await p.start();
+  await p.tap('open', { site: '0' });
+  await p.tap('ws', { i: '0', v: 'not_yet' });
+  ok(sPlan(p).includes('not yet done'));
+  await p.tap('plan-del', { i: '0' });
+  ok(!sPlan(p).includes('Wall tiling'));
+  await p.tap('ws', { i: '0', v: 'not_yet' });
+  await p.type('plan.0.text', 'Finish the grout');
+  await p.tap('work-del', { i: '0' });
+  ok(sPlan(p).includes('Finish the grout') && !sPlan(p).includes('not yet done'), 'theirs stays, without a label');
+});
+atest('S3 the crew row: same as the last report, ticked people first, + Add for the rest', async () => {
+  const p = fPhone({ start: sStart() }); await p.start();
+  await p.tap('open', { site: '0' });
+  ok(sCrew(p).includes('2 workers · same as Sat 5 Dec'), 'count and day');
+  eq((sCrew(p).match(/sr-chip sel/g) || []).length, 2);
+  ok(!sCrew(p).includes('Ana Cruz') && sCrew(p).includes('data-act="crew-more"'), 'the rest is behind + Add');
+  await p.tap('crew-more');
+  ok(sCrew(p).includes('Ana Cruz') && !sCrew(p).includes('data-act="crew-more"'));
+  await p.tap('crew', { id: R_W1 });
+  ok(sCrew(p).includes('3 workers') && !sCrew(p).includes('same as'), 'no longer the same');
+});
+atest('S4 an unticked person stays on screen, so a wrong tap is easy to undo', async () => {
+  const p = fPhone({ start: sStart() }); await p.start();
+  await p.tap('open', { site: '0' });
+  await p.tap('crew', { id: R_W2 });
+  ok(sCrew(p).includes('Ben Reyes') && sCrew(p).includes('1 worker') && !sCrew(p).includes('1 workers'));
+  ok(!sCrew(p).includes('Ana Cruz'), 'the rest still behind + Add');
+});
+atest('S5 no earlier report: nothing ticked, everyone shown, no + Add', async () => {
+  const p = fPhone({ start: sStart({ last_crew: [], plan: [], plan_from: null }) }); await p.start();
+  await p.tap('open', { site: '0' });
+  ok(['Ana Cruz', 'Ben Reyes', 'Carl Uy'].every((n) => sCrew(p).includes(n)));
+  ok(!sCrew(p).includes('crew-more') && !sCrew(p).includes('sr-chip sel') && !sCrew(p).includes('same as'));
+});
+atest('S6 a worker switched off after the morning draft does not block the evening report (Review Focus 2)', async () => {
+  const p = fPhone({ start: sStart({ crew_choices: [S_CREW[2]], last_crew: [R_W3] }) }); await p.start();
+  const old = SRC.newDraft(sStart()); old.pendingNeeds = [];
+  p.store['sr-draft:' + F_U2 + ':pc:' + F_SITE_A + ':' + F_DAYKEY] = JSON.stringify(old);
+  await fFillGood(p);
+  await p.tap('send');
+  eq(sBody(p).crew, [R_W3]);
+});
+atest('S7 a draft already on the phone keeps its own crew, not the last report\'s', async () => {
+  const p = fPhone({ start: sStart() }); await p.start();
+  const mine = SRC.newDraft(sStart()); mine.crew = [R_W1]; mine.crewFrom = null; mine.pendingNeeds = [];
+  p.store['sr-draft:' + F_U2 + ':pc:' + F_SITE_A + ':' + F_DAYKEY] = JSON.stringify(mine);
+  await p.tap('open', { site: '0' });
+  ok(sCrew(p).includes('Ana Cruz') && !sCrew(p).includes('Ben Reyes') && !sCrew(p).includes('same as'));
+});
+test('S8 one switch for the reminder and the answers', () => {
+  const src = read('js/site-report-phone.js');
+  ok(src.includes('Alerts on this phone') && src.includes("The 4:30 PM reminder and the office’s answers"), 'the words');
+  ok(!src.includes('Turn on the 4:30 PM reminder'));
+});
+atest('S9 a tapped alert opens the Needs tab with fresh news and keeps a half-typed ask', async () => {
+  const p = fPhone(); await p.start();
+  await p.tap('ask');
+  await p.type('nf.title', 'Sand 3 cu.m');
+  const homes = () => p.log.filter((c) => c[0] === 'home').length, before = homes();
+  p.sb.SiteReportPhone.openTab('needs'); await fFlush();
+  eq(homes(), before + 1, 'asked again');
+  ok(p.host.innerHTML.includes('class="on" aria-current="page"') && /data-v="needs" class="on"/.test(p.host.innerHTML), 'Needs tab');
+  ok(p.host.innerHTML.includes('value="Sand 3 cu.m"'), 'the typed need is still there');
+});
+atest('S10 with a report open, a tapped alert leaves it open (Review Focus 3)', async () => {
+  const p = fPhone(); await p.start();
+  await p.tap('open', { site: '0' });
+  await p.type('work.0.text', 'Half typed');
+  p.sb.SiteReportPhone.openTab('needs'); await fFlush();
+  ok(p.host.innerHTML.includes('data-act="send"') && p.host.innerHTML.includes('Who works tomorrow'), 'still the report');
+  await p.tap('to-home');
+  ok(/data-v="needs" class="on"/.test(p.host.innerHTML), 'Back shows what the alert was about');
+  const q = fPhone(); await q.start();
+  await fFillGood(q); await q.tap('send');
+  q.sb.SiteReportPhone.openTab('needs'); await fFlush();
+  ok(/data-v="needs" class="on"/.test(q.host.innerHTML), 'a sent report holds nothing back');
+});
+
+// ── U. Daily Reports: need alerts ───────────────────────────────────
+console.log('\nU. Daily Reports: need alerts');
+atest('U1 "Alert this device" is in the header of every tab, and wired; without phone-alerts.js nothing breaks', async () => {
+  const wired = [];
+  const p = gPage({ setup: (sb) => { sb.PhoneAlerts = { deviceSwitchHtml: () => '<i id="al"></i>', wireDeviceSwitch: (h) => wired.push(h) }; } });
+  await p.start();
+  for (const t of ['today', 'needs', 'history', 'supervisors']) {
+    const before = wired.length;
+    p.cfg().onTab(t); await fFlush();
+    ok(p.cfg().tab === t && p.cfg().headHtml.includes('<i id="al"></i>'), t);
+    ok(wired.length > before && wired[wired.length - 1] === p.host, t + ' wired after it is drawn');
+  }
+  const bare = gPage(); await bare.start();
+  ok(bare.cfg().headHtml.includes('data-dr-act="print"'));
+});
+atest('U2 an alert opens the page on Needs; the next ordinary opening is on Today again', async () => {
+  const p = gPage({ setup: (sb) => { sb.switchView = (v) => { p.log.push(['view', v]); sb.initDailyReports(p.host); }; } });
+  p.host.style.display = 'none';
+  p.sb.DailyReportsAdmin.openNeeds(); await fFlush();
+  eq([p.log.filter((c) => c[0] === 'view'), p.cfg().tab], [[['view', 'dailyReports']], 'needs']);
+  await p.start();
+  eq(p.cfg().tab, 'today');
+});
+atest('U3 already on the page: a half-typed need answer and an unsaved email list stay (Review Focus 3)', async () => {
+  const need = { id: 'n1', need_type: 'delivery', title: 'Cement', needed_by: '2026-12-08', status: 'handling', raised_by: { name: 'Ana' }, handler: { name: 'Mark' }, site: { name: 'Sample Residence' } };
+  const p = gPage({ board: { waiting: [], handling: [need], done_week: [] }, setup: (sb) => { sb.switchView = () => { throw new Error('the page must not start again'); }; } });
+  await p.start();
+  p.cfg().onTab('needs');
+  const el = { innerHTML: '' };
+  p.cfg().onCustom(el);
+  await p.tap('done-open', { id: 'n1' });
+  await p.fire('input', { drF: 'need.text' }, { value: 'Arrives 2 PM' });
+  const days = () => p.log.filter((c) => c[0] === 'day').length, before = days();
+  p.sb.DailyReportsAdmin.openNeeds(); await fFlush();
+  p.cfg().onCustom(el);
+  ok(el.innerHTML.includes('value="Arrives 2 PM"'), 'still typed');
+  eq([p.cfg().tab, days()], ['needs', before + 1], 'and the list is fresh');
+  eq(p.sb.DailyReportsAdmin.mayLeave(), true);
+  eq(p.log.filter((c) => c[0] === 'confirm').length, 1, 'leaving the page asks');
+  p.host.style.display = 'none';
+  p.sb.DailyReportsAdmin.mayLeave();
+  eq(p.log.filter((c) => c[0] === 'confirm').length, 1, 'another page is open: nothing to lose here');
+});
+atest('U4 closing a report with a typed reply asks first; with none it just closes', async () => {
+  const p = gPage({ confirm: false, dayData: () => gDay({ sites: [gSite({ report_id: 'rep-1' })] }) }); await p.start();
+  const row = p.cfg().groups.reduce((a, g) => a.concat(g.rows), [])[0];
+  const ta = { value: '' };
+  const panel = { dataset: { svId: row.id }, innerHTML: '', querySelector: (q) => (q === '[data-dr-reply]' ? ta : null) };
+  p.cfg().onSelect(row.id, panel); await fFlush();
+  eq(panel.svGuard(), true);
+  eq(p.log.filter((c) => c[0] === 'confirm').length, 0);
+  ta.value = 'Please send';
+  eq(panel.svGuard(), false, 'stays open');
 });
 
 Promise.all(asyncTests).then(() => {

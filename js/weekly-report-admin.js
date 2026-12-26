@@ -12,6 +12,9 @@
 // print asks for them, from the private 'attendance' bucket, in batches
 // of 50 with at most two requests at a time; the overview loads no photo.
 //
+// Above the list, for the main owner only: the Morning progress report card
+// (js/morning-report-admin.js, 0149), which has its own calls and errors.
+//
 // Uses window.WeeklyReportData (engine), window.WeeklyReportPrint (print)
 // and window.SplitView (the office frame). Called by switchView for the
 // view attWeekly: window.initWeeklyReportModule(el).
@@ -31,6 +34,7 @@
     // touches it, so the week, segment, tab, search and filters survive.
     const S = {
         host: null,
+        card: null,      // the Morning progress report card (0149), once it says it has something to show
         week: '', seg: 'projects', tab: 'all', ptab: 'all',
         q: '', trade: '', projectKey: '', pq: '', day: '',
         sel: null,
@@ -300,7 +304,16 @@
         on('[data-wr-day]', 'change', e => { S.day = e.target.value; draw(); });
     }
 
+    // The card keeps its own element, so a redraw never loses what is typed in it.
     function draw() {
+        const at = S.card && S.card.contains(document.activeElement) ? document.activeElement : null;
+        drawFrame();
+        const slot = S.card && S.host.querySelector('[data-wr-morning]');
+        if (slot) slot.appendChild(S.card);
+        if (slot && at) at.focus();
+    }
+
+    function drawFrame() {
         if (!S.host || !SV) return;
         const cfg = {
             key: KEY,
@@ -320,6 +333,7 @@
             return;
         }
         cfg.live = 'Live · Not final';
+        cfg.aside = S.card ? '<div class="wr-morning" data-wr-morning></div>' : '';
         cfg.sub = 'Attendance and the work each person reported, Monday to Sunday. Times are Manila time.';
         if (S.state !== 'ready') {
             SV.render(S.host, Object.assign(cfg, {
@@ -470,6 +484,7 @@
             head += ' · ' + esc(en.project ? en.project.name : '—');
             if (en.projectsDiffer && en.timeInProject) head += ' <span class="wr-muted">(Time In at ' + esc(en.timeInProject.name) + ')</span>';
         }
+        if (en.workChosen) head += ' · ' + esc(en.work);
         const photos = en.photos.map(p => {
             jobs.push({ path: p.path, alt: p.label + ' · ' + en.workerName + ' · ' + W.wrDayLabel(en.date) });
             return '<figure class="wr-ph"><div class="wr-ph-box" data-wr-ph="' + (jobs.length - 1) + '"></div>' +
@@ -628,7 +643,7 @@
     function workCard(r) {
         const en = r.entry;
         return '<div class="wr-pcard"><div class="wr-pcard-main">' +
-            '<div class="wr-pcard-who">' + esc(en.workerName) + ' (' + esc(W.wrWorkerNo(en.workerNo)) + ')</div>' +
+            '<div class="wr-pcard-who">' + esc(en.workerName) + ' (' + esc(W.wrWorkerNo(en.workerNo)) + ')' + (en.work ? ' · ' + esc(en.work) : '') + '</div>' +
             '<div class="wr-note">' + (en.note ? esc(en.note) : '<span class="wr-muted">No note written</span>') + '</div>' +
             (en.projectsDiffer && en.timeInProject ? '<div class="wr-source">Time In at ' + esc(en.timeInProject.name) + '</div>' : '') +
             '<div class="wr-source">' + esc(sourceLine(en)) + '</div></div>' +
@@ -820,6 +835,15 @@
         S.sel = null;
         S.duty.state = 'idle'; S.duty.data = null; S.duty.error = null;
         S.duty.ticket++; // an answer still on its way from an earlier visit is dropped
+        S.card = null;
+        const card = document.createElement('div');
+        S.visit = card;
+        // Only the main owner gets a card. It never holds up the reports, and they never hold it up.
+        if (root.MorningReport) root.MorningReport.mount(card).then(show => {
+            if (!show || S.visit !== card) return;
+            S.card = card;
+            draw();
+        }).catch(e => console.error('weekly reports: morning report card', e));
         loadWeek();
     };
 })(window);

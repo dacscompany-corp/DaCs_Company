@@ -269,7 +269,7 @@
                 +   '</div>'
                 +   '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px;">'
                 +     '<a href="' + imgUrl + '" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;padding:11px 18px;border:1.5px solid #157a52;border-radius:12px;font:700 13px \'IBM Plex Sans\';color:#157a52;text-decoration:none;">Open receipt →</a>'
-                +     '<button type="button" onclick="_eiDownload(this,\'' + imgUrl + '\',\'' + _eiEsc(it.imageName || '') + '\')" title="Save this receipt to your device" '
+                +     '<button type="button" data-url="' + imgUrl + '" data-name="' + _eiEsc(it.imageName || '') + '" onclick="_eiDownload(this,this.dataset.url,this.dataset.name)" title="Save this receipt to your device" '
                 +       'style="display:inline-flex;align-items:center;gap:7px;padding:11px 18px;border:1.5px solid #cdd5cf;background:#fff;border-radius:12px;font:700 13px \'IBM Plex Sans\';color:#3c3b36;cursor:pointer;">'
                 +       '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>'
                 +       'Download</button>'

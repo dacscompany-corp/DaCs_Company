@@ -1059,39 +1059,6 @@ button.btn-primary:hover,
   .dacs-portal-scope .pc-grid-2 { grid-template-columns: 1fr; }
 }
 
-.dacs-portal-scope .pc-card {
-  background: #fff;
-  border: 1px solid var(--brand-hair);
-  border-radius: 16px;
-  padding: 24px 26px;
-  box-shadow: var(--shadow-sm);
-}
-.dacs-portal-scope .pc-card-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-bottom: 18px;
-}
-.dacs-portal-scope .pc-card-head h3 {
-  font-family: var(--display);
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  color: var(--text-primary);
-  margin: 0;
-}
-.dacs-portal-scope .pc-card-head .pc-link {
-  font-family: var(--sans);
-  font-size: 12px;
-  color: var(--brand-green);
-  font-weight: 600;
-  text-decoration: none;
-  background: none;
-  border: 0;
-  cursor: pointer;
-  padding: 0;
-}
-.dacs-portal-scope .pc-card-head .pc-link:hover { text-decoration: underline; }
 
 /* Cost breakdown rows */
 .dacs-portal-scope .pc-breakdown { display: flex; flex-direction: column; gap: 16px; }
@@ -1223,67 +1190,6 @@ button.btn-primary:hover,
 }
 
 /* Recent entries feed */
-.dacs-portal-scope .pc-feed { display: flex; flex-direction: column; }
-.dacs-portal-scope .pc-feed-row {
-  display: grid;
-  grid-template-columns: 90px 100px 1fr auto;
-  align-items: center;
-  gap: 16px;
-  padding: 12px 6px;
-  border-bottom: 1px solid var(--brand-hair-2);
-  cursor: pointer;
-  transition: background .12s;
-}
-.dacs-portal-scope .pc-feed-row:last-child { border-bottom: 0; }
-.dacs-portal-scope .pc-feed-row:hover { background: var(--brand-surface-2); }
-.dacs-portal-scope .pc-feed-date {
-  font-family: var(--sans);
-  font-size: 12px;
-  color: var(--text-light);
-  font-weight: 500;
-}
-.dacs-portal-scope .pc-feed-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--sans);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: var(--brand-surface-2);
-  color: var(--text-secondary);
-  letter-spacing: 0.02em;
-  width: max-content;
-}
-.dacs-portal-scope .pc-feed-tag.pc-tag-labor    { background: var(--brand-accent-soft); color: var(--brand-green); }
-.dacs-portal-scope .pc-feed-tag.pc-tag-material { background: #F4EBD9; color: #8B6914; }
-.dacs-portal-scope .pc-feed-tag.pc-tag-revenue  { background: #E3EEF6; color: #1E5582; }
-.dacs-portal-scope .pc-feed-tag-dot {
-  width: 5px; height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-}
-.dacs-portal-scope .pc-feed-desc-name {
-  font-family: var(--sans);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-.dacs-portal-scope .pc-feed-desc-sub {
-  font-family: var(--sans);
-  font-size: 12px;
-  color: var(--text-light);
-  margin-top: 2px;
-}
-.dacs-portal-scope .pc-feed-amt {
-  font-family: var(--serif);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .dacs-portal-scope .pc-feed-empty {
   padding: 32px 0;
   text-align: center;
@@ -1375,10 +1281,6 @@ button.btn-primary:hover,
   place-items: center;
   flex: none;                 /* icon keeps its size; never squeezed */
 }
-.dacs-portal-scope .pc-flow-card-title-icon.pc-icon-amber  { background: #F4EBD9; color: #8B6914; }
-.dacs-portal-scope .pc-flow-card-title-icon.pc-icon-blue   { background: #E3EEF6; color: #1E5582; }
-.dacs-portal-scope .pc-flow-card-title-icon.pc-icon-purple { background: #EFEAF7; color: #6B3F8F; }
-.dacs-portal-scope .pc-flow-card-title-icon.pc-icon-teal   { background: #E3F3EE; color: #157A52; }
 
 .pc-help-tip,
 .dacs-portal-scope .pc-help-tip {
@@ -1616,68 +1518,10 @@ button.btn-primary:hover,
   font-weight: 700;
 }
 
-/* Summarize → Gross Profit equation strip */
-.dacs-portal-scope .pc-summarize {
-  background: linear-gradient(135deg, #fff 0%, var(--brand-accent-soft) 100%);
-  border: 1px solid var(--brand-hair);
-  border-radius: 16px;
-  padding: 26px 32px;
-  margin-bottom: 20px;
-  display: grid;
-  grid-template-columns: auto 1fr auto 1fr auto 1fr;
-  gap: 22px;
-  align-items: center;
-  box-shadow: var(--shadow-sm);
-}
-.dacs-portal-scope .pc-summarize .pc-sm-label {
-  font-family: var(--display);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-.dacs-portal-scope .pc-summarize .pc-sm-label .sub {
-  font-family: var(--sans);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-light);
-  margin-top: 2px;
-  letter-spacing: 0.04em;
-}
-.dacs-portal-scope .pc-summarize .pc-sm-op {
-  font-family: var(--serif);
-  font-size: 28px;
-  color: var(--text-light);
-  font-weight: 400;
-}
-.dacs-portal-scope .pc-summarize .pc-sm-val {
-  font-family: var(--serif);
-  font-size: 26px;
-  font-weight: 600;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-  text-align: right;
-}
-.dacs-portal-scope .pc-summarize .pc-sm-val.accent { color: var(--brand-green); }
-.dacs-portal-scope .pc-summarize .pc-sm-val.warn   { color: #b85b00; }
 
-@media (max-width: 1100px) {
-  .dacs-portal-scope .pc-summarize:not(.pc-summarize-stacked) {
-    grid-template-columns: 1fr;
-    gap: 12px;
-    text-align: left;
-  }
-  .dacs-portal-scope .pc-summarize:not(.pc-summarize-stacked) .pc-sm-op { display: none; }
-  .dacs-portal-scope .pc-summarize:not(.pc-summarize-stacked) .pc-sm-val { text-align: left; }
-}
 
-/* ── Stacked Summarize: highlighted Contract Revenue banner on top,
-      Summarize = Gross Profit equation on one line below ── */
-.dacs-portal-scope .pc-summarize.pc-summarize-stacked {
-  display: block;
-  padding: 0;
-  overflow: hidden;
-  background: var(--bg-white);
-}
+
+/* ── Staff: the Cover Expenses banner (KPIStrip) ── */
 .dacs-portal-scope .pc-sm-contract {
   display: flex;
   align-items: center;
@@ -1795,20 +1639,8 @@ button.btn-primary:hover,
   .dacs-portal-scope .pc-ledger-hero-stat + .pc-ledger-hero-stat { margin-left: 0; padding-left: 0; border-left: 0; }
   .dacs-portal-scope .pc-ledger-hero-stat .val { font-size: 20px; }
 }
-.dacs-portal-scope .pc-summarize-stacked .pc-sm-equation {
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  gap: 22px;
-  padding: 18px 28px;
-}
-.dacs-portal-scope .pc-summarize-stacked .pc-sm-val {
-  text-align: left;
-  white-space: nowrap;
-}
 @media (max-width: 720px) {
   .dacs-portal-scope .pc-sm-contract { flex-direction: column; align-items: flex-start; gap: 6px; }
-  .dacs-portal-scope .pc-summarize-stacked .pc-sm-equation { flex-wrap: wrap; gap: 12px; }
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -1890,7 +1722,6 @@ button.btn-primary:hover,
   cursor: pointer;
 }
 .dacs-portal-scope .pc-sm-math-toggle:hover { color: var(--brand-green); }
-.dacs-portal-scope .pc-summarize-stacked .pc-sm-mathbar .pc-sm-equation { padding: 0 0 18px; }
 
 /* ── Actual Cost card ── */
 .dacs-portal-scope .pc-cost {
@@ -1958,20 +1789,6 @@ button.btn-primary:hover,
   transition: background .15s;
 }
 .dacs-portal-scope .pc-cost-chev:hover { background: rgba(26, 92, 58, 0.10); }
-.dacs-portal-scope .pc-cost-icon {
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  flex: none;
-  background: var(--brand-accent-soft);
-  color: var(--brand-green);
-}
-.dacs-portal-scope .pc-cost-icon.pc-icon-amber  { background: #F4EBD9; color: #8B6914; }
-.dacs-portal-scope .pc-cost-icon.pc-icon-blue   { background: #E3EEF6; color: #1E5582; }
-.dacs-portal-scope .pc-cost-icon.pc-icon-purple { background: #EFEAF7; color: #6B3F8F; }
-.dacs-portal-scope .pc-cost-icon.pc-icon-teal   { background: #E3F3EE; color: #157A52; }
 .dacs-portal-scope .pc-cost-col-title {
   font-family: var(--display);
   font-size: 15.5px;
@@ -2110,227 +1927,24 @@ button.btn-primary:hover,
 }
 .dacs-portal-scope .pc-cost-stack > div { height: 100%; }
 
-/* ── Billing Periods · Additional Works ── */
-.dacs-portal-scope .pc-wide-row {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-  gap: 18px;
-  /* 18px, tighter than the 22px block rhythm: these two cards are a coda, the
-     modules you leave the page for. The margin-TOP is load-bearing — without
-     it the row sits flush against the Expense Inbox panel whenever that panel
-     has receipts in it, because the block above it has none to collapse with. */
-  margin: 18px 0 22px;
-}
-.dacs-portal-scope .pc-wide-card {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  background: #fff;
-  border: 1px solid var(--brand-hair);
-  border-radius: 16px;
-  box-shadow: var(--shadow-sm);
-  padding: 18px 22px;
-  min-width: 0;
-  flex-wrap: wrap;
-}
-.dacs-portal-scope .pc-wide-title {
-  font-family: var(--display);
-  font-size: 16px;
-  font-weight: 600;
-  color: var(--text-primary);
-  white-space: nowrap;
-}
-.dacs-portal-scope .pc-wide-val {
-  margin-left: auto;
-  flex: none;
-  white-space: nowrap;
-  font-family: var(--sans);
-  font-size: 19px;
-  font-weight: 700;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-.dacs-portal-scope .pc-wide-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 8px 14px;
-  border-radius: 9px;
-  border: 1px solid var(--brand-hair);
-  background: #fff;
-  color: var(--text-primary);
-  font-family: var(--serif);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background .15s, border-color .15s;
-}
-.dacs-portal-scope .pc-wide-cta:hover { background: var(--brand-surface-2); }
-.dacs-portal-scope .pc-wide-cta--soft {
-  border: 1.5px solid #CDE7D8;
-  background: #F0FAF4;
-  color: #1A5C3F;
-}
-.dacs-portal-scope .pc-wide-cta--soft:hover { background: #E6F4EC; }
 
 
-/* ── One control primitive for the Project Control overview ──────────────────
-   Three card headers each offered an action and each one dressed differently:
-   serif here and sans there, a 1px border beside a 1.5px one, no two the same
-   height. Meanwhile the loudest pill on the screen — the split chip — did
-   nothing at all, so the eye landed on the one thing it could not press. Every
-   CTA in the overview now shares this geometry and only the tone changes; the
-   chip is demoted to the caption it always was. Scoped and loaded last, so
-   these win over the per-module rules in dacs-portal.css. */
-.dacs-portal-scope .pc-needs-cta,
-.dacs-portal-scope .pc-months-cta,
-.dacs-portal-scope .pc-wide-cta {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  flex: none;
-  min-height: 34px;
-  padding: 8px 15px;
-  border-radius: 10px;
-  border: 1.5px solid var(--brand-hair);
-  background: #fff;
-  color: var(--text-primary);
-  font-family: var(--sans);
-  font-size: 12.5px;
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: 0;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background .15s ease, border-color .15s ease, transform .1s ease;
-}
-.dacs-portal-scope .pc-needs-cta:hover,
-.dacs-portal-scope .pc-months-cta:hover,
-.dacs-portal-scope .pc-wide-cta:hover {
-  background: var(--brand-surface-2);
-  border-color: #D6D6D6;
-}
-/* The only motion in the set, and it answers a press. */
-.dacs-portal-scope .pc-needs-cta:active,
-.dacs-portal-scope .pc-months-cta:active,
-.dacs-portal-scope .pc-wide-cta:active { transform: translateY(1px); }
 
-/* Green — moves you deeper into money that already reads healthy. */
-.dacs-portal-scope .pc-months-cta,
-.dacs-portal-scope .pc-wide-cta--soft {
-  border-color: #CDE7D8;
-  background: #F0FAF4;
-  color: #1A5C3F;
-}
-.dacs-portal-scope .pc-months-cta:hover,
-.dacs-portal-scope .pc-wide-cta--soft:hover {
-  background: #E3F3EA;
-  border-color: #B9DCC8;
-}
 
-/* Amber — lives inside the Needs action banner and answers its one warning. */
-.dacs-portal-scope .pc-needs-cta {
-  border-color: #E2CD9B;
-  color: #6B5410;
-}
-.dacs-portal-scope .pc-needs-cta:hover {
-  background: #FFFBF2;
-  border-color: #D4BB80;
-}
 
-@media (prefers-reduced-motion: reduce) {
-  .dacs-portal-scope .pc-needs-cta,
-  .dacs-portal-scope .pc-months-cta,
-  .dacs-portal-scope .pc-wide-cta { transition: none; }
-  .dacs-portal-scope .pc-needs-cta:active,
-  .dacs-portal-scope .pc-months-cta:active,
-  .dacs-portal-scope .pc-wide-cta:active { transform: none; }
-}
 
-/* The split chip states a fact; it is not an offer, so it stops dressing like
-   one. No pill, no fill, no border — the sentence already carries the meaning,
-   the colour only seconds it, and the button beside it is now the only tinted
-   box in the header row. */
-.dacs-portal-scope .pc-alloc-chip {
-  display: inline-block;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: none;
-  font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0;
-  white-space: nowrap;
-}
-.dacs-portal-scope .pc-alloc-chip--ok   { color: #157A52; }
-.dacs-portal-scope .pc-alloc-chip--warn { color: #8B6914; }
-.dacs-portal-scope .pc-alloc-chip--none { color: #6C6C70; }
 
-/* ── Billing & Reports ── */
-.dacs-portal-scope .pc-section-label {
-  font-family: var(--sans);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--text-light);
-  margin: 0 2px 12px;
-}
-.dacs-portal-scope .pc-rpt-row {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin-bottom: 20px;
-}
-.dacs-portal-scope .pc-rpt-card {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  text-align: left;
-  background: #fff;
-  border: 1px solid var(--brand-hair);
-  border-radius: 12px;
-  padding: 14px 16px;
-  cursor: pointer;
-  font: inherit;
-  color: inherit;
-  min-width: 0;
-  transition: border-color .15s, background .15s;
-}
-.dacs-portal-scope .pc-rpt-card:hover { border-color: var(--brand-green-light); background: #FAFAF9; }
-.dacs-portal-scope .pc-rpt-card .pc-cost-icon { width: 30px; height: 30px; }
-.dacs-portal-scope .pc-rpt-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
-.dacs-portal-scope .pc-rpt-text .t {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: var(--display);
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-.dacs-portal-scope .pc-rpt-text .s {
-  font-family: var(--sans);
-  font-size: 11.5px;
-  color: var(--text-light);
-}
-.dacs-portal-scope .pc-rpt-arrow { margin-left: auto; color: var(--brand-green); display: inline-flex; flex: none; }
 
 @media (max-width: 1100px) {
   /* Stacked: the painted vertical dividers would cut across the rows */
   .dacs-portal-scope .pc-cost-grid { grid-template-columns: 1fr; background-image: none; }
   .dacs-portal-scope .pc-cost-col { border-bottom: 1px solid var(--brand-hair); }
   .dacs-portal-scope .pc-cost-col:last-child { border-bottom: 0; }
-  .dacs-portal-scope .pc-rpt-row { grid-template-columns: 1fr; }
 }
 @media (max-width: 720px) {
   .dacs-portal-scope .pc-head-main { align-items: flex-start; }
   .dacs-portal-scope .pc-head-controls { width: 100%; }
   .dacs-portal-scope .pc-cost-foot .note { white-space: normal; }
-  .dacs-portal-scope .pc-wide-val { margin-left: 0; }
 }
 
 /* ════════════════════════════════════════════════════════════
@@ -4109,25 +3723,6 @@ body .doc-upload.attached .doc-upload-state {
   .dacs-portal-scope .pcf-stat:nth-child(1), .dacs-portal-scope .pcf-stat:nth-child(2) { border-bottom:1px solid #EAE7E1; }
 }
 
-/* Worker Statement (SOA) picker */
-.dacs-portal-scope .pcf-soa-trigger { display:inline-flex; align-items:center; gap:7px; padding:8px 15px; border-radius:9px; border:1.5px solid #CDE7D8; background:#F0FAF4; color:#1A5C3F; font-size:13px; font-weight:600; cursor:pointer; white-space:nowrap; transition:background .15s, border-color .15s; }
-.dacs-portal-scope .pcf-soa-trigger:hover { background:#E6F4EC; border-color:#9FD3B6; }
-.dacs-portal-scope .pcf-soa-trigger.open { background:#E6F4EC; border-color:#1A5C3F; }
-.dacs-portal-scope .pcf-soa-trigger svg { width:15px; height:15px; }
-.dacs-portal-scope .pcf-soa-pop { position:absolute; top:calc(100% + 8px); right:0; z-index:50; background:#fff; border:1px solid #EAE7E1; border-radius:14px; box-shadow:0 16px 44px -14px rgba(28,27,25,.30); width:300px; overflow:hidden; }
-.dacs-portal-scope .pcf-soa-head { padding:13px 16px 11px; border-bottom:1px solid #F1EFEA; }
-.dacs-portal-scope .pcf-soa-head .t { font-size:10.5px; letter-spacing:1.5px; text-transform:uppercase; font-weight:700; color:#2C7A57; }
-.dacs-portal-scope .pcf-soa-head .s { font-size:12px; color:#908A81; margin-top:3px; }
-.dacs-portal-scope .pcf-soa-list { max-height:300px; overflow-y:auto; padding:6px; }
-.dacs-portal-scope .pcf-soa-item { width:100%; display:flex; align-items:center; gap:11px; padding:9px 10px; border:0; background:transparent; border-radius:10px; cursor:pointer; text-align:left; transition:background .12s; }
-.dacs-portal-scope .pcf-soa-item:hover { background:#F4F8F5; }
-.dacs-portal-scope .pcf-soa-av { width:34px; height:34px; border-radius:50%; flex:none; display:grid; place-items:center; background:#E7F2EC; color:#1A5C3F; font-weight:700; font-size:13px; font-family:var(--serif); }
-.dacs-portal-scope .pcf-soa-info { min-width:0; flex:1; display:flex; flex-direction:column; }
-.dacs-portal-scope .pcf-soa-name { font-size:13.5px; font-weight:600; color:#1B1A18; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.dacs-portal-scope .pcf-soa-sub { font-size:11.5px; color:#908A81; margin-top:1px; }
-.dacs-portal-scope .pcf-soa-amt { font-size:13px; font-weight:700; color:#1A5C3F; white-space:nowrap; }
-.dacs-portal-scope .pcf-soa-empty { padding:18px 16px; text-align:center; color:#908A81; font-size:13px; }
-
 /* Clickable state for done doc-pills in the materials table */
 .dacs-portal-scope .pc-doc-pill.clickable {
   cursor: pointer;
@@ -4192,7 +3787,6 @@ body .doc-upload.attached .doc-upload-state {
 .pc-flow-currency,
 .pc-kpi-val,
 .pc-sm-val,
-.pc-feed-amt,
 .pc-pill-val,
 .ovhd-kpi-value,
 .pm-kpi-value,
@@ -4308,7 +3902,7 @@ body,
 
 /* ============================================================
    LABOR ACTION MODALS — Playfair Display throughout
-   (Ledger · Raise cap · Files)
+   (Raise cap · Files)
 
    Deliberately last in the last-loaded stylesheet, and deliberately
    !important + descendant selector. Both are required here:
@@ -4322,8 +3916,6 @@ body,
      default face. The universal selector covers them without needing
      a rule per control.
 ============================================================ */
-body #laborLedgerModal,
-body #laborLedgerModal *,
 body .lcm-card,
 body .lcm-card * {
   font-family: 'Playfair Display', 'Times New Roman', Georgia, serif !important;
@@ -4332,9 +3924,6 @@ body .lcm-card * {
    a serif. The blanket rule above forces Playfair onto every child; these
    class-specific selectors are more specific, so they win the numbers back to
    IBM Plex Mono (labels stay Playfair). */
-body #laborLedgerModal td.num,
-body #laborLedgerModal td.amt,
-body #laborLedgerModal .lc-led-sum strong,
 body .lcm-card .num,
 body .lcm-card .amt {
   font-family: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace !important;

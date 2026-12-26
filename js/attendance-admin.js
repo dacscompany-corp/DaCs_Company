@@ -2003,7 +2003,7 @@
                   </div>
                   <div class="att-fact">
                     <span class="att-fact-key">Job on site</span>
-                    <span class="att-fact-val">${attEsc(r.worker_position || '—')}</span>
+                    <span class="att-fact-val">${attEsc(window.WeeklyReportData.wrWorkLabel(r.worker_position, r.timeout_work_type))}</span>
                   </div>
                   <div class="att-fact">
                     <span class="att-fact-key">Who recorded it</span>

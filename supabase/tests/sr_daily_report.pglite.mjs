@@ -1,5 +1,5 @@
 // ════════════════════════════════════════════════════════════════════
-// SITE SUPERVISOR DAILY REPORT (0130, 0131, 0132) — SERVER TESTS ON PGLITE
+// SITE SUPERVISOR DAILY REPORT (0130 to 0134, 0148) — SERVER TESTS ON PGLITE
 //   node supabase/tests/sr_daily_report.pglite.mjs
 //
 // Runs 0130 VERBATIM on PGlite (PostgreSQL in memory) over minimal stand-ins
@@ -22,6 +22,7 @@ const M131 = mig('0131_site_report_problem_boxes_email.sql');
 const M132 = mig('0132_site_report_email_recipients.sql');
 const M133 = mig('0133_site_supervision_pm_projects.sql');
 const M134 = mig('0134_site_target_dates.sql');
+const M148 = mig('0148_site_need_alerts.sql');
 const M02 = mig('0002_rls.sql');
 const M94 = mig('0094_workmate_work_plan_office.sql');
 const M111 = mig('0111_workmate_tools_phone.sql');
@@ -122,6 +123,8 @@ await one(`insert into construction_projects (project_name, client_name, owner_i
 // Apply the migration VERBATIM (twice: it must be re-runnable).
 await db.exec(M130);
 await db.exec(M130);
+// 0148 restates the report start; its alerts are tested in al_alerts.pglite.mjs.
+await db.exec(fnText(M148, 'sr_report_start_at'));
 
 const events = (user) => all(`select action, project_system, project_id, by_user from sr_role_events where user_id = $1 order by id`, [user]);
 
@@ -1592,6 +1595,34 @@ await test('Q5 the new functions stay internal; sr_home() is still callable', as
   for (const f of ['sr_text_day(text)', 'sr_site_dates(uuid, text, uuid)', 'sr_home_at(uuid, timestamptz)'])
     for (const role of ['authenticated', 'anon']) eq(await can(role, f), false, role + ' ' + f);
   eq(await can('authenticated', 'sr_home()'), true, 'sr_home()');
+});
+
+console.log('R. 0148: a new report starts with the last crew');
+await test('R1 the crew of the last full report, in its order; a No-work day is skipped; nobody switched off, an intern or removed', async () => {
+  const W2 = U(71), W3 = U(72), W4 = U(73);
+  await db.query(`insert into profiles (id, role, owner_id, status, display_name) values
+    ($1, 'worker', $4, 'active', 'Zed'), ($2, 'worker', $4, 'active', 'Abe'), ($3, 'worker', $4, 'active', 'Lou')`, [W2, W3, W4, OWNER]);
+  const site = (await one(`insert into folders (owner_id, name) values ($1, 'Site Crew') returning id`, [OWNER])).id;
+  await db.query(`insert into sr_supervisor_sites (owner_id, supervisor_id, project_system, project_id, assigned_by, assigned_at) values ($1, $2, 'pc', $3, $1, '2026-12-01T00:00:00Z')`, [OWNER, SUP1, site]);
+  const AT14 = '2026-12-14T08:00:00Z';
+  eq((await start(SUP1, AT14, 'pc', site)).last_crew, [], 'no report yet');
+  await send(SUP1, '2026-12-10T08:00:00Z', op(), 'pc', site, rep('2026-12-10', 'pc', site, { crew: [WORKER] }));
+  await send(SUP1, '2026-12-11T08:00:00Z', op(), 'pc', site, rep('2026-12-11', 'pc', site, { crew: [W2, TL, W3, W4] }));
+  await send(SUP1, '2026-12-12T08:00:00Z', op(), 'pc', site, { kind: 'no_work', day: '2026-12-12', reason: 'rain', note: '' });
+  let r = await start(SUP1, AT14, 'pc', site);
+  eq([r.plan_from, r.last_crew], ['2026-12-11', [W2, TL, W3, W4]]);
+  await db.query(`update profiles set status = 'inactive' where id = $1`, [W3]);
+  await db.exec(`create table if not exists ojt_accounts (user_id uuid primary key)`);
+  await db.query(`insert into ojt_accounts (user_id) values ($1)`, [W4]);
+  try {
+    r = await start(SUP1, AT14, 'pc', site);
+    eq(r.last_crew, [W2, TL]);
+    assert(r.last_crew.every((x) => r.crew_choices.some((c) => c.id === x)), 'only people who can be picked');
+    const sentR = await send(SUP1, AT14, op(), 'pc', site, rep('2026-12-14', 'pc', site, { crew: r.last_crew }));
+    eq(sentR.status, 'sent', 'the server takes that crew');
+  } finally {
+    await db.query(`delete from ojt_accounts where user_id = $1`, [W4]);
+  }
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

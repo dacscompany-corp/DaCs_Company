@@ -896,7 +896,7 @@
         const enabled = normLogos.filter(l => l.enabled !== false);
         if (!enabled.length) return '';
         const imgs = enabled.map(l =>
-            `<img src="${l.src}" style="height:64px;max-width:140px;width:auto;object-fit:contain;flex-shrink:0;mix-blend-mode:multiply;" onerror="this.style.display='none'">`
+            `<img src="${_esc(l.src)}" style="height:64px;max-width:140px;width:auto;object-fit:contain;flex-shrink:0;mix-blend-mode:multiply;" onerror="this.style.display='none'">`
         ).join('');
         const justification = enabled.length === 1 ? 'center' : 'space-evenly';
         return `<div style="display:flex;align-items:center;justify-content:${justification};gap:24px;padding:12px 0 16px;border-bottom:2.5px solid #1e3a5f;margin-bottom:18px;flex-wrap:nowrap;overflow:hidden;">${imgs}</div>`;

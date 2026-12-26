@@ -2,7 +2,8 @@
 // PHONE ALERTS (0147), the office side:  node tests/phone-alerts-web.test.js
 //
 // Zero dependencies.
-//   A. The dacs-notify worker: wakes wm-alerts and sends the office alerts.
+//   A. The dacs-notify worker: wakes wm-alerts, sends the office alerts and
+//      the office's answers to site supervisors (0148).
 //   B. js/phone-alerts.js: the pure halves (words, card, which pages open).
 //   C. The hooks in the other files, and migration 0147.
 // ════════════════════════════════════════════════════════════════════
@@ -52,15 +53,17 @@ async function browser(n) {
     p256dh: b64url(new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey))), auth: b64url(crypto.getRandomValues(new Uint8Array(16))) };
 }
 const PAYLOAD = { title: 'New request', body: 'Juan · 3 items', url: '/admin.html?alview=reqQueue', view: 'reqQueue', tag: 'wm-office' };
-// groups: what al_office_claim answers. answers: endpoint -> status (0 = no network). down: url parts that answer 500.
-function stub({ groups = [], answers = {}, down = [] }) {
+// groups: what al_office_claim answers. supers: al_supervisor_claim's. answers: endpoint -> status (0 = no network). down: url parts that answer 500.
+function stub({ groups = [], supers = [], answers = {}, down = [] }) {
   const real = globalThis.fetch;
   const calls = [];
   globalThis.fetch = async (url, init = {}) => {
     url = String(url);
-    calls.push({ url, headers: init.headers || {}, body: init.body });
+    calls.push({ url, method: init.method || 'GET', headers: init.headers || {}, body: init.body });
     if (down.some((d) => url.includes(d))) return new Response('boom', { status: 500 });
     if (url.includes('/rpc/al_office_claim')) return new Response(JSON.stringify(groups), { status: 200 });
+    if (url.includes('/rpc/al_supervisor_claim')) return new Response(JSON.stringify(supers), { status: 200 });
+    if (url.includes('/rest/v1/sr_push_subscriptions')) return new Response(null, { status: 204 });
     if (url.includes('/rest/v1/rpc/')) return new Response('{}', { status: 200 });
     if (url.includes('/functions/v1/')) return new Response('{"ok":true}', { status: 200 });
     if (url.startsWith('https://push.example.test/')) {
@@ -92,6 +95,8 @@ test('A1 every five minutes: the report email, then wm-alerts with the shared ke
   eq(news[0].headers.Authorization, 'Bearer shared');
   eq(s.args('al_office_claim'), [{ p_limit: 20 }]);
   ok(s.calls.indexOf(news[0]) < s.calls.indexOf(s.of('al_office_claim')[0]), 'wm-alerts queues first');
+  eq(s.args('al_supervisor_claim'), [{ p_limit: 5 }]);
+  ok(s.calls.indexOf(news[0]) < s.calls.indexOf(s.of('al_supervisor_claim')[0]), 'and before the supervisors');
 });
 test('A2 one of them failing never stops the others', async () => {
   const mail = stub({ down: ['sr-report-email'] });
@@ -102,7 +107,10 @@ test('A2 one of them failing never stops the others', async () => {
   eq(news.of('sr-report-email').length + news.of('al_office_claim').length, 2, 'wm-alerts is down');
   const office = stub({ down: ['al_office_claim'] });
   await fiveMinutes(office);
-  eq(office.of('sr-report-email').length + office.of('wm-alerts').length, 2, 'the office claim is down');
+  eq(office.of('sr-report-email').length + office.of('wm-alerts').length + office.of('al_supervisor_claim').length, 3, 'the office claim is down');
+  const sup = stub({ down: ['al_supervisor_claim'], groups: [{ ids: [1], subs: [await browser(1)], payload: PAYLOAD }] });   // or 0148 is not there yet
+  await fiveMinutes(sup);
+  eq([sup.of('sr-report-email').length, sup.of('wm-alerts').length, sup.args('al_done')], [1, 1, [{ p_ids: [1] }]], 'the supervisor claim is down');
 });
 test('A2b a failure is still written in the worker log', async () => {
   const s = stub({ down: ['sr-report-email', 'al_office_claim'] });
@@ -127,6 +135,19 @@ test('A3 each browser gets one encrypted push; one that took it is enough; a dea
   eq(s.args('al_done'), [{ p_ids: [1, 2] }, { p_ids: [3] }]);
   eq(s.args('al_failed'), [{ p_ids: [4], p_error: 'push 500' }, { p_ids: [5], p_error: 'push could not be sent' }]);
 });
+test('A3b a supervisor\'s phone: one push each, answered the same way; a dead phone\'s row is deleted', async () => {
+  const [a, b, c] = await Promise.all([1, 2, 3].map(browser));
+  const s = stub({
+    supers: [{ ids: [7, 8], subs: [a, b], payload: { ...PAYLOAD, view: 'siteNeeds' } }, { ids: [9], subs: [c], payload: PAYLOAD }],
+    answers: { [a.endpoint]: 410, [c.endpoint]: 500 },
+  });
+  await fiveMinutes(s);
+  eq(s.of('push.example.test').length, 3, 'pushes');
+  eq(s.of('/rest/v1/sr_push_subscriptions').map((x) => [x.method, x.url.split('?')[1]]), [['DELETE', 'id=eq.' + a.id]]);
+  eq(s.args('al_office_device_gone'), [], 'not the office table');
+  eq(s.args('al_done'), [{ p_ids: [7, 8] }]);
+  eq(s.args('al_failed'), [{ p_ids: [9], p_error: 'push 500' }]);
+});
 test("A4 the alert carries the company's icon and badge", async () => {
   const worker = await loadWorker();
   const p = worker.officePayload(PAYLOAD);
@@ -145,14 +166,14 @@ test('A6 without the shared key wm-alerts is not called; the office part still r
   eq(s.of('/functions/v1/').length, 0);
   eq(s.of('al_office_claim').length, 1);
 });
-test('A7 /run?job=alerts runs both by hand, and only with the key', async () => {
+test('A7 /run?job=alerts runs all three by hand, and only with the key', async () => {
   const worker = await loadWorker(); const env = await makeEnv();
   const s = stub({});
   try {
     const bad = await worker.default.fetch(new Request('https://w.test/run?key=no&job=alerts&debug=1'), env);
     eq(await bad.text(), 'ok'); eq(s.calls.length, 0);
     const res = await worker.default.fetch(new Request('https://w.test/run?key=k&job=alerts&debug=1'), env);
-    eq(await res.json(), { news: { ok: true }, office: { claimed: 0, sent: 0, gone: 0, failed: 0 } });
+    eq(await res.json(), { news: { ok: true }, office: { claimed: 0, sent: 0, gone: 0, failed: 0 }, supervisors: { claimed: 0, sent: 0, gone: 0, failed: 0 } });
   } finally { s.restore(); }
 });
 test('A8 still exactly the four crons', () => {
@@ -227,8 +248,12 @@ test('B6 the device switch: off, on, a problem, and nothing at all where it cann
   ok(h({ on: false, err: 'A <b>' }).includes('A &lt;b&gt;'));
   eq(h(null), '');
 });
-test('B7 a tapped alert opens only one of its three pages', () => {
-  eq(['reqQueue', 'wpBoard', 'reqTools', 'userNavigator', '', null, 'toString'].map(PA().alertView), ['reqQueue', 'wpBoard', 'reqTools', '', '', '', '']);
+test('B7 a tapped alert opens only one of its own pages', () => {
+  const known = ['reqQueue', 'wpBoard', 'reqTools', 'dailyReports', 'siteNeeds', 'siteToday'];
+  eq(known.concat('userNavigator', 'siteReport', '', null, 'toString').map(PA().alertView), known.concat('', '', '', '', ''));
+});
+test('B7b the hint names everything the switch covers', () => {
+  ok(PA().deviceSwitchHtml({ on: false }).includes('title="An alert on this device when a worker sends a request or reports a problem or a tool, or a supervisor asks for something."'));
 });
 
 // The reminder times card on a stand-in page: the real wiring, one listener per event.
@@ -350,6 +375,41 @@ test('B14 a tapped alert never drops typed work: the pop-up asks its own questio
   const plain = await tap({});
   eq([plain.p.asked, plain.p.log.views], [0, ['reqTools']], 'an item that is only being read');
 });
+test('B15 a supervisor\'s alert opens their own tab without reopening the page; office and site alerts never cross', async () => {
+  const phone = (opts) => { const p = page(opts); p.tabs = []; p.sb.currentUserRole = 'supervisor'; p.sb.SiteReportPhone = { openTab: (t) => p.tabs.push(t) }; return p; };
+  const cold = phone({ search: '?alview=siteNeeds' });
+  await cold.load();
+  eq([cold.tabs, cold.log.views, cold.log.url], [['needs'], [], '/admin.html'], 'switching the page would drop an open report');
+  const warm = phone();
+  await warm.message({ type: 'al-open', view: 'siteToday' });
+  eq(warm.tabs, ['today']);
+  await warm.message({ type: 'al-open', view: 'reqQueue' });
+  eq([warm.tabs, warm.log.views], [['today'], []], 'an office alert on a supervisor\'s phone opens nothing');
+  const office = page();
+  await office.message({ type: 'al-open', view: 'siteNeeds' });
+  eq(office.log.views, []);
+});
+test('B16 a site need opens Daily Reports on Needs; typed work there is asked about first', async () => {
+  const p = page(); let opened = 0, may = true;
+  p.sb.DailyReportsAdmin = { openNeeds: () => opened++, mayLeave: () => may };
+  await p.message({ type: 'al-open', view: 'dailyReports' });
+  eq([opened, p.log.views], [1, []]);
+  may = false;
+  await p.message({ type: 'al-open', view: 'reqQueue' });
+  eq(p.log.views, [], 'a half-typed need answer, "Leave?" answered no');
+  await p.message({ type: 'al-open', view: 'dailyReports' });
+  eq(opened, 2, 'the same page keeps it: nothing to ask');
+  may = true;
+  await p.message({ type: 'al-open', view: 'reqQueue' });
+  eq(p.log.views, ['reqQueue']);
+});
+test('B17 the switch asks the server once, however often its page is drawn', async () => {
+  const p = page({ rpc: async () => false });
+  const host = { querySelector: () => ({ addEventListener() {} }) };
+  p.PA.wireDeviceSwitch(host); p.PA.wireDeviceSwitch(host); p.PA.wireDeviceSwitch(host);
+  await p.settle();
+  eq(p.log.rpc.length, 1);
+});
 test('B14b a pop-up that is already closed is never asked about', async () => {
   const p = page();
   const SV = popUp(p, { guard: () => false });
@@ -396,7 +456,7 @@ test('C5 admin.html loads the new files, before the screens that use them, and e
   ok(/css\/phone-alerts\.css\?v=/.test(h));
   const at = (f) => { const i = h.indexOf('src="js/' + f + '?v='); ok(i > 0, f + ' has no ?v='); return i; };
   ['attendance-admin.js', 'requests-admin-queue.js', 'user-navigator.js', 'push-notify.js'].forEach((f) => ok(at('phone-alerts.js') < at(f), 'before ' + f));
-  ['attendance-admin.js?v=20261116c', 'requests-admin-queue.js?v=20261214a', 'user-navigator.js?v=20261219a', 'src="js/push-notify.js"'].forEach((old) => ok(!h.includes(old), 'old tag: ' + old));
+  ['phone-alerts.js?v=20261223a', 'attendance-admin.js?v=20261116c', 'requests-admin-queue.js?v=20261214a', 'user-navigator.js?v=20261219a', 'src="js/push-notify.js"'].forEach((old) => ok(!h.includes(old), 'old tag: ' + old));
 });
 test('C6 migration 0147: definer with a search_path everywhere; no allowed_modules, no money', () => {
   const sql = read('supabase/migrations/0147_workmate_phone_alerts.sql').split('\n').filter((l) => !/^\s*--/.test(l)).join('\n');

@@ -2898,18 +2898,7 @@
 .lc-card { border: 1px solid #e5e7eb; border-radius: 12px; padding: 0.85rem 0.95rem; background: #fff; box-shadow: 0 1px 2px rgba(16,24,40,0.04); }
 .lc-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 0.5rem; margin-bottom: 0.6rem; }
 .lc-worker { font-size: 0.9rem; font-weight: 700; color: #111827; }
-.lc-type { font-size: 11px; font-weight: 700; letter-spacing: 0.02em; text-transform: uppercase; padding: 2px 8px; border-radius: 20px; margin-left: 4px; vertical-align: middle; }
-.lc-type-pk { background: #ecfdf5; color: #047857; }
-.lc-type-in { background: #eef2ff; color: #4338ca; }
 .lc-scope { font-size: 0.78rem; color: #6b7280; margin-top: 2px; }
-.lc-badge { flex: none; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; white-space: nowrap; }
-/* Contract status — ONE convention everywhere (see also .lc2-badge-* below,
-   .pm-lc-stat-* in pm-admin.css, and .ws-pill in print-utils.js): blue while
-   the job is running, green when it finishes cleanly, red reserved for the
-   over-cap alert. */
-.lc-badge-ongoing { background: #DBEAFE; color: #1D4ED8; }
-.lc-badge-done { background: #E7F3EC; color: #157A52; }
-.lc-badge-over { background: #FBECEB; color: #B4453A; }
 .lc-figs { display: flex; gap: 0.5rem; margin-bottom: 0.55rem; }
 .lc-figs > div { flex: 1; min-width: 0; }
 .lc-figs span { display: block; font-size: 0.66rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.03em; }
@@ -2947,12 +2936,11 @@
    LABOR ACTION MODALS  ·  one shell for every Labor action
    Design: "Labor Modals.dc.html" → 1a.
 
-   The Labor actions used to open four different-looking things: a decent
-   Ledger, a raw browser prompt() for Raise cap, and Files built in generic
-   Tailwind greys (#111827 / #9ca3af / #e5e7eb) instead of the app's palette.
+   The Labor actions used to open different-looking things: a raw browser
+   prompt() for Raise cap, and Files built in generic Tailwind greys
+   (#111827 / #9ca3af / #e5e7eb) instead of the app's palette.
    These classes are the shared shell — hairline header/footer, green primary
-   — used by the JS-built overlays (Raise cap, Files); the Ledger reuses the
-   .lc-led-* pieces below inside its existing exp-modal frame.
+   — used by the JS-built overlays (Raise cap, Files).
 
    TYPE: these modals render in Playfair Display (the app's --serif token).
    It is set once on each modal container and everything inside inherits —
@@ -3028,57 +3016,6 @@
   margin: 4px auto 0; max-width: 280px; line-height: 1.5;
 }
 
-/* Per-contract ledger modal — restyled onto the brand palette. */
-/* The body div carries no padding of its own, and the restyle below removes
-   the cells' horizontal padding (the design separates columns with hairlines,
-   not padding). Without this the table ran edge-to-edge and the last column
-   was clipped by the modal box. Matches the header/footer inset. */
-#lcLedgerBody { padding: 20px 26px 6px; }
-
-.lc-led-head { display: flex; gap: 0.5rem; align-items: center; margin-bottom: 14px; }
-.lc-led-sum { display: flex; gap: 10px; margin-bottom: 14px; }
-.lc-led-sum > div { flex: 1; background: #FAFBFA; border: 1px solid #EEEEEE; border-radius: 12px; padding: 13px 16px; }
-/* Labels are Playfair like everything else in this modal, but a serif needs
-   size and air to read as one: at 10px with .12em tracking the serifs
-   disappear and it looks like a sans. Slightly larger, much less tracking. */
-.lc-led-sum span {
-  display: block; font-size: 11.5px; font-weight: 600;
-  letter-spacing: .04em; text-transform: uppercase; color: #A1A1A6;
-}
-.lc-led-sum strong {
-  display: block; font-weight: 600; font-size: 22px; margin-top: 5px; color: #1C1C1E;
-  font-variant-numeric: tabular-nums;
-}
-/* Contract progress — how much of the cap is drawn down. */
-.lc-led-bar { height: 7px; background: #EEEEEE; border-radius: 4px; overflow: hidden; margin: 0 0 20px; }
-.lc-led-bar > i { display: block; height: 100%; background: #1A5C3A; border-radius: 4px; }
-.lc-led-bar > i.over { background: #C0392B; }
-
-/* Five columns in a narrow modal — let the table scroll rather than spill
-   past the modal edge on small screens. */
-.lc-led-scroll { overflow-x: auto; }
-.lc-led-table { width: 100%; border-collapse: collapse; }
-.lc-led-table th {
-  text-align: left; font-size: 11.5px; font-weight: 600;
-  letter-spacing: .04em; text-transform: uppercase; color: #A1A1A6;
-  padding: 0 0 9px; border-bottom: 0;
-}
-.lc-led-table td {
-  padding: 10px 0; border-top: 1px solid #F0F0F0; border-bottom: 0;
-  font-size: 13px; font-weight: 400; color: #3A3A3C;
-}
-/* Columns carry no horizontal padding (the design uses hairline rules, not
-   cell padding), so neighbours need an explicit gap — without it "Remaining
-   after" and "Receipt" run together into one unreadable header. */
-.lc-led-table th + th,
-.lc-led-table td + td { padding-left: 12px; }
-/* Figures must never break mid-number; the uppercase headers may wrap to two
-   lines instead, which is what keeps five columns inside a 680px modal now
-   that the body is set in Playfair (a wider face than the old sans). */
-.lc-led-table .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lc-led-table th { white-space: normal; }
-.lc-led-table td.amt { font-size: 14.5px; color: #1C1C1E;
-}
 .lc-led-rcpt {
   border: 1px solid #E5E5E5; background: #fff; border-radius: 7px; padding: 4px 11px;
   font-size: 11.5px; font-weight: 600; color: #1A5C3A; cursor: pointer;
@@ -3097,265 +3034,437 @@
 
 
 /* ============================================================
-   LABOR MODULE — Direction A · Unified Worker Ledger (.lc2-*)
-   Brand-green, merges Worker Tracker + transaction history.
-   Renders inside .dacs-portal-scope (portal tokens available).
+   PROJECT CONTROL › LABOR (.lbr-*) — one list in plain words.
+   LaborDrill in js/portal-app.compiled.js. Spec:
+   docs/superpowers/specs/2026-12-24-labor-screen-redesign-design.md
+   Every rule is written `.lbr .x`: the portal resets bare buttons with
+   `.dacs-portal-scope button` (0,1,1), which would flatten a lone class.
+   It replaced the .lc2-* worker ledger (24 Dec 2026) that Project Management's
+   labor cards were copied from; pm-admin.css still names those classes.
 ============================================================ */
+/* Paid from a staff buyer's petty cash (0122): a label, no amount. Overhead rows use it too. */
+.lc2-mile { background: var(--surface-2); padding: 2px 9px; border-radius: 999px; font-size: 11.5px; color: var(--ink-3); }
+.lc2-petty { margin-left: 6px; }
 
-/* one canonical totals strip */
-.lc2-totals { display: flex; border: 1px solid var(--hair); border-radius: 14px; overflow: hidden; margin: 24px 0 22px; }
-.lc2-tcell { flex: 1; padding: 16px 22px; border-right: 1px solid var(--hair-2); }
-.lc2-tcell.lc2-tcell-last { border-right: 0; flex: 0 0 200px; }
-.lc2-tlbl { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
-.lc2-tval { font-family: var(--sans); font-size: 26px; font-weight: 700; margin-top: 6px; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; color: var(--ink); }
-.lc2-tval.accent { color: var(--brand-green); }
-.lc2-tval.neg { color: #C0392B; }
-
-/* merged toolbar */
-/* The `.dacs-portal-scope` twin on each of these is not decoration: the portal
-   resets bare buttons with `.dacs-portal-scope button` (0,1,1), which outranks a
-   lone class (0,1,0) and would render these as plain text. Keep both selectors. */
-
-.lc2-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 4px; }
-.lc2-ghost,
-.dacs-portal-scope .lc2-ghost { display: inline-flex; align-items: center; gap: 6px; background: rgba(26, 92, 58, 0.08); color: var(--brand-green); font-weight: 700; font-size: 13px; padding: 9px 16px 9px 14px; border-radius: 999px; border: 1.5px solid rgba(26, 92, 58, 0.30); cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s; }
-.lc2-ghost:hover, .lc2-ghost.open { background: rgba(26, 92, 58, 0.14); border-color: rgba(26, 92, 58, 0.45); box-shadow: 0 2px 10px rgba(26, 92, 58, 0.15); }
-.lc2-ghost svg { width: 14px; height: 14px; }
-.lc2-export,
-.dacs-portal-scope .lc2-export { display: inline-flex; align-items: center; gap: 6px; margin-left: auto; padding: 9px 16px 9px 14px; border-radius: 999px; border: 1.5px solid rgba(26, 92, 58, 0.30); background: rgba(26, 92, 58, 0.08); color: var(--brand-green); font-size: 12.5px; font-weight: 700; cursor: pointer; transition: background .15s, border-color .15s, box-shadow .15s; }
-.lc2-export:hover { background: rgba(26, 92, 58, 0.14); border-color: rgba(26, 92, 58, 0.45); box-shadow: 0 2px 10px rgba(26, 92, 58, 0.15); }
-.lc2-export svg { width: 14px; height: 14px; }
-
-/* worker accordion list */
-.lc2-list { margin-top: 14px; border-top: 1px solid var(--hair-2); }
-.lc2-acc { border-bottom: 1px solid var(--hair-2); border-radius: 12px; }
-.lc2-acc.open { background: #FAFBFA; }
-.lc2-acc-head { display: flex; align-items: center; gap: 18px; padding: 18px 14px; cursor: pointer; }
-.lc2-acc-head:hover { background: var(--surface-2); border-radius: 12px; }
-.lc2-acc.open .lc2-acc-head:hover { background: transparent; }
-.lc2-av { width: 42px; height: 42px; border-radius: 50%; background: var(--accent-soft); color: var(--brand-green); display: grid; place-items: center; font-family: var(--serif); font-weight: 700; font-size: 18px; flex-shrink: 0; }
-.lc2-id { flex: 0 0 200px; min-width: 0; }
-.lc2-name { font-size: 16px; font-weight: 700; color: var(--ink); }
-.lc2-role { font-size: 12px; color: var(--ink-3); margin-top: 2px; display: flex; align-items: center; gap: 8px; }
-.lc2-type { font-weight: 600; padding: 1px 8px; border-radius: 999px; font-size: 10.5px; }
-.lc2-type-pk { background: #F0EFEA; color: #6C6C70; }
-.lc2-type-in { background: #EAF1F6; color: #3A6B8A; }
-.lc2-mid { flex: 1; min-width: 120px; }
-.lc2-bar { height: 7px; background: var(--hair-2); border-radius: 4px; overflow: hidden; }
-.lc2-bar-fill { height: 100%; border-radius: 4px; transition: width 0.3s; }
-.lc2-bar-ok { background: #3B82F6; }
-.lc2-bar-done { background: #157A52; }
-.lc2-bar-over { background: #B4453A; }
-.lc2-mid-cap { font-size: 11.5px; color: var(--ink-4); margin-top: 6px; }
-.lc2-rem { text-align: right; flex: 0 0 130px; }
-.lc2-rem-lbl { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); font-weight: 600; }
-.lc2-rem-val { font-family: var(--serif); font-size: 21px; font-weight: 600; color: var(--brand-green); font-variant-numeric: tabular-nums; }
-.lc2-rem-val.neg { color: #C0392B; }
-.lc2-rem-val.muted { color: var(--ink-4); }
-/* Sized up from 11px/4px — the status is the fastest read on the row (is this
-   job running, done, or over cap?) and it was the smallest thing on it. Bumped
-   on the base rule, not on -ongoing alone: a bigger "In progress" sitting next
-   to a smaller "Completed" would read as a different kind of thing. */
-.lc2-badge { font-size: 14px; font-weight: 700; padding: 7px 16px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; letter-spacing: 0.01em; }
-/* Same convention as .lc-badge-* above. "Ongoing" used to be a green almost
-   identical to "done" — blue now, so a finished contract can't be mistaken
-   for a running one. */
-.lc2-badge-ongoing { background: #DBEAFE; color: #1D4ED8; }
-.lc2-badge-done { background: #E7F3EC; color: #157A52; }
-.lc2-badge-over { background: #FBECEB; color: #B4453A; }
-.lc2-badge-none { background: #F0F0F0; color: #9CA3AF; }
-.lc2-pay,
-.dacs-portal-scope .lc2-pay { display: inline-flex; align-items: center; gap: 5px; background: var(--brand-green); color: #fff; font-weight: 700; font-size: 12.5px; padding: 8px 15px 8px 13px; border-radius: 999px; flex-shrink: 0; border: 0; cursor: pointer; transition: background .15s, box-shadow .15s; }
-.lc2-pay:hover { background: var(--brand-green-dark); box-shadow: 0 2px 10px rgba(26, 92, 58, 0.15); }
-.lc2-pay svg { width: 13px; height: 13px; }
-/* One work agreement per worker — the sheet covers every job in the card, so
-   the button sits on the worker header and not on the job rows. Outlined, to
-   keep "Pay" the only filled action in the row. */
-.lc2-agr,
-.dacs-portal-scope .lc2-agr { display: inline-flex; align-items: center; gap: 5px; background: #fff; color: var(--brand-green); font-weight: 700; font-size: 12.5px; padding: 8px 15px 8px 13px; border-radius: 999px; flex-shrink: 0; border: 1.5px solid rgba(26, 92, 58, 0.30); cursor: pointer; transition: background .15s, border-color .15s; }
-.lc2-agr:hover { background: rgba(26, 92, 58, 0.08); border-color: rgba(26, 92, 58, 0.45); }
-.lc2-agr svg { width: 13px; height: 13px; }
-/* Merge into one lumpsum (migration 0062). Quieter than Agreement — it is a
-   one-time, irreversible reshape, not a thing you reach for every visit — and
-   it turns the same blue the Lumpsum pill uses, so the button and the result
-   it produces are visibly the same idea. */
-.lc2-merge,
-.dacs-portal-scope .lc2-merge { display: inline-flex; align-items: center; background: #fff; color: var(--ink-3); font-weight: 700; font-size: 12.5px; padding: 8px 15px; border-radius: 999px; flex-shrink: 0; border: 1.5px solid #E3E3E0; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
-.lc2-merge:hover { background: #EEF2FB; border-color: #3A5FA8; color: #3A5FA8; }
-.lc2-chev { flex-shrink: 0; transition: transform 0.2s; }
-.lc2-acc.open .lc2-chev { transform: rotate(180deg); }
-
-/* expanded body — merged contract + payment history */
-.lc2-acc-body { padding: 0 14px 22px 74px; display: flex; flex-direction: column; gap: 14px; }
-
-/* ── Numbered job cards ───────────────────────────────────────────────
-   Was every contract under a worker expanded at once — four payment
-   tables stacked, four sets of identical column headers, no way to tell
-   which balance belonged to which job. Now each contract is a numbered
-   card owning its own balance and status, one open at a time; the rest
-   collapse to a single scannable line.
-   Design: "Labor Contract Block - 2a.dc.html" → 2a. */
-.lc2-jobs-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.lc2-jobs-lbl { font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
-.lc2-jobs-hint { font-size: 12px; color: var(--ink-4); }
-
-.lc2-job { border: 1px solid var(--hair); border-radius: 14px; background: var(--surface); overflow: hidden; transition: border-color .12s, box-shadow .12s; }
-.lc2-job:not(.open):hover { border-color: var(--ink-4); }
-.lc2-job.open { border-color: #D8E2DB; box-shadow: 0 4px 16px rgba(0, 0, 0, .06); }
-.lc2-job-head { display: flex; align-items: center; gap: 14px; padding: 14px 18px; cursor: pointer; color: var(--ink-4); }
-.lc2-job-head:focus-visible { outline: 2px solid var(--brand-green); outline-offset: -2px; }
-.lc2-job.open .lc2-job-head { background: #F7FAF8; border-bottom: 1px solid #E8EFEA; color: var(--brand-green); }
-
-/* The number is the card's handle — it's how a job gets referred to out
-   loud ("job 3 is the one over cap"), so it stays visible when closed. */
-.lc2-num { width: 26px; height: 26px; border-radius: 8px; background: #F0F0EE; color: var(--ink-3); font-size: 12px; font-weight: 700; display: grid; place-items: center; flex: none; }
-.lc2-job.open .lc2-num { background: var(--brand-green); color: #fff; }
-
-.lc2-job-id { flex: 1; min-width: 0; }
-.lc2-job-name { font-size: 15px; font-weight: 700; color: var(--ink); }
-.lc2-job.open .lc2-job-name { font-size: 16px; }
-.lc2-job-sub { font-size: 12px; color: var(--ink-3); margin-top: 1px; }
-.lc2-job-rem { text-align: right; white-space: nowrap; }
-.lc2-job-rem-lbl { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-4); font-weight: 600; }
-.lc2-job.open .lc2-job-rem-lbl { color: var(--brand-green); font-weight: 700; }
-.lc2-job-rem-val { font-family: var(--serif); font-size: 19px; font-weight: 600; color: var(--brand-green); font-variant-numeric: tabular-nums; }
-.lc2-job.open .lc2-job-rem-val { font-size: 20px; font-weight: 700; }
-.lc2-job-rem-val.neg { color: #C0392B; }
-.lc2-job-chev { flex: none; transition: transform .2s; }
-.lc2-job.open .lc2-job-chev { transform: rotate(180deg); }
-.lc2-job-body { padding: 14px 18px 0; }
-
-/* Lumpsum contracts (migration 0062): ONE capped agreement covering several
-   works. The pill marks the card as standing for a list rather than one job;
-   the list itself sits above the payments table, deliberately WITHOUT per-work
-   amounts — a lumpsum has one agreed total and one payment stream, so a peso
-   figure per line would invent a balance nobody agreed to. */
-.lc2-lump { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 20px;
-  background: #EEF2FB; color: #3A5FA8; font-size: 9.5px; font-weight: 700;
-  letter-spacing: 0.04em; text-transform: uppercase; vertical-align: 2px; }
-/* DAILY BASIS (migration 0063) - an UNCAPPED contract. Amber rather than the
-   lumpsum blue: a lumpsum still has a ceiling, this one has none, and the two
-   must not read as the same kind of thing at a glance. */
-.lc2-lump.lc2-daily { background: #FDF3E3; color: #9A6413; }
-/* LINKED LABOR (migration 0113). An ENDED contract keeps its payments and its
-   balance, so it is grey rather than red: nothing is wrong, it is just closed. */
-.lc2-lump.lc2-ended { background: #EFEFF1; color: #6C6C70; }
-/* Who sees this agreement on the phone - owner accounts only. */
-.lc2-link { margin: 0 0 10px; padding: 8px 12px; border-radius: 9px; background: #F6F6F7;
-  color: #6C6C70; font-size: 12px; font-weight: 600; }
-.lc2-link.on { background: #EAF2EC; color: #1A5C3A; }
-
-/* A daily job is TAGGED ALONE, so ticking one locks every other row of the
-   payment picker (lcApplyDailyPickLock). Locked rows stay readable - greying
-   them out entirely would hide which jobs exist. */
+/* Add / Edit Payment's job picker: a daily job is TAGGED ALONE, so ticking one locks every other row
+   (lcApplyDailyPickLock). Locked rows stay readable - greying them out entirely would hide which jobs exist. */
 .aer-scope .exp-funding-check-item.is-locked { opacity: .42; cursor: not-allowed; }
 .aer-scope .exp-funding-check-item.is-locked input { cursor: not-allowed; }
 .aer-scope .exp-funding-check-item.is-daily .exp-funding-check-item__remain.is-daily { color: #9A6413; }
 
-.lc2-works { margin-bottom: 14px; padding: 12px 14px; background: #FAFAF8;
-  border: 1px solid #EFEFEC; border-radius: 10px; }
-.lc2-works-lbl { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase;
-  color: var(--ink-4); font-weight: 700; margin-bottom: 9px; }
-.lc2-works-list { display: flex; flex-direction: column; gap: 6px; }
-.lc2-work { display: flex; align-items: center; gap: 9px; font-size: 13px; color: var(--ink-2); }
-.lc2-work-n { flex: none; width: 19px; height: 19px; border-radius: 5px; background: #ECEFF1;
-  color: var(--ink-4); font-size: 10.5px; font-weight: 700; display: grid; place-items: center;
-  font-variant-numeric: tabular-nums; }
+.drill.lbr { --lbr-soft: #56615A; --lbr-line: #DDE4DF; --lbr-tint: #EAF2EC; --lbr-red: #A1260D;
+  display: flex; flex-direction: column; gap: 14px; padding: 22px 32px 30px; color: #1B211D; font-size: 14px; line-height: 1.4; }
+.lbr .neg { color: var(--lbr-red); }
+.lbr .due { color: var(--brand-green); }
+.lbr button:focus-visible, .lbr select:focus-visible, .lbr input:focus-visible { outline: 3px solid #7FB596; outline-offset: 2px; }
+.lbr svg { flex: none; }
+.drill.lbr h3 { font-family: var(--sans); letter-spacing: 0; text-transform: none; }
 
-/* The uncapped-payments block is the only .lc2-cblock left; .lc2-acc-body's
-   flex gap spaces it, so it carries no margin of its own. */
-.lc2-cblock { margin-bottom: 0; }
-.lc2-cblock-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
-.lc2-cscope { font-weight: 700; color: var(--ink-2); font-size: 13.5px; }
-.lc2-cmeta { font-size: 12px; color: var(--ink-3); }
-.lc2-tx { width: 100%; border-collapse: collapse; }
-.lc2-tx th { text-align: left; font-size: 10.5px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-4); font-weight: 600; padding: 0 0 8px; }
-.lc2-tx th.r, .lc2-tx td.r { text-align: right; }
-.lc2-tx td { padding: 9px 0; border-top: 1px solid #F0F0F0; font-size: 13.5px; color: var(--ink-2); vertical-align: middle; }
-.lc2-tx td.amt { font-family: var(--serif); font-variant-numeric: tabular-nums; color: var(--ink); font-size: 15px; }
-/* "Paid so far · of ₱ 75,000 agreed" — the job's running total, set apart
-   from the payment rows by a heavier rule so it doesn't read as one. */
-.lc2-tx tfoot td { border-top: 1px solid var(--hair); font-size: 12.5px; font-weight: 700; color: var(--ink); padding-bottom: 0; }
-.lc2-mile { background: var(--surface-2); padding: 2px 9px; border-radius: 999px; font-size: 11.5px; color: var(--ink-3); }
-/* Paid from a staff buyer's petty cash (0122): a label next to the milestone, no amount. */
-.lc2-petty { margin-left: 6px; }
-.lc2-rowbtn,
-.dacs-portal-scope .lc2-rowbtn { width: 28px; height: 28px; border-radius: 7px; display: inline-grid; place-items: center; color: var(--ink-4); border: 0; background: transparent; cursor: pointer; margin-left: 2px; }
-.lc2-rowbtn:hover { background: var(--surface-2); color: var(--ink-2); }
-.lc2-rowbtn svg { width: 15px; height: 15px; }
-.lc2-none { font-size: 12.5px; color: var(--ink-4); padding: 8px 0; }
-/* ── Contract action toolbar ──────────────────────────────────────────
-   Was eight identical flat text links in a single row: no hierarchy, no
-   icons, and a destructive Delete carrying exactly the same visual weight
-   as Ledger — easy to misfire, hard to scan. Now the actions are chips
-   grouped by purpose (records · modify · documents), divider-separated,
-   with Delete isolated at the far end in danger styling.
-   Design: "Labor Drill.dc.html" → 1a. */
-.lc2-cactions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid #EEEEEE;
+.lbr .lbr-back { align-self: flex-start; display: inline-flex; align-items: center; gap: 7px; min-height: 28px; color: var(--brand-green); font-size: 13px; font-weight: 600; }
+.lbr .lbr-back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.lbr #eiPanelPortalLabor:empty { display: none; }
+.lbr .lbr-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; }
+.lbr .lbr-title { flex: 1 1 340px; min-width: 0; }
+.drill.lbr .lbr-title h2 { font-family: var(--serif); font-size: 28px; font-weight: 600; letter-spacing: 0; line-height: 1.15; text-transform: none; }
+.lbr .lbr-title p { margin-top: 2px; color: var(--lbr-soft); font-variant-numeric: tabular-nums; }
+.lbr .lbr-top { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.lbr .lbr-btn { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; padding: 0 14px; border: 1px solid #93A198; border-radius: 8px; background: #fff; color: #1B211D; font-size: 14px; font-weight: 600; }
+.lbr .lbr-btn:hover, .lbr .lbr-btn.on { background: var(--lbr-tint); }
+.lbr .lbr-btn.go { border-color: var(--brand-green); background: var(--brand-green); color: #fff; font-weight: 700; }
+.lbr .lbr-btn.go:hover { border-color: var(--brand-green-dark); background: var(--brand-green-dark); }
+.lbr .lbr-turn { display: inline-flex; transition: transform .15s; }
+.lbr .lbr-turn.on { transform: rotate(90deg); }
+.lbr .lbr-turn.up { transform: rotate(180deg); }
+.lbr .lbr-link { min-height: 32px; color: var(--brand-green); font-size: 13px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+
+/* buttons that say what they do on a second line */
+.lbr .lbr-more { display: flex; flex-direction: column; gap: 10px; padding: 10px; border-radius: 10px; background: #EFF3F0; }
+.lbr .lbr-pick h3 { margin-bottom: 8px; font-size: 14px; font-weight: 700; }
+.lbr .lbr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr)); gap: 6px; }
+.lbr .lbr-pick .lbr-tiles { max-height: 340px; overflow-y: auto; }
+.lbr .lbr-tile { display: flex; flex-direction: column; gap: 1px; padding: 7px 12px 8px; border: 1px solid #C3CEC6; border-radius: 8px; background: #fff; text-align: left; }
+.lbr .lbr-tile:hover, .lbr .lbr-tile.on { border-color: var(--brand-green); background: #F6F9F7; }
+.lbr .lbr-tile-t { font-size: 14px; font-weight: 700; }
+.lbr .lbr-tile-s { font-size: 13px; line-height: 1.35; color: var(--lbr-soft); font-variant-numeric: tabular-nums; }
+
+/* Workers / Out Source, search, which payments */
+.lbr .lbr-find { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lbr .lbr-seg { display: flex; gap: 3px; padding: 3px; border-radius: 10px; background: #EFF3F0; }
+.lbr .lbr-seg button { min-height: 30px; padding: 0 14px; border-radius: 7px; color: #3B4740; font-size: 14px; font-weight: 700; }
+.lbr .lbr-seg button.on { background: var(--brand-green); color: #fff; }
+.lbr .lbr-search { position: relative; flex: 1 1 240px; max-width: 360px; margin: 0; }
+.lbr .lbr-search svg { position: absolute; left: 11px; top: 50%; margin-top: -8px; color: var(--lbr-soft); pointer-events: none; }
+.lbr .lbr-search input, .lbr .lbr-kind { width: 100%; height: 36px; padding: 0 10px; border: 1px solid #93A198; border-radius: 8px; background-color: #fff; color: #1B211D; font-size: 14px; }
+.lbr .lbr-search input { padding-left: 34px; }
+.lbr .lbr-search input::placeholder { color: var(--lbr-soft); opacity: 1; }
+.lbr .lbr-kind { width: auto; }
+
+/* Still to pay, Paid so far */
+.lbr .lbr-sum { display: flex; flex-wrap: wrap; border-radius: 12px; overflow: hidden; background: #EFF3F0; }
+.lbr .lbr-sum > .lbr-due { flex: 1.5 1 420px; min-width: 0; padding: 14px 18px 16px; background: var(--brand-green); color: #fff; }
+.lbr .lbr-sum > .lbr-got { flex: 1 1 320px; min-width: 0; padding: 14px 18px 16px; }
+.lbr .lbr-sum h3 { font-size: 14px; font-weight: 600; color: inherit; }
+.lbr .lbr-got h3 { color: #3B4740; }
+.lbr .lbr-big { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+.lbr .lbr-big b { font-size: 20px; font-weight: 700; line-height: 1.2; }
+.lbr .lbr-due .lbr-big { margin-bottom: 8px; font-size: 14px; }
+.lbr .lbr-due .lbr-big b { font-size: 28px; line-height: 1.1; }
+.lbr .lbr-track { height: 8px; border-radius: 4px; overflow: hidden; background: rgba(255, 255, 255, .28); }
+.lbr .lbr-track i { display: block; height: 100%; background: #fff; }
+.lbr .lbr-note { margin-top: 6px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.lbr .lbr-got dl { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.lbr .lbr-got dl > div { display: flex; justify-content: space-between; gap: 16px; }
+.lbr .lbr-got dt { font-weight: 400; }
+.lbr .lbr-got dd { margin: 0; flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* the list */
+.lbr .lbr-group { display: flex; flex-direction: column; gap: 6px; }
+.lbr .lbr-gtitle { font-size: 15px; font-weight: 700; }
+.lbr .lbr-gtitle.neg { color: var(--lbr-red); }
+.lbr .lbr-gtitle span { font-size: 13px; font-weight: 400; color: var(--lbr-soft); }
+.lbr .lbr-list { list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.lbr .lbr-card { border: 1px solid var(--lbr-line); border-radius: 10px; overflow: hidden; background: #fff; }
+.lbr .lbr-card.open { border-color: var(--brand-green); }
+.lbr .lbr-who { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 7px 12px; }
+.lbr .lbr-open { flex: 1 1 480px; min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; border-radius: 8px; text-align: left; }
+.lbr .lbr-dot { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; background: var(--lbr-tint); color: var(--brand-green); }
+.lbr .lbr-open:hover .lbr-dot { background: #D5E5DA; }
+.lbr .lbr-card.open .lbr-dot { background: var(--brand-green); color: #fff; }
+.lbr .lbr-id { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.lbr .lbr-name { font-size: 15px; font-weight: 700; line-height: 1.3; }
+.lbr .lbr-sub { font-size: 13px; color: var(--lbr-soft); }
+.lbr .lbr-tag { display: inline-block; margin-left: 8px; padding: 1px 8px; border-radius: 999px; background: #E6E9E7; color: #3B4740; font-size: 12px; font-weight: 600; }
+.lbr .lbr-mid { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--lbr-soft); font-variant-numeric: tabular-nums; }
+.lbr .lbr-bar { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: #D5DED8; }
+.lbr .lbr-bar i { background: var(--brand-green); }
+.lbr .lbr-bar i.neg { background: var(--lbr-red); }
+.lbr .lbr-right { flex: 0 0 120px; text-align: right; font-size: 15px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lbr .lbr-paybtn { flex: none; min-width: 72px; min-height: 34px; padding: 0 16px; border: 1px solid var(--brand-green); border-radius: 8px; background: #fff; color: var(--brand-green); font-size: 14px; font-weight: 700; }
+.lbr .lbr-paybtn:hover { background: var(--lbr-tint); }
+.lbr .lbr-paybtn.go { background: var(--brand-green); color: #fff; }
+.lbr .lbr-paybtn.go:hover { background: var(--brand-green-dark); }
+
+/* an open worker */
+.lbr .lbr-body { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px 12px; border-top: 1px solid var(--lbr-line); background: #F6F9F7; }
+.lbr .lbr-job:not(.alone) { border: 1px solid #C3CEC6; border-radius: 10px; background: #fff; }
+.lbr .lbr-jhead { width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; padding: 7px 12px; border-radius: 10px; text-align: left; }
+.lbr .lbr-jhead .lbr-turn { color: var(--brand-green); }
+.lbr .lbr-jtitle { flex: 1 1 150px; min-width: 0; font-size: 14px; font-weight: 700; overflow-wrap: anywhere; }
+.lbr .lbr-jmid { font-size: 13px; color: var(--lbr-soft); font-variant-numeric: tabular-nums; }
+.lbr .lbr-jright { flex: 0 0 104px; text-align: right; font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.lbr .lbr-jbody { display: flex; flex-direction: column; gap: 8px; }
+.lbr .lbr-job:not(.alone) .lbr-jbody { padding: 0 12px 10px; }
+.lbr .lbr-facts { font-size: 13px; color: #3B4740; font-variant-numeric: tabular-nums; }
+.lbr .lbr-over { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 8px 12px; border-radius: 10px; background: #FBEAE7; color: #7A1D13; }
+.lbr .lbr-over p { flex: 1 1 320px; }
+.lbr .lbr-over button { flex: none; min-height: 34px; padding: 0 14px; border: 1px solid #7A1D13; border-radius: 8px; background: #fff; font-size: 14px; font-weight: 700; }
+.lbr .lbr-over button:hover { background: #FDF5F3; }
+.lbr .lbr-foot { display: flex; flex-wrap: wrap; gap: 6px; }
+.lbr .lbr-foot .lbr-btn { min-height: 34px; padding: 0 12px; font-size: 13px; }
+
+/* payments */
+.lbr .lbr-pays { list-style: none; }
+.lbr .lbr-grid { display: grid; grid-template-columns: 104px minmax(0, 1.2fr) minmax(84px, .8fr) minmax(96px, .8fr) 212px; gap: 14px; align-items: center; }
+.lbr .lbr-phead { padding-bottom: 4px; font-size: 13px; color: var(--lbr-soft); }
+.lbr .lbr-phead .r, .lbr .lbr-paid, .lbr .lbr-left { text-align: right; }
+.lbr .lbr-pay { min-height: 34px; border-top: 1px solid var(--lbr-line); font-variant-numeric: tabular-nums; }
+.lbr .lbr-date { font-weight: 600; }
+.lbr .lbr-for { color: #3B4740; }
+.lbr .lbr-for .lc2-petty { display: inline-block; white-space: nowrap; }
+.lbr .lbr-paid { font-weight: 700; }
+.lbr .lbr-left { color: var(--lbr-soft); }
+.lbr .lbr-left.neg { color: var(--lbr-red); }
+.lbr .lbr-ph { display: none; }
+.lbr .lbr-acts { display: flex; justify-content: flex-end; gap: 2px; }
+.lbr .lbr-act { min-height: 30px; padding: 0 8px; border-radius: 8px; color: var(--brand-green); font-size: 13px; font-weight: 600; }
+.lbr .lbr-act.quiet { color: var(--lbr-soft); }
+.lbr .lbr-act:hover { background: var(--lbr-tint); }
+.lbr .lbr-empty { padding: 20px 14px; border-radius: 10px; background: #EFF3F0; color: #3B4740; text-align: center; }
+
+/* a tablet, or a small laptop window */
+@media (max-width: 1100px) {
+  .drill.lbr { padding: 20px 22px 26px; }
+  .lbr .lbr-id { flex-basis: 130px; }
+  .lbr .lbr-mid { flex-basis: 150px; }
+  .lbr .lbr-grid { grid-template-columns: 96px minmax(0, 1fr) 84px 90px 200px; gap: 10px; }
+  .lbr .lbr-act { padding: 0 6px; }
 }
-/* Inside a job card the toolbar is the card's own footer, so it spans the
-   full width (cancelling the body's 18px side padding) and gets its own
-   tint rather than floating loose under the table. */
-.lc2-job-body .lc2-cactions {
-  margin: 14px -18px 0;
-  padding: 14px 18px 16px;
-  background: #FCFCFB;
+@media (max-width: 860px) {
+  .drill.lbr { padding: 16px 14px 22px; }
+  .lbr .lbr-top { width: 100%; }
+  .lbr .lbr-top > * { flex: 1 1 auto; min-height: 40px; }
+  .lbr .lbr-search { flex-basis: 100%; max-width: none; }
+  .lbr .lbr-kind { width: 100%; }
+  /* 16px keeps an iPhone from zooming in when the box is tapped */
+  .lbr .lbr-search input, .lbr .lbr-kind { height: 40px; font-size: 16px; }
+  .lbr .lbr-seg button { min-height: 40px; }
+  .lbr .lbr-who { padding: 10px 12px; }
+  .lbr .lbr-open { flex-basis: 100%; gap: 10px; }
+  .lbr .lbr-id, .lbr .lbr-jtitle { flex-basis: 90px; }
+  .lbr .lbr-right, .lbr .lbr-jright { flex: 0 0 auto; }
+  .lbr .lbr-mid, .lbr .lbr-jmid { order: 5; flex: 1 1 100%; }
+  .lbr .lbr-paybtn { flex: 1 1 100%; min-height: 40px; }
+  .lbr .lbr-body { padding: 10px; }
+  .lbr .lbr-jhead { padding: 9px 10px; }
+  .lbr .lbr-job:not(.alone) .lbr-jbody { padding: 0 10px 10px; }
+  .lbr .lbr-phead { display: none; }
+  .lbr .lbr-pay { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 0 0; }
+  .lbr .lbr-for { grid-column: 1; grid-row: 2; }
+  .lbr .lbr-paid { grid-column: 2; grid-row: 1; }
+  .lbr .lbr-left { grid-column: 2; grid-row: 2; }
+  .lbr .lbr-ph { display: inline; }
+  .lbr .lbr-acts { grid-column: 1 / -1; flex-wrap: wrap; justify-content: flex-start; }
+  .lbr .lbr-act { min-height: 40px; padding: 0 14px 0 0; }
+  .lbr .lbr-act:hover { background: none; }
+  .lbr .lbr-foot .lbr-btn { flex: 1 1 140px; min-height: 40px; }
 }
-.lc2-cgrp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.lc2-cdiv { width: 1px; height: 22px; background: #E5E5E5; flex: none; }
+/* ============================================================
+   PROJECT CONTROL › COST AND BUDGET (.cbg-*) — a project's first page, below the profit box.
+   NeedsAction, CostBudget, BillingBudgets, OtherPages in js/portal-app.compiled.js. Spec:
+   docs/superpowers/specs/2026-12-24-cost-budget-redesign-design.md
+   A ring is a share of the contract, a bar is a budget used. As in .lbr, every rule is written
+   `.cbg .x` so it beats the portal's bare-button and heading rules.
+============================================================ */
+.cbg { --cbg-soft: #56615A; --cbg-line: #DDE4DF; --cbg-hair: #E8EDE9; --cbg-red: #A1260D; --cbg-green: #1A5C3A; --cbg-dark: #134428;
+  display: flex; flex-direction: column; gap: 22px; margin: 26px 0 22px; color: #1B211D; font-size: 14px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+.dacs-portal-scope .cbg :is(h2, h3, h4, h5) { font-family: var(--sans); letter-spacing: 0; text-transform: none; color: inherit; }
+.cbg button:focus-visible { outline: 3px solid var(--cbg-green); outline-offset: 2px; }
+.cbg svg { flex: none; }
+.cbg .cbg-labor { --cbg-c: #1F7A4D; }
+.cbg .cbg-material { --cbg-c: #B07D12; }
+.cbg .cbg-overhead { --cbg-c: #6B3F8F; }
+.dacs-portal-scope .cbg .cbg-head h2 { font-family: var(--serif); font-size: 28px; font-weight: 600; line-height: 1.2; }
+.cbg .cbg-head p { margin-top: 2px; color: var(--cbg-soft); font-size: 15px; }
 
-.lc2-cactions button,
-.dacs-portal-scope .lc2-cactions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border: 1px solid #E5E5E5;
-  border-radius: 9px;
-  background: #fff;
-  font-size: 12px;
-  font-weight: 600;
-  color: #3A3A3C;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: border-color .12s, background .12s, color .12s;
+/* things to do */
+.cbg .cbg-todo { display: flex; align-items: flex-start; gap: 16px; padding: 14px 18px; border-radius: 12px; background: #FDF3DC; }
+.cbg .cbg-todo > svg { margin-top: 7px; color: #7A5200; }
+.cbg .cbg-tasks { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.cbg .cbg-tasks > h3 { padding-top: 7px; }
+.cbg .cbg-tasks h3, .cbg .cbg-tasks h4 { font-size: 15px; font-weight: 700; line-height: 1.4; }
+.cbg .cbg-task { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.cbg h3 + .cbg-task, .cbg .cbg-task + .cbg-task { padding-top: 10px; border-top: 1px solid #EBD9AE; }
+.cbg .cbg-task-text { flex: 1 1 320px; min-width: 0; }
+.cbg .cbg-task-text p { color: #5C4A1E; }
+.cbg .cbg-go { min-height: 36px; padding: 0 16px; border-radius: 8px; background: var(--cbg-green); color: #fff; font-size: 14px; font-weight: 700; }
+.cbg .cbg-go:hover { background: var(--cbg-dark); }
+.cbg .cbg-todo--ok { align-items: center; background: #EAF2EC; }
+.cbg .cbg-todo--ok > svg { margin: 0; color: var(--cbg-green); }
+
+.cbg .cbg-sec { display: flex; flex-direction: column; gap: 12px; }
+.cbg .cbg-sec > h3, .cbg .cbg-sec-head h3 { font-size: 18px; font-weight: 700; line-height: 1.35; }
+.cbg .cbg-sec-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 20px; }
+.cbg .cbg-sec-head > div { flex: 1 1 340px; min-width: 0; }
+.cbg .cbg-sec-head p { color: var(--cbg-soft); }
+.cbg .cbg-btn { min-height: 36px; padding: 0 14px; border: 1px solid #93A198; border-radius: 8px; background: #fff; color: #1B211D; font-size: 14px; font-weight: 600; }
+.cbg .cbg-btn:hover { background: #EAF2EC; }
+
+/* where the money went */
+.cbg .cbg-pair { display: flex; flex-wrap: wrap; gap: 16px; }
+.cbg .cbg-box { position: relative; flex: 1 1 300px; min-width: min(100%, 300px); display: flex; flex-direction: column; border: 1px solid var(--cbg-line); border-radius: 14px; overflow: hidden; background: #fff; }
+.cbg .cbg-box--two { flex: 2 1 560px; }
+.cbg .cbg-cards { flex: 1; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); }
+.cbg .cbg-card { min-width: 0; display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; }
+.cbg .cbg-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cbg .cbg-card-main { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.cbg .cbg-card-id { display: flex; align-items: center; gap: 10px; }
+.cbg .cbg-ico { flex: none; width: 32px; height: 32px; display: grid; place-items: center; border-radius: 8px; background: var(--cbg-c); color: #fff; }
+.cbg .cbg-card-id h4 { font-size: 15px; font-weight: 700; line-height: 1.25; }
+.cbg .cbg-card-id p { color: var(--cbg-soft); font-size: 13px; }
+.cbg .cbg-amt { font-size: 24px; font-weight: 700; line-height: 1.25; }
+.cbg .cbg-ring { flex: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.cbg .cbg-ring-face { position: relative; width: 50px; height: 50px; display: grid; place-items: center; font-size: 12px; font-weight: 700; line-height: 1; }
+.cbg .cbg-ring-face svg { position: absolute; inset: 0; }
+.cbg .cbg-ring-face span { position: relative; }
+.cbg .cbg-ring .track { stroke: #E2E9E4; }
+.cbg .cbg-ring .fill { stroke: var(--cbg-c); }
+.cbg .cbg-ring-of { color: var(--cbg-soft); font-size: 12px; line-height: 1.2; }
+.cbg .cbg-card dl { margin: 0; line-height: 1.4; }
+.cbg .cbg-card dl > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 0; border-top: 1px solid var(--cbg-hair); }
+.cbg .cbg-card dt { font-weight: 400; color: #3F4A43; }
+.cbg .cbg-card dd { flex: none; margin: 0; font-weight: 700; }
+.cbg .cbg-card dd.none { font-weight: 500; color: var(--cbg-soft); }
+.cbg .cbg-see { align-self: flex-start; margin-top: auto; }
+.cbg .cbg-see svg { display: none; }
+/* the whole box is clickable: the button's click area covers it, budget strip included. Labor and Materials take half each. */
+.cbg .cbg-see::after { content: ""; position: absolute; inset: 0; }
+.cbg .cbg-box--two .cbg-labor .cbg-see::after { right: 50%; }
+.cbg .cbg-box--two .cbg-material .cbg-see::after { left: 50%; }
+.cbg .cbg-see:hover::after { background: rgba(26, 92, 58, .06); }
+
+/* a budget and how much of it is used */
+.cbg .cbg-strip { display: flex; flex-direction: column; gap: 8px; padding: 14px 20px 16px; border-top: 1px solid var(--cbg-line); background: #F6F8F6; }
+.cbg .cbg-strip-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.cbg .cbg-strip h5 { font-size: 14px; font-weight: 600; line-height: 1.45; }
+.cbg .cbg-strip h5 strong { font-weight: 700; }
+.cbg .cbg-strip h5 .over { color: var(--cbg-red); }
+.cbg .cbg-strip p { color: var(--cbg-soft); font-size: 13px; }
+.cbg .cbg-bar { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; background: var(--cbg-line); }
+.cbg .cbg-bar i { display: block; height: 100%; background: var(--cbg-c); }
+.cbg .cbg-bar .ok { background: var(--cbg-green); }
+.cbg .cbg-bar .warn { background: #C98A12; }
+.cbg .cbg-bar .over { background: var(--cbg-red); }
+.cbg .cbg-pill { flex: none; padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 700; line-height: 1.45; text-align: center; white-space: nowrap; }
+.cbg .cbg-pill--ok { background: #E3F0E8; color: var(--cbg-dark); }
+.cbg .cbg-pill--warn { background: #FBEBC8; color: #6B4700; }
+.cbg .cbg-pill--over { background: var(--cbg-red); color: #fff; }
+.cbg .cbg-pill--quiet { background: #E4E9E5; color: #323B35; }
+.cbg .cbg-reserve { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 32px; padding: 14px 20px; border-radius: 14px; background: #EFF3F0; }
+.cbg .cbg-reserve-id { flex: 1 1 300px; min-width: 0; }
+.cbg .cbg-reserve h4 { font-size: 15px; font-weight: 700; line-height: 1.3; }
+.cbg .cbg-reserve p { color: var(--cbg-soft); font-size: 13px; }
+.cbg .cbg-reserve-say { flex: 1 1 260px; min-width: 0; }
+.cbg .cbg-reserve-say .ok { color: var(--cbg-dark); }
+.cbg .cbg-reserve-say .over { color: var(--cbg-red); }
+.cbg .cbg-reserve-amt { flex: none; font-size: 22px; font-weight: 700; line-height: 1.25; }
+.cbg .cbg-reserve-amt.wait { font-size: 15px; }
+
+/* the budget of each billing */
+.cbg .cbg-table { width: 100%; border: 1px solid var(--cbg-line); border-collapse: separate; border-spacing: 0; border-radius: 14px; overflow: hidden; background: #fff; font-size: 15px; }
+.cbg .cbg-table :is(th, td) { padding: 9px 12px; border: 0; border-bottom: 1px solid var(--cbg-hair); background: none; color: inherit; font-size: 15px; font-weight: 400; line-height: 1.35; letter-spacing: 0; text-align: right; text-transform: none; vertical-align: middle; white-space: nowrap; }
+.cbg .cbg-table :is(th, td):first-child { width: 26%; padding-left: 20px; text-align: left; white-space: normal; }
+.cbg .cbg-table .how { width: 32%; padding: 9px 20px 9px 32px; text-align: left; }
+.cbg .cbg-table thead th { padding-top: 10px; padding-bottom: 10px; border-bottom-color: var(--cbg-line); background: #F6F8F6; color: var(--cbg-soft); font-size: 13px; font-weight: 600; }
+.cbg .cbg-table tbody tr:last-child > * { border-bottom: 0; }
+.cbg .cbg-table tbody th { font-weight: 600; }
+.cbg .cbg-table small { display: block; color: var(--cbg-soft); font-size: 13px; font-weight: 400; }
+.cbg .cbg-table tbody .can { color: #3F4A43; }
+.cbg .cbg-table td.words { color: var(--cbg-soft); font-size: 13px; }
+.cbg .cbg-table .spent, .cbg .cbg-table .left { font-weight: 700; }
+.cbg .cbg-table .left.ok { color: var(--cbg-dark); }
+.cbg .cbg-table .left.warn { color: #6B4700; }
+.cbg .cbg-table .left.over { color: var(--cbg-red); }
+.cbg .cbg-table .plain .left { color: var(--cbg-soft); font-weight: 400; }
+.cbg .cbg-table .how > div { display: flex; align-items: center; gap: 14px; }
+.cbg .cbg-table .cbg-bar, .cbg .cbg-nobar { flex: 1; }
+.cbg .cbg-table .cbg-bar { height: 8px; border-radius: 4px; }
+.cbg .cbg-table .cbg-bar i { border-radius: 4px; }
+.cbg .cbg-table .cbg-pill { width: 126px; padding: 3px 8px; }
+.cbg .cbg-table tfoot :is(th, td) { padding-top: 13px; padding-bottom: 13px; border-top: 1px solid #C9D3CC; border-bottom: 0; background: #EFF3F0; color: inherit; font-weight: 700; }
+.cbg .cbg-ph { display: none; }
+
+/* other pages */
+.cbg .cbg-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr)); gap: 10px 12px; }
+.cbg .cbg-tile { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 14px; border: 1px solid var(--cbg-line); border-radius: 10px; background: #fff; color: #1B211D; font-size: 14px; text-align: left; }
+.cbg .cbg-tile:hover { background: #EAF2EC; }
+.cbg .cbg-tile.on { border-color: var(--cbg-green); }
+.cbg .cbg-tile > svg:first-child { color: var(--cbg-green); }
+.cbg .cbg-tile > svg:last-child { color: var(--cbg-soft); transition: transform .15s; }
+.cbg .cbg-tile.on > svg:last-child { transform: rotate(180deg); }
+.cbg .cbg-tile-text { flex: 1; min-width: 0; }
+.cbg .cbg-tile-text strong { display: block; font-weight: 600; }
+.cbg .cbg-tile-text span { color: var(--cbg-soft); font-size: 13px; }
+
+/* recent entries, opened under its box */
+.cbg .cbg-recent { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 1px solid var(--cbg-line); border-radius: 14px; background: #fff; }
+.cbg .cbg-seg { align-self: flex-start; display: flex; flex-wrap: wrap; gap: 3px; padding: 3px; border-radius: 10px; background: #EFF3F0; }
+.cbg .cbg-seg button { min-height: 30px; padding: 0 14px; border-radius: 7px; color: #3B4740; font-size: 14px; font-weight: 700; }
+.cbg .cbg-seg button.on { background: var(--cbg-green); color: #fff; }
+.cbg .cbg-recent ul { list-style: none; }
+.cbg .cbg-recent li + li { border-top: 1px solid var(--cbg-hair); }
+.cbg .cbg-recent li button { width: 100%; display: flex; align-items: center; gap: 4px 14px; min-height: 46px; padding: 6px; border-radius: 8px; text-align: left; }
+.cbg .cbg-recent li button:hover { background: #F6F8F6; }
+.cbg .cbg-recent .date { flex: 0 0 96px; color: var(--cbg-soft); font-size: 13px; }
+.cbg .cbg-kind { flex: 0 0 90px; display: flex; align-items: center; gap: 7px; font-size: 13px; }
+.cbg .cbg-kind::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 3px; background: var(--cbg-c); }
+.cbg .cbg-recent .what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cbg .cbg-recent .what strong { display: block; font-weight: 600; }
+.cbg .cbg-recent .what small { color: var(--cbg-soft); font-size: 13px; }
+.cbg .cbg-recent .amt { flex: none; font-weight: 700; }
+.cbg .cbg-empty { padding: 14px; color: var(--cbg-soft); text-align: center; }
+
+/* a tablet: no room for a bar beside its status */
+@media (min-width: 761px) and (max-width: 980px) {
+  .cbg .cbg-table .how { width: auto; padding-left: 20px; }
+  .cbg .cbg-table .how > div { flex-direction: column; align-items: stretch; gap: 6px; }
+  .cbg .cbg-table .cbg-bar { flex: none; }
+  .cbg .cbg-table .cbg-pill { width: auto; min-width: 126px; }
+  .cbg .cbg-nobar { display: none; }
+  .cbg .cbg-reserve { column-gap: 20px; }
+  .cbg .cbg-reserve-id { flex-basis: 230px; }
+  .cbg .cbg-reserve-say { flex-basis: 180px; }
 }
-.lc2-cactions button svg { width: 14px; height: 14px; flex: none; }
-.lc2-cactions button:hover { border-color: #A1A1A6; background: #F5F5F5; color: #1C1C1E; }
+@media (max-width: 760px) {
+  .cbg { margin: 22px 0 18px; }
+  .dacs-portal-scope .cbg .cbg-head h2 { font-size: 26px; }
+  .cbg .cbg-head p { font-size: 14px; }
+  .cbg button:focus-visible { outline-offset: -3px; }
+  .cbg .cbg-todo { padding: 14px; }
+  .cbg .cbg-todo:not(.cbg-todo--ok) > svg { display: none; }
+  .cbg .cbg-tasks > h3 { padding-top: 0; }
+  .cbg .cbg-task-text { flex-basis: 100%; }
+  /* height, not min-height: admin-mobile.css holds every phone button's min-height at 40px */
+  .cbg .cbg-go, .cbg .cbg-sec-head .cbg-btn { flex: 1 1 100%; height: 44px; font-size: 15px; }
+  /* its button goes below the list */
+  .cbg .cbg-sec-head { display: contents; }
+  .cbg .cbg-sec-head > div { flex: none; }
+  .cbg .cbg-sec-head .cbg-btn { flex: none; order: 1; }
 
-/* Ledger is the action reached for most often — it carries the primary tint. */
-.lc2-cactions button.primary { background: #EAF2EC; border-color: transparent; color: #1A5C3A; }
-.lc2-cactions button.primary:hover { background: #dceae1; }
+  /* the whole card is the button: its own button shrinks to an arrow that covers the card */
+  .cbg .cbg-pair { gap: 12px; }
+  .cbg .cbg-cards { grid-template-columns: minmax(0, 1fr); }
+  .cbg .cbg-card { position: relative; gap: 8px; padding: 14px 42px 14px 14px; }
+  .cbg .cbg-card + .cbg-card { border-top: 1px solid var(--cbg-line); }
+  .cbg .cbg-card:hover { background: #F6F8F6; }
+  .cbg .cbg-card-top { align-items: flex-start; }
+  .cbg .cbg-card-main { gap: 6px; }
+  .cbg .cbg-card-id { align-items: flex-start; }
+  .cbg .cbg-amt { font-size: 22px; }
+  .cbg .cbg-see { position: absolute; inset: 0; align-self: stretch; min-height: 0; margin: 0; padding: 0 14px; border: 0; border-radius: 0; display: flex; align-items: center; justify-content: flex-end; background: none; font-size: 0; }
+  .cbg .cbg-see:hover { background: none; }
+  .cbg .cbg-see::after { content: none; }
+  .cbg .cbg-see svg { display: block; color: var(--cbg-soft); }
+  .cbg .cbg-strip { padding: 12px 14px 14px; }
+  .cbg .cbg-strip--go { cursor: pointer; }
+  .cbg .cbg-strip-top { flex-wrap: nowrap; }
+  .cbg .cbg-strip-top h5 { flex: 1; min-width: 0; color: var(--cbg-soft); font-size: 13px; font-weight: 400; }
+  .cbg .cbg-strip-top h5 strong { display: block; color: #1B211D; font-size: 17px; }
+  .cbg .cbg-reserve { gap: 4px 12px; padding: 14px; }
+  .cbg .cbg-reserve-id { display: contents; }
+  .cbg .cbg-reserve h4 { flex: 1; min-width: 0; }
+  .cbg .cbg-reserve-amt { order: 1; font-size: 18px; }
+  .cbg .cbg-reserve p { order: 2; flex: 1 1 100%; }
 
-/* Delete sits alone at the far end and never reads as a peer of the rest. */
-.lc2-cactions button.danger { color: #C0392B; border-color: #e7c4bf; margin-left: auto; }
-.lc2-cactions button.danger:hover { background: #FCEDED; border-color: #C0392B; color: #C0392B; }
-.lc2-empty { padding: 44px 20px; text-align: center; color: var(--ink-3); font-size: 14px; line-height: 1.5; }
+  /* each row of the billing table becomes a card */
+  .cbg .cbg-table, .cbg .cbg-table :is(tbody, tfoot) { display: block; }
+  .cbg .cbg-table thead { display: none; }
+  .cbg .cbg-table tr { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: flex-end; gap: 0 4px; padding: 13px 14px; }
+  .cbg .cbg-table tbody tr + tr { border-top: 1px solid var(--cbg-hair); }
+  .cbg .cbg-table tr :is(th, td), .cbg .cbg-table tr :is(th, td):first-child { width: auto; padding: 0; border: 0; background: none; }
+  .cbg .cbg-table tbody th { flex: 1 1 0; min-width: 0; font-weight: 700; overflow-wrap: anywhere; }
+  .cbg .cbg-table tr .how, .cbg .cbg-table .how > div { display: contents; }
+  .cbg .cbg-table .cbg-pill { order: 1; width: auto; padding: 3px 10px; }
+  .cbg .cbg-table .cbg-bar { order: 2; flex: 1 1 100%; margin: 8px 0 6px; }
+  .cbg .cbg-nobar { order: 2; flex: 1 1 100%; height: 5px; }
+  .cbg .cbg-table .left { order: 3; margin-right: auto; }
+  .cbg .cbg-table .spent { order: 4; }
+  .cbg .cbg-table .can { order: 5; }
+  .cbg .cbg-table tbody tr:not(.plain) :is(.spent, .can), .cbg .cbg-table .words { color: var(--cbg-soft); font-size: 13px; font-weight: 400; }
+  .cbg .cbg-table .plain .left, .cbg .cbg-table tfoot :is(.left, .can, .how) { display: none; }
+  .cbg .cbg-table .plain .spent { margin-right: auto; }
+  .cbg .cbg-table tfoot tr { justify-content: space-between; border-top: 1px solid #C9D3CC; background: #EFF3F0; }
+  .cbg .cbg-ph { display: inline; }
 
-/* responsive */
-@media (max-width: 920px) {
-  .lc2-totals { flex-wrap: wrap; }
-  .lc2-tcell { flex: 1 1 45%; border-right: 0; border-top: 1px solid var(--hair-2); }
-  .lc2-tcell.lc2-tcell-last { flex: 1 1 45%; }
-  .lc2-acc-head { flex-wrap: wrap; gap: 12px; }
-  .lc2-id { flex: 1 1 auto; }
-  .lc2-mid { flex: 1 1 100%; order: 5; }
-  .lc2-acc-body { padding-left: 14px; }
-  /* Number + name keep the first line; balance and badge drop below it
-     rather than squeezing the job name to two characters. */
-  .lc2-job-head { flex-wrap: wrap; gap: 10px 12px; }
-  .lc2-job-id { flex: 1 1 60%; }
-  .lc2-job-rem { flex: 1 1 auto; text-align: left; order: 5; }
-  .lc2-job-head .lc2-badge { order: 6; }
-  .lc2-job-chev { margin-left: auto; }
+  .cbg .cbg-tiles { grid-template-columns: minmax(0, 1fr); gap: 0; border: 1px solid var(--cbg-line); border-radius: 14px; overflow: hidden; }
+  .cbg .cbg-tile { border: 0; border-radius: 0; }
+  .cbg .cbg-tile + .cbg-tile { border-top: 1px solid var(--cbg-hair); }
+  .cbg .cbg-recent { padding: 12px; }
+  .cbg .cbg-seg { align-self: stretch; }
+  .cbg .cbg-seg button { flex: 1 1 auto; height: 44px; padding: 0 8px; }
+  .cbg .cbg-recent li button { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 2px 12px; padding: 9px 2px; }
+  .cbg .cbg-recent .what { grid-column: 1 / 3; }
+  .cbg .cbg-recent .amt { grid-column: 3; grid-row: 1 / 3; }
 }
+/* the narrowest phones: room for a seven-figure amount beside its ring */
+@media (max-width: 360px) {
+  .cbg .cbg-card { padding-right: 34px; }
+  .cbg .cbg-see { padding-right: 10px; }
+  .cbg .cbg-card-top { gap: 8px; }
+  .cbg .cbg-ico { display: none; }
+  .cbg .cbg-amt { font-size: 19px; }
+}
+
 /* Shared allocation reports retain table semantics at narrow widths. */
 .pc-report-section { margin-block: 1.5rem; min-inline-size: 0; }
 .pc-report-section h2 { font-size: 1rem; }

@@ -9263,8 +9263,8 @@ function _pmContractFilesViewer(contract, type, contractId) {
                         ${ img ? '<div style="font:500 11px \'IBM Plex Sans\';color:#157a52;margin-top:2px;">Click image to open full size</div>' : '' }
                     </div>
                     <a href="${_esc(url)}" target="_blank" rel="noopener" style="flex:none;padding:6px 12px;border-radius:7px;border:1px solid #e7e6e2;background:#f9fafb;font:600 12px 'IBM Plex Sans';color:#374151;text-decoration:none;">Open</a>
-                    <button onclick="_pmContractFileRename('${_esc(contractId)}','${_esc(url)}','${type}')" style="flex:none;padding:6px 12px;border-radius:7px;border:1px solid #d1d5db;background:#f9fafb;font:600 12px 'IBM Plex Sans';color:#374151;cursor:pointer;">Edit</button>
-                    <button onclick="_pmContractFileDelete('${_esc(contractId)}','${_esc(url)}','${type}')" style="flex:none;padding:6px 12px;border-radius:7px;border:1px solid #fecaca;background:#fef2f2;font:600 12px 'IBM Plex Sans';color:#dc2626;cursor:pointer;">Delete</button>
+                    <button data-url="${_esc(url)}" onclick="_pmContractFileRename('${_esc(contractId)}',this.dataset.url,'${type}')" style="flex:none;padding:6px 12px;border-radius:7px;border:1px solid #d1d5db;background:#f9fafb;font:600 12px 'IBM Plex Sans';color:#374151;cursor:pointer;">Edit</button>
+                    <button data-url="${_esc(url)}" onclick="_pmContractFileDelete('${_esc(contractId)}',this.dataset.url,'${type}')" style="flex:none;padding:6px 12px;border-radius:7px;border:1px solid #fecaca;background:#fef2f2;font:600 12px 'IBM Plex Sans';color:#dc2626;cursor:pointer;">Delete</button>
                 </div>`;
             }).join('');
 
@@ -10526,7 +10526,7 @@ function _pmRptRenderDetailTables() {
             <td>${formatDate ? formatDate(r.date) : (r.date || '—')}</td>
             <td>${r.details}</td>
             <td>${r.type}</td>
-            <td>${r.qty}</td>
+            <td>${_esc(r.qty)}</td>
             <td>₱${formatNum(r.amount)}</td>
         </tr>`).join('');
         html += `<tr class="exp-total-row"><td colspan="3"></td><td class="exp-total-label">TOTAL</td><td class="exp-total-value">₱${formatNum(total)}</td></tr>`;
@@ -10540,8 +10540,8 @@ function _pmRptRenderDetailTables() {
         const total = laborRows.reduce((s, r) => s + r.amount, 0);
         let html = laborRows.map(r => `<tr>
             <td>${formatDate ? formatDate(r.date) : (r.date || '—')}</td>
-            <td>${r.worker}</td>
-            <td>${r.days}</td>
+            <td>${_esc(r.worker)}</td>
+            <td>${_esc(r.days)}</td>
             <td>₱${formatNum(r.amount)}</td>
         </tr>`).join('');
         html += `<tr class="exp-total-row"><td colspan="2"></td><td class="exp-total-label">TOTAL</td><td class="exp-total-value">₱${formatNum(total)}</td></tr>`;

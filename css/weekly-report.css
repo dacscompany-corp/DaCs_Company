@@ -133,6 +133,23 @@
     position: absolute; top: 6px; left: 6px; z-index: 1; background: #1F2A44; color: #fff;
     font-size: 11px; font-weight: 700; border-radius: 4px; padding: 2px 6px;
 }
+/* ── The Morning progress report card (0149): the Daily Reports email card's
+      look (.dr-side, css/site-report.css), wide enough for one address a line ── */
+.wr-morning { width: 100%; max-width: 620px; box-sizing: border-box; margin-bottom: 8px; }
+.mr-card { color: #1C1C1E; }
+.mr-t { margin: 0; font-family: inherit; font-size: 18px; font-weight: 700; line-height: 1.25; }
+.mr-to { margin-top: 14px; font-size: 14.5px; }
+.mr-card .dr-x { width: 40px; height: 40px; }
+.mr-on { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; margin-top: 14px; font-size: 14.5px; }
+.mr-on .att-switch { min-height: 32px; font-size: 14.5px; }
+.mr-on .att-switch strong { min-width: 24px; text-align: left; }
+.mr-foot { display: flex; align-items: stretch; gap: 10px; margin-top: 10px; }
+.mr-foot .dr-mail-st { flex: 1; min-width: 0; margin-top: 0; }
+.mr-foot .dr-mail-st span { min-width: 0; overflow-wrap: anywhere; }
+.mr-foot .dr-btn { height: auto; min-height: 44px; }
+.mr-msg { margin-top: 10px; font-size: 14px; font-weight: 600; color: #3A3A37; overflow-wrap: anywhere; }
+.mr-msg:empty { display: none; }
+.mr-msg.is-bad { color: #A93226; }
 @media (max-width: 480px) {
     .wr-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .wr-pgrid { gap: 6px; }

@@ -70,6 +70,7 @@
       head += ' · ' + esc(e.project ? e.project.name : '—');
       if (e.projectsDiffer && e.timeInProject) head += ' (Time In at ' + esc(e.timeInProject.name) + ')';
     }
+    if (e.workChosen) head += ' · ' + esc(e.work);
     h += '<div>' + head + '</div>';
     h += '<div class="wr-note">' + (e.note ? esc(e.note) : 'No note written') + '</div>';
     if (e.photos && e.photos.length) {
@@ -168,7 +169,7 @@
     var e = r.entry;
     var range = r.from == null ? 'No photos' : (r.from === r.to ? 'Photos #' + r.from : 'Photos #' + r.from + '–#' + r.to);
     var site = (e.projectsDiffer && e.timeInProject) ? '<div class="wr-source">Time In at ' + esc(e.timeInProject.name) + '</div>' : '';
-    return '<div class="wr-card"><div><div class="wr-who">' + esc(e.workerName) + ' (' + esc(workerNo(e.workerNo)) + ')</div>' +
+    return '<div class="wr-card"><div><div class="wr-who">' + esc(e.workerName) + ' (' + esc(workerNo(e.workerNo)) + ')' + (e.work ? ' · ' + esc(e.work) : '') + '</div>' +
       '<div class="wr-note">' + (e.note ? esc(e.note) : 'No note written') + '</div>' + site + sourceLine(e) + '</div>' +
       '<div class="wr-range">' + range + '</div></div>';
   }

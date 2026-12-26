@@ -420,13 +420,14 @@ console.log('\nsplit-view: wired into admin.html');
 
 test('the frame is loaded before the Requests scripts, cache-busted', () => {
   const h = src('admin.html');
-  // Changed again by Work Readiness (29 Nov 2026).
-  ok(h.includes('js/admin.js?v=20261129a'), 'js/admin.js cache-busted');
+  // Changed again by Work Readiness (29 Nov 2026) and by the removal of Payment Requests and Invoice Receipt (25 Dec 2026).
+  ok(h.includes('js/admin.js?v=20261225a'), 'js/admin.js cache-busted');
   // requests-admin-core.js and requests-admin-detail.js again by the Request redesign (design B, 10 Dec 2026);
   // requests-admin-core.js again by Office-entered requests (0136, 14 Dec 2026).
   ok(h.includes('js/requests-admin-core.js?v=20261214a'), 'js/requests-admin-core.js cache-busted');
-  // Changed again by the Attendance cards plan (16 Nov 2026); attendance-admin.js again by Phone alerts (0147, 23 Dec 2026).
-  for (const [f, v] of [['css/attendance-admin.css', '20261116c'], ['js/attendance-admin.js', '20261223a'], ['js/app-updates-admin.js', '20261116c']])
+  // Changed again by the Attendance cards plan (16 Nov 2026); attendance-admin.js again by Phone alerts (0147, 23 Dec 2026)
+  // and by the type of work at Time Out (0149, 24 Dec 2026).
+  for (const [f, v] of [['css/attendance-admin.css', '20261116c'], ['js/attendance-admin.js', '20261224a'], ['js/app-updates-admin.js', '20261116c']])
     ok(h.includes(f + '?v=' + v), f + ' cache-busted');
   // Changed again by the Requests Queue and Purchasing updates (PR #48, 25 Nov 2026);
   // split-view.js and requests-admin-detail.js again by Work Readiness (29 Nov 2026);

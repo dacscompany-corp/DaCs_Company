@@ -5,77 +5,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-// The portal reads the allocation engine AND the finance labelling layer as globals.
-const allocation = { ...require('../js/billing-allocation.js'), ...require('../js/project-finance.js') };
-const source = fs.readFileSync(path.join(__dirname, '../js/portal-app.compiled.js'), 'utf8');
-const start = source.indexOf('const peso =');
-const end = source.indexOf('function PortalApp()');
-assert(start >= 0 && end > start, 'SLICE NOT FOUND: update Project Control test extraction markers');
-
-function harness(role) {
-  let states = {}, index = 0;
-  const downloads = [], popups = [], calls = [];
-  const window = { currentUserRole: role, localStorage: { getItem: () => null },
-    open: () => { const popup = { html: '', document: {
-      write: html => { popup.html += html; }, close() {}
-    }, print() {} }; popups.push(popup); return popup; },
-    openExpModal: id => calls.push(id), openEditExpenseModal: id => calls.push(id),
-    openEditPayrollModal: id => calls.push(id),
-    printWorkerLaborSOA: () => calls.push('soa'),
-    printSinglePayrollInvoice: () => calls.push('invoice'),
-    eiRender: () => calls.push('inbox'), lcWorkerContracts: () => []
-  };
-  const React = {
-    Fragment: 'fragment',
-    createElement: (type, props, ...children) => ({ type, props: { ...props }, children }),
-    useState: initial => {
-      const key = index++;
-      if (!(key in states)) states[key] = typeof initial === 'function' ? initial() : initial;
-      return [states[key], value => { states[key] = typeof value === 'function' ? value(states[key]) : value; }];
-    },
-    useMemo: fn => fn(), useCallback: fn => fn, useRef: initial => ({ current: initial }), useEffect() {}
-  };
-  const document = {
-    createElement: () => ({ click() {}, remove() {} }),
-    body: { appendChild() {}, removeChild() {} }
-  };
-  const URL = { createObjectURL: blob => { downloads.push(blob); return 'blob:test'; }, revokeObjectURL() {} };
-  const names = ['FoldersGrid', 'PageHead', 'KPIStrip', 'ProjectLedger', 'CostBudget', 'FlowCards',
-    'RecentEntries', 'ContractRollup', 'OverheadDrill', 'BillingPeriodsDrill', 'AdditionalWorksDrill',
-    'LaborDrill', 'MaterialDrill', 'ItemDetailsModal', 'DocPill', 'LazyReceiptThumb',
-    'ExpenseInboxMount', 'openAddEntry', 'openRowSupportingDocs', 'BillingSummary',
-    'OjtStrip', '_ojt', '_ojtView'];
-  const api = new Function('React', 'window', 'document', 'URL', 'Blob', 'setTimeout',
-    ...Object.keys(allocation), source.slice(start, end) + '\nreturn {' + names.join(',') + '};')(
-      React, window, document, URL, Blob, () => {}, ...Object.values(allocation));
-  function expand(node) {
-    if (Array.isArray(node)) return node.map(expand);
-    if (!node || typeof node !== 'object') return node;
-    if (typeof node.type === 'function') {
-      const saved = states, savedIndex = index;
-      states = {}; index = 0;
-      const result = expand(node.type({ ...node.props, children: node.children }));
-      states = saved; index = savedIndex;
-      return result;
-    }
-    return { ...node, children: node.children.map(expand) };
-  }
-  const render = (name, props, overrides = {}) => {
-    states = { ...overrides }; index = 0;
-    return expand(api[name](props));
-  };
-  return { render, api, window, downloads, popups, calls };
-}
-function nodes(tree) {
-  if (Array.isArray(tree)) return tree.flatMap(nodes);
-  if (!tree || typeof tree !== 'object') return [];
-  return [tree, ...nodes(tree.children)];
-}
-function text(tree) {
-  if (Array.isArray(tree)) return tree.map(text).join(' ');
-  if (!tree || typeof tree === 'boolean') return '';
-  return typeof tree === 'object' ? text(tree.children) : String(tree);
-}
+const { source, end, harness, nodes, text, button, choice } = require('./helpers/portal-harness.js');
 function staffSafe(tree) {
   const output = JSON.stringify(tree);
   assert(!/₱|\bPHP\b|1,234|1234/.test(output), 'staff output contains a peso amount: ' + text(tree));
@@ -89,9 +19,6 @@ function staffEntrySafe(tree, contractShares) {
   contractShares.forEach(p => assert(!out.includes(p), 'staff sees share of contract ' + p + ': ' + out));
   assert(!/Share of contract|of contract/.test(out), 'staff sees a share-of-contract label');
   assert(!nodes(tree).some(n => n.type === 'img' || (n.type === 'a' && n.props.href)), 'staff can open a financial document');
-}
-function button(tree, label) {
-  return nodes(tree).find(n => n.type === 'button' && (text(n).trim() === label || n.props.title === label));
 }
 const project = { id: 'f1', name: 'Pilot house', code: 'PC-1', revenue: 100000, allocated: 50000,
   labor: 1234, material: 1234, overhead: 1234, coverCost: 1234, completion: null,
@@ -121,7 +48,7 @@ async function test(name, fn) {
     staffSafe(tree); assert(text(tree).includes(coverCost > 10000 ? 'OVER LIMIT' : 'OK'));
   });
   for (const role of ['staff', 'owner']) await test(role + ' recent entries use the right visibility', () => {
-    const tree = harness(role).render('RecentEntries', { onOpen() {}, laborTx: [pay], materialTx: [material] }, { 1: true });
+    const tree = harness(role).render('RecentEntries', { onOpen() {}, laborTx: [pay], materialTx: [material] });
     assert(text(tree).includes('Wire')); assert(text(tree).includes('Mason'));
     if (role === 'staff') staffSafe(tree); else assert(text(tree).includes('₱  1,234'));
   });
@@ -177,14 +104,17 @@ async function test(name, fn) {
     else { assert(text(tree).includes('1,234')); assert(button(tree, 'Print Receipt')); }
   });
   for (const role of ['staff', 'owner']) await test(role + ' expanded labor and worker statement menu', () => {
-    const tree = harness(role).render('LaborDrill', laborProps, { 2: true, 3: { Mason: true } });
+    // Everything open: the statement list (2), the worker (3), Job options (7), Print and settings (9).
+    const tree = harness(role).render('LaborDrill', { ...laborProps, folderPayroll: [{ ...pay, hasPhoto: true }], laborTx: [{ ...pay, hasPhoto: true }] },
+      { 2: true, 3: { Mason: true }, 7: 'c1', 9: true });
+    const money = ['Print and settings', 'Print a statement', 'Blank agreement form', 'Business settings', 'Download the list', 'New contract', 'Print statement',
+      'Job options', 'Raise the agreed price', 'Edit the contract', 'Add a file', 'See files', 'Delete the contract', 'Photo', 'Receipt'];
     if (role === 'staff') {
       staffEntrySafe(tree, ['1.2%']); assert(text(tree).includes('1,234'), 'staff sees the payment they entered');
-      assert(/Total Agreed\s*—/.test(text(tree)), 'agreed total stays hidden');
-      for (const label of ['Export CSV', 'Worker Statement', 'Worker statement', 'Ledger', 'Edit contract', 'Raise cap', 'Worker agreement', 'View', 'Receipt / Invoice', 'New Contract']) assert(!button(tree, label), label + ' visible');
+      for (const label of money) assert(!choice(tree, label), label + ' visible');
       // Staff record and correct payroll (owner decision 2026-10-15).
-      for (const label of ['Edit', 'Pay', 'Add Payment']) assert(button(tree, label), label + ' missing for staff');
-    } else { assert(text(tree).includes('1,234')); assert(button(tree, 'Export CSV')); assert(button(tree, 'Worker Statement')); }
+      for (const label of ['Edit', 'Delete', 'Pay', 'Add payment']) assert(button(tree, label), label + ' missing for staff');
+    } else { assert(text(tree).includes('1,234')); for (const label of money) assert(choice(tree, label), label + ' missing for the owner'); }
   });
   for (const role of ['staff', 'owner']) await test(role + ' overhead records', () => {
     const tree = harness(role).render('OverheadDrill', { project, overheadTx: [{ id: 'o1', amount: 1234,
@@ -248,15 +178,15 @@ async function test(name, fn) {
   await test('staff contract rollup cannot display caps or payments', () => {
     staffSafe(harness('staff').render('ContractRollup', { contracts: [contract], folderPayroll: [pay], onOpen() {} }));
   });
-  for (const [name, props] of [['MaterialDrill', materialProps], ['LaborDrill', laborProps]]) {
+  for (const [name, props, label, state] of [['MaterialDrill', materialProps, 'Export CSV', {}], ['LaborDrill', laborProps, 'Download the list', { 9: true }]]) {
     await test(name + ' stale export handler rechecks staff before downloading', () => {
-      const h = harness('owner'), tree = h.render(name, props);
-      h.window.currentUserRole = 'staff'; button(tree, 'Export CSV').props.onClick();
+      const h = harness('owner'), tree = h.render(name, props, state);
+      h.window.currentUserRole = 'staff'; choice(tree, label).props.onClick();
       assert.equal(h.downloads.length, 0);
     });
     await test(name + ' owner CSV keeps amount column and value', async () => {
-      const h = harness('owner'), tree = h.render(name, props);
-      button(tree, 'Export CSV').props.onClick();
+      const h = harness('owner'), tree = h.render(name, props, state);
+      choice(tree, label).props.onClick();
       assert.equal(h.downloads.length, 1);
       const csv = await h.downloads[0].text(); assert(csv.includes('Amount (PHP)')); assert(csv.includes('"1234"'));
     });
@@ -280,6 +210,21 @@ async function test(name, fn) {
     await h.api.openAddEntry('labor', months, project);
     await h.api.openAddEntry('material', months, project);
     assert.deepEqual(h.calls, ['addPayrollModal', 'addExpenseModal']);
+  });
+  // Pay on a worker's row used to open an empty form: it never said whose row it was.
+  for (const role of ['owner', 'staff']) await test('Pay on a row opens the form for that worker and their job: ' + role, async () => {
+    const press = async (props, label) => {
+      const h = harness(role), seen = [];
+      h.window.AddPayrollUI = { startWith: (who) => { seen.push([who, h.calls.length]); } };
+      button(h.render('LaborDrill', { ...laborProps, ...props }), label).props.onClick({ stopPropagation() {} });
+      await new Promise(r => setTimeout(r, 0));
+      assert.deepEqual(h.calls, ['addPayrollModal']);
+      return JSON.parse(JSON.stringify(seen));
+    };
+    assert.deepEqual(await press({}, 'Pay'), [[{ name: 'Mason', jobs: ['c1'] }, 0]], 'said before the form opens');
+    assert.deepEqual(await press({ contracts: [contract, { ...contract, id: 'c2' }] }, 'Pay'), [[{ name: 'Mason', jobs: ['c1', 'c2'] }, 0]], 'every job of the row');
+    assert.deepEqual(await press({ contracts: [], laborTx: [{ ...pay, contractId: null }] }, 'Pay'), [[{ name: 'Mason', jobs: [] }, 0]], 'no contract');
+    assert.deepEqual(await press({}, 'Add payment'), [[null, 0]], 'Add payment names nobody');
   });
   await test('staff header cannot open the folder budget editor', () => {
     const tree = harness('staff').render('PageHead', { project, projects: [project], period: 'All Time' });
@@ -398,8 +343,8 @@ async function test(name, fn) {
   const TOTALS = [5000, 1234, 900, 100000];   // under, exactly paid, over, far under
   const laborWith = (agreedAmount, extra = {}) => ({ ...laborProps,
     contracts: [{ ...contract, agreedAmount, ...extra }] });
-  const laborViews = [['worker closed', {}], ['job open', { 3: { Mason: true } }],
-    ['job closed', { 3: { Mason: true }, 4: { Mason: null } }]];
+  const laborViews = [['worker closed', {}], ['worker open', { 3: { Mason: true } }],
+    ['every panel open', { 2: true, 3: { Mason: true }, 7: 'c1', 9: true }]];
   for (const [label, state] of laborViews) {
     await test('staff labor screen is identical whatever the contract total: ' + label, () => {
       const h = harness('staff');
@@ -409,22 +354,21 @@ async function test(name, fn) {
     await test('staff labor screen names no share, balance or status of a contract: ' + label, () => {
       const tree = harness('staff').render('LaborDrill', laborWith(5000), state);
       const out = text(tree);
-      for (const bad of [/\d\s*%/, /In progress/, /Ongoing/, /Completed/, /Over cap/, /Still to pay/, /Over by/, /daily basis/i])
+      for (const bad of [/\d\s*%/, /agreed/i, /still to pay/i, /fully paid/i, /\bleft\b/i, /\bover\b/i])
         assert(!bad.test(out), bad + ' shown: ' + out);
-      assert(!nodes(tree).some(n => /lc2-bar/.test(n.props.className || '')), 'a progress bar is a share of the contract');
-      assert(/Total Agreed\s*—/.test(out) && /Remaining to Pay\s*—/.test(out), 'both tiles stay a dash: ' + out);
+      assert(!nodes(tree).some(n => /lbr-(bar|due|over)/.test(n.props.className || '')), 'a progress bar is a share of the contract');
     });
   }
   await test('staff keep the labor amounts they need for payroll entry', () => {
     const tree = harness('staff').render('LaborDrill', laborWith(5000), { 3: { Mason: true } });
     const out = text(tree);
-    assert(/Paid So Far\s*₱\s*1,234/.test(out), 'the paid tile: ' + out);
-    assert(/Paid so far · of the agreed job\s*₱\s*1,234/.test(out), 'the paid footer: ' + out);
-    for (const label of ['Edit', 'Pay', 'Add Payment']) assert(button(tree, label), label + ' missing for staff');
+    assert(/Paid so far\s*₱1,234\s*to 1 worker/.test(out), 'the total paid: ' + out);
+    assert(/₱1,234 paid/.test(out), 'what the worker was paid: ' + out);
+    for (const label of ['Edit', 'Pay', 'Add payment']) assert(button(tree, label), label + ' missing for staff');
   });
   await test('staff: a daily job has no total to hide, so its paid pesos and label stay', () => {
-    const out = text(harness('staff').render('LaborDrill', laborWith(0, { payBasis: 'daily' }), laborViews[2][1]));
-    assert(/daily basis/.test(out) && /Daily basis/.test(out) && /No cap/.test(out) && out.includes('1,234'), out);
+    const out = text(harness('staff').render('LaborDrill', laborWith(0, { payBasis: 'daily' }), laborViews[1][1]));
+    assert(/paid by the day/.test(out) && out.includes('1,234'), out);
   });
   await test('staff still see that the owner ended a contract', () => {
     assert(text(harness('staff').render('LaborDrill', laborWith(5000, { endedAt: '2026-11-01' }), laborViews[1][1])).includes('Ended'));
@@ -439,11 +383,11 @@ async function test(name, fn) {
   await test('owner keeps every contract figure on the labor screen', () => {
     const tree = harness('owner').render('LaborDrill', laborWith(5000), laborViews[2][1]);
     const out = text(tree);
-    assert(/25% · Ongoing/.test(out) && /25% · In progress/.test(out), 'the badges: ' + out);
-    assert(/paid of ₱\s*5,000/.test(out) && /Still to pay/.test(out) && out.includes('3,766'), 'the balance: ' + out);
-    assert(/Remaining to Pay\s*₱\s*3,766/.test(out), 'the tile: ' + out);
-    assert(nodes(tree).some(n => /lc2-bar-fill/.test(n.props.className || '')), 'the owner keeps the bar');
-    assert(/Completed/.test(text(harness('owner').render('LaborDrill', laborWith(1234), laborViews[2][1]))), 'the owner keeps Completed');
+    assert(/The agreed price for 1 job is ₱5,000\./.test(out) && /Labor is 1\.2% of the contract price\./.test(out), 'the sentence: ' + out);
+    assert(/₱1,234 paid of ₱5,000/.test(out) && /₱3,766 left/.test(out), 'the balance: ' + out);
+    assert(/Still to pay\s*₱3,766\s*to 1 worker/.test(out), 'the total: ' + out);
+    assert(nodes(tree).some(n => /lbr-bar/.test(n.props.className || '')), 'the owner keeps the bar');
+    assert(/Fully paid/.test(text(harness('owner').render('LaborDrill', laborWith(1234), laborViews[2][1]))), 'the owner keeps Fully paid');
   });
 
   // The Add / Edit Payment forms, from the live functions in expenses-module.js.

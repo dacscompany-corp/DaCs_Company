@@ -234,7 +234,12 @@ button.sr-pill { min-height: 36px; padding: 0 14px; font-size: 13.5px; }
 .sr-work .sr-chips { margin-top: 10px; }
 .sr-work .sr-in + .sr-in, .sr-work .sr-chips + .sr-in { margin-top: 8px; }
 .sr-workers { display: flex; align-items: center; gap: 12px; }
-.sr-plan { margin-bottom: 8px; }
+.sr-plan { margin-bottom: 8px; align-items: flex-start; }
+.sr-plan .sr-x { margin-top: 8px; }
+.sr-plan-t { flex: 1; min-width: 0; }
+.sr-plan-why { display: block; margin: 4px 0 0 2px; font-size: 13px; font-weight: 600; color: #6B4F22; }
+.sr-plan-why:empty { display: none; }
+.sr-chip-add { border-style: dashed; border-color: #CBE0D2; color: #1A5C3A !important; }
 .sr-q { margin: 0 2px 8px; }
 .sr-workers-t { flex: 1; min-width: 0; }
 .sr-workers-n { font-weight: 800; font-size: 16px; }
@@ -246,6 +251,7 @@ button.sr-pill { min-height: 36px; padding: 0 14px; font-size: 13.5px; }
 .sr-guide { background: #F5EFE3; border-color: #E9DCC2; font-size: 14px; color: #6B4F22; }
 .sr-guide .sr-r { font-weight: 600; font-size: 14px; align-items: flex-start; }
 .sr-switch { display: flex; align-items: center; gap: 12px; font-size: 15px; font-weight: 700; margin: 14px 0 0; padding: 14px 16px; background: #fff; border: 1px solid #E6E7E1; border-radius: 20px; cursor: pointer; }
+.sr-switch small { display: block; margin-top: 2px; font-size: 13px; font-weight: 500; color: #6B6B66; }
 .sr-switch input { width: 22px; height: 22px; accent-color: #1A5C3A; flex: none; }
 
 /* The send bar stays at the bottom of the report page */

@@ -14,7 +14,7 @@
  *   VAPID_PRIVATE          VAPID private key (base64url)
  *   VAPID_SUBJECT          e.g. mailto:you@yourdomain.com
  *   TRIGGER_KEY            any random string — lets you test via /run?key=...
- *   REPORT_EMAIL_KEY       shared with the sr-report-email Edge Function (0131);
+ *   REPORT_EMAIL_KEY       shared with the sr-report-email Edge Function (0131), wm-alerts and progress-report-email;
  *                          the same value is set there with `supabase secrets set`
  */
 
@@ -23,9 +23,10 @@ export default {
     // 16:30 and 18:00 Manila: site report reminder and evening summary.
     if (event.cron === '30 8 * * *') ctx.waitUntil(srRun(env, 'reminder', false));
     else if (event.cron === '0 10 * * *') ctx.waitUntil(srRun(env, 'summary', false));
-    // Every 5 minutes: email each new Site Daily Report as a PDF (0131), and send the
-    // WorkMate and office alerts (0147). Apart from each other: one failing never stops the other.
-    else if (event.cron === '*/5 * * * *') ctx.waitUntil(Promise.all([srEmailRun(env), alRun(env)].map(logged)));
+    // Every 5 minutes: email each new Site Daily Report as a PDF (0131), send the WorkMate and
+    // office alerts (0147), and take the Morning Progress Report's next steps (0149).
+    // Apart from each other: one failing never stops the others.
+    else if (event.cron === '*/5 * * * *') ctx.waitUntil(Promise.all([srEmailRun(env), alRun(env), mpRun(env)].map(logged)));
     else ctx.waitUntil(run(env, false));
   },
   async fetch(req, env) {
@@ -36,6 +37,7 @@ export default {
         const job = url.searchParams.get('job');
         const out = job === 'email' ? await srEmailRun(env)
           : job === 'alerts' ? await alRun(env)
+          : job === 'progress' ? await mpRun(env)
           : (job === 'reminder' || job === 'summary') ? await srRun(env, job, debug) : await run(env, debug);
         if (debug) return new Response(JSON.stringify(out, null, 2), { headers: { 'Content-Type': 'application/json' } });
         return new Response('ran');
@@ -47,7 +49,7 @@ export default {
   },
 };
 
-// For runs that share one cron: a failure is logged, and the other still runs.
+// For runs that share one cron: a failure is logged, and the others still run.
 const logged = (p) => p.catch((e) => { console.error(e.message); });
 
 // ── Main ────────────────────────────────────────────────────────────────
@@ -110,6 +112,30 @@ async function srEmailRun(env) {
   try { return JSON.parse(text); } catch (e) { return { raw: text.slice(0, 200) }; }
 }
 
+// ── Morning Progress Report (0149) ──────────────────────────────────────
+// The Edge Function takes one step per call (one site's PDF, or the email), so
+// this calls it again while there is more. Six at most: Cloudflare's free plan
+// allows about 50 requests in one run, shared with the alerts. What is left is
+// done 5 minutes later.
+async function mpRun(env) {
+  if (!env.REPORT_EMAIL_KEY) return { skipped: 'REPORT_EMAIL_KEY not set' };
+  const steps = [];
+  while (steps.length < 6) {
+    const res = await fetch(`${env.SUPABASE_URL}/functions/v1/progress-report-email`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${env.REPORT_EMAIL_KEY}`, 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+    const text = await res.text();
+    if (!res.ok) throw new Error('progress-report-email ' + res.status + ': ' + text.slice(0, 200));
+    const out = JSON.parse(text);
+    steps.push(out.did + (out.failed ? ' failed' : ''));
+    if (!out.more) break;
+  }
+  return { steps };
+}
+export { mpRun };
+
 async function srRun(env, kind, debug) {
   const targets = await sb(env, 'rpc/sr_push_targets', { method: 'POST', body: JSON.stringify({ p_kind: kind }) });
   const sends = [];
@@ -129,15 +155,20 @@ async function srRun(env, kind, debug) {
 }
 export { srRun };
 
-// ── Phone and office alerts (0147) ────────────────────────────────────────
-// wm-alerts queues everything new (office alerts too) and sends the phones'
-// part through Firebase. Then this worker sends the office's part, as web
-// pushes. The server decides who gets what, and when.
+// ── Phone and office alerts (0147, 0148) ──────────────────────────────────
+// wm-alerts queues everything new and sends the workers' part through
+// Firebase. Then this worker sends the office's part and the site supervisors'
+// part, as web pushes. The server decides who gets what, and when. One part
+// failing never stops the others.
 async function alRun(env) {
-  let news;
-  try { news = await alNewsRun(env); }
-  catch (e) { console.error('alNewsRun: ' + e.message); news = { error: e.message }; }
-  return { news, office: await alOfficeRun(env) };
+  const step = async (name, fn) => {
+    try { return await fn(env); } catch (e) { console.error(name + ': ' + e.message); return { error: e.message }; }
+  };
+  return {
+    news: await step('alNewsRun', alNewsRun),
+    office: await step('alOfficeRun', alOfficeRun),
+    supervisors: await step('alSupervisorRun', alSupervisorRun),
+  };
 }
 
 async function alNewsRun(env) {
@@ -156,19 +187,25 @@ function officePayload(p) {
   return { ...p, icon: '/icons/notif-icon.png', badge: '/icons/notif-bell.png' };
 }
 
+const alRpc = (env, name, args) => sb(env, 'rpc/' + name, { method: 'POST', body: JSON.stringify(args) });
+const alOfficeRun = (env) => alSend(env, 'al_office_claim', 20, (id) => alRpc(env, 'al_office_device_gone', { p_id: id }));
+// A supervisor's phone is the one the 4:30 PM reminder goes to (0130). Few at a
+// time: Cloudflare's free plan allows about 50 requests in one run.
+const alSupervisorRun = (env) => alSend(env, 'al_supervisor_claim', 5, (id) => sb(env, `sr_push_subscriptions?id=eq.${id}`, { method: 'DELETE' }));
+
 // One group = one person's waiting alerts in one push, to each of their browsers.
-async function alOfficeRun(env) {
-  const rpc = (name, args) => sb(env, 'rpc/' + name, { method: 'POST', body: JSON.stringify(args) });
+async function alSend(env, claim, limit, gone) {
   // A mark that fails leaves the alert "sending"; the server takes it again after 10 minutes.
-  const mark = async (name, args) => { try { await rpc(name, args); } catch (e) { console.error(e.message); } };
-  const groups = (await rpc('al_office_claim', { p_limit: 20 })) || [];
+  const tell = async (p) => { try { await p; } catch (e) { console.error(e.message); } };
+  const mark = (name, args) => tell(alRpc(env, name, args));
+  const groups = (await alRpc(env, claim, { p_limit: limit })) || [];
   const out = { claimed: groups.length, sent: 0, gone: 0, failed: 0 };
   for (const g of groups) {
     let took = false, why = '';
     for (const sub of g.subs) {
       try {
         const r = await sendPush(sub, JSON.stringify(officePayload(g.payload)), env);
-        if (r.status === 404 || r.status === 410) { await mark('al_office_device_gone', { p_id: sub.id }); out.gone++; }
+        if (r.status === 404 || r.status === 410) { await tell(gone(sub.id)); out.gone++; }
         else if (r.status >= 200 && r.status < 300) took = true;
         else why = 'push ' + r.status;
       } catch (e) { why = 'push could not be sent'; }
@@ -178,7 +215,7 @@ async function alOfficeRun(env) {
   }
   return out;
 }
-export { alNewsRun, alOfficeRun, officePayload };
+export { alNewsRun, alOfficeRun, alSupervisorRun, officePayload };
 
 // ── Metrics (mirror the admin app's formulas) ─────────────────────────────
 const peso   = n => '₱' + Math.round(n).toLocaleString('en-PH');

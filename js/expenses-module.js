@@ -446,6 +446,12 @@ function setupDocUploadListeners() {
 // ════════════════════════════════════════════════════════════
 // CATEGORY MANAGEMENT
 // ════════════════════════════════════════════════════════════
+// The colour goes straight into style="…", so anything that is not a plain #colour becomes grey.
+function _expCategoryRow(d) {
+    const row = { id: d.id, ...d.data() };
+    if (!/^#[0-9a-f]{3,8}$/i.test(row.color || '')) row.color = '#9ca3af';
+    return row;
+}
 async function loadCategories() {
     if (!currentUser) return;
     try {
@@ -453,7 +459,7 @@ async function loadCategories() {
             .where('userId', '==', _uid())
             .orderBy('createdAt', 'asc')
             .get();
-        expCategories = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+        expCategories = snap.docs.map(_expCategoryRow);
         populateExpSearchCategories();
         refreshCategoryDropdown();
         renderCategoryManager();
@@ -463,7 +469,7 @@ async function loadCategories() {
             const snap = await db.collection('categories')
                 .where('userId', '==', _uid())
                 .get();
-            expCategories = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            expCategories = snap.docs.map(_expCategoryRow);
         populateExpSearchCategories();
             refreshCategoryDropdown();
             renderCategoryManager();
@@ -582,7 +588,7 @@ function renderCategoryManager() {
     container.innerHTML = expCategories.map(cat => `
         <div class="exp-cat-chip" style="--cat-color:${cat.color}">
             <span class="exp-cat-dot" style="background:${cat.color}"></span>
-            <span>${cat.name}</span>
+            <span>${_mvpEsc(cat.name)}</span>
             <button type="button" class="exp-cat-del" onclick="deleteCategory('${cat.id}')" title="Delete">✕</button>
         </div>`).join('');
 }
@@ -946,8 +952,8 @@ function renderProjectPanel(containerId) {
 
     expFolders.forEach(function(folder) {
         var fid          = folder.id;
-        var fname        = (folder.name || 'Unnamed').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-        var fdesc        = (folder.description || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+        var fname        = _mvpEsc(folder.name || 'Unnamed');
+        var fdesc        = _mvpEsc(folder.description);
         var folderBudget = folder.totalBudget || 0;
         var isExpanded   = _expandedFolders.has(fid);
         var folderProjs        = expProjects.filter(function(p){ return p.folderId === fid; });
@@ -1014,7 +1020,7 @@ function renderProjectPanel(containerId) {
                               +   '<div class="exp-proj-row-info">'
                               +     '<div class="exp-proj-row-name-wrap">'
                               +       '<span class="exp-proj-select-dot"></span>'
-                              +       '<strong>' + p.month + ' ' + p.year + '</strong>'
+                              +       '<strong>' + _mvpEsc(p.month + ' ' + p.year) + '</strong>'
                               +     '</div>'
                               +     '<div class="exp-proj-row-meta">' + fundingTag + budgetDisplay + '</div>'
                               +   '</div>'
@@ -1026,7 +1032,7 @@ function renderProjectPanel(containerId) {
                     } else {
                         html += '<div class="exp-proj-row exp-proj-row-child ' + active + '" onclick="selectProject(\'' + p.id + '\')">'
                               +   '<div class="exp-proj-row-info">'
-                              +     '<strong>' + p.month + ' ' + p.year + '</strong>'
+                              +     '<strong>' + _mvpEsc(p.month + ' ' + p.year) + '</strong>'
                               +     '<span>&#8369;' + formatNum(p.monthlyBudget) + '</span>'
                               +   '</div>'
                               +   '<div class="exp-proj-row-actions">'
@@ -1050,7 +1056,7 @@ function renderProjectPanel(containerId) {
                       +   '<div class="exp-proj-row-info">'
                       +     '<div class="exp-proj-row-name-wrap">'
                       +       '<span class="exp-proj-select-dot"></span>'
-                      +       '<strong>' + p.month + ' ' + p.year + '</strong>'
+                      +       '<strong>' + _mvpEsc(p.month + ' ' + p.year) + '</strong>'
                       +     '</div>'
                       +     '<span>&#8369;' + formatNum(p.monthlyBudget) + '</span>'
                       +   '</div>'
@@ -1063,7 +1069,7 @@ function renderProjectPanel(containerId) {
             } else {
                 html += '<div class="exp-proj-row ' + active + '" onclick="selectProject(\'' + p.id + '\')">'
                       +   '<div class="exp-proj-row-info">'
-                      +     '<strong>' + p.month + ' ' + p.year + '</strong>'
+                      +     '<strong>' + _mvpEsc(p.month + ' ' + p.year) + '</strong>'
                       +     '<span>&#8369;' + formatNum(p.monthlyBudget) + '</span>'
                       +   '</div>'
                       +   '<div class="exp-proj-row-actions">'
@@ -2393,7 +2399,7 @@ function renderExpensesTable() {
         <tr class="exp-group-row">
             <td>${formatDate(e.dateTime)}</td>
             <td><strong>${_highlightMatch(e.expenseName || '—', name)}</strong>${catBadge}${fundingBadge}${invBadge}${purBadge}</td>
-            <td class="exp-notes-cell">${e.notes ? '<span class="exp-notes-text">' + e.notes + '</span>' : '<span class="exp-notes-empty">—</span>'}</td>
+            <td class="exp-notes-cell">${e.notes ? '<span class="exp-notes-text">' + _mvpEsc(e.notes) + '</span>' : '<span class="exp-notes-empty">—</span>'}</td>
             <td>${e.quantity || 1}</td>
             <td>₱${formatNum(e.amount)}</td>
             <td>${getReceiptThumbsHTML(e)}</td>
@@ -2429,7 +2435,7 @@ function renderExpensesTable() {
             <td colspan="7">
                 <div class="exp-group-header-inner" style="--cat-color:${color};--cat-bg:rgba(${r},${g},${b},0.08);border-left-color:${color}">
                     <span class="exp-group-dot" style="background:${color}"></span>
-                    <span class="exp-group-name" style="color:${color}">${category}</span>
+                    <span class="exp-group-name" style="color:${color}">${_mvpEsc(category)}</span>
                     <span class="exp-group-count">${items.length} item${items.length > 1 ? 's' : ''}</span>
                     <span class="exp-group-subtotal">₱${formatNum(subtotal)}</span>
                 </div>
@@ -2526,7 +2532,7 @@ function _renderFilterChips() {
         chips.push({ label: `📅 ${monthNames[parseInt(mo)-1]} ${yr}`, clear: () => { document.getElementById('expSearchMonth').value=''; _expSearch.month=''; }});
     }
     if (!chips.length) { wrap.innerHTML = ''; return; }
-    wrap.innerHTML = chips.map((c, i) => `<span class="exp-chip" onclick="_clearChip(${i})">${c.label} <span class="exp-chip-x">×</span></span>`).join('');
+    wrap.innerHTML = chips.map((c, i) => `<span class="exp-chip" onclick="_clearChip(${i})">${_mvpEsc(c.label)} <span class="exp-chip-x">×</span></span>`).join('');
     wrap._chipClears = chips.map(c => c.clear);
 }
 
@@ -2538,13 +2544,14 @@ function _clearChip(i) {
     }
 }
 
+// Returns HTML: the typed text is escaped here, so callers pass it raw.
 function _highlightMatch(text, query) {
-    if (!query || !text) return text;
+    if (!query || !text) return _mvpEsc(text);
     const idx = text.toLowerCase().indexOf(query.toLowerCase());
-    if (idx === -1) return text;
-    return text.slice(0, idx)
-        + `<mark class="exp-search-highlight">${text.slice(idx, idx + query.length)}</mark>`
-        + text.slice(idx + query.length);
+    if (idx === -1) return _mvpEsc(text);
+    return _mvpEsc(text.slice(0, idx))
+        + `<mark class="exp-search-highlight">${_mvpEsc(text.slice(idx, idx + query.length))}</mark>`
+        + _mvpEsc(text.slice(idx + query.length));
 }
 
 function populateExpSearchCategories() {
@@ -2611,14 +2618,14 @@ function renderPayrollTable() {
         <tr>
             <td>${formatDate(p.paymentDate)}</td>
             <td><strong>${_highlightMatch(p.workerName || '—', name)}</strong></td>
-            <td>${p.role || '—'}</td>
-            <td class="exp-notes-cell">${p.notes ? '<span class="exp-notes-text">' + p.notes + '</span>' : '<span class="exp-notes-empty">—</span>'}</td>
+            <td>${_mvpEsc(p.role || '—')}</td>
+            <td class="exp-notes-cell">${p.notes ? '<span class="exp-notes-text">' + _mvpEsc(p.notes) + '</span>' : '<span class="exp-notes-empty">—</span>'}</td>
             <td>${p.daysWorked || 0}</td>
             <td>${_payRecIsLamsam(p) ? 'Lump Sum' : '₱'+formatNum(p.dailyRate)}</td>
             <td>₱${formatNum(p.totalSalary)}</td>
             <td>${getReceiptThumbsHTML(p)}</td>
             <td class="exp-action-cell">
-                <button class="exp-icon-btn exp-icon-btn-view" title="View All Receipts" onclick="openWorkerSummaryModal('${(p.workerName||'').replace(/'/g,"\\'")}')"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
+                <button class="exp-icon-btn exp-icon-btn-view" title="View All Receipts" data-worker="${_mvpEsc(p.workerName)}" onclick="openWorkerSummaryModal(this.dataset.worker)"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>
                 <button class="exp-icon-btn exp-icon-btn-invoice" title="Acknowledge Invoice" onclick="printSinglePayrollInvoice('${p.id}')"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg></button>
                 <button class="exp-icon-btn exp-icon-btn-edit" title="Edit" onclick="openEditPayrollModal('${p.id}')"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
                 <button class="exp-icon-btn exp-icon-btn-danger" title="Delete" onclick="deletePayroll('${p.id}')"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
@@ -3882,6 +3889,7 @@ window.payTogglePettyCash = function (prefix) {
     const sel = document.getElementById(prefix + 'PaidFrom');
     const wrap = document.getElementById(prefix + 'PaidPersonRow');
     if (wrap) wrap.style.display = sel && sel.value === 'petty_cash' ? '' : 'none';
+    window.AddPayrollUI && window.AddPayrollUI.refresh();
 };
 // Each time a payroll form opens. current: the row's pettyCashBy (Edit), else null.
 async function _paySetupPettyCash(prefix, current) {
@@ -4121,6 +4129,8 @@ function _payStaffPeriodId() {
 
 async function handleAddPayroll(e) {
     e.preventDefault();
+    // Says what is still missing, under its own question (js/add-payroll-ui.js).
+    if (window.AddPayrollUI && !window.AddPayrollUI.ready('addPayrollModal')) return;
 
     // Auto-pick the billing period this payment is charged to (the "Charge to
     // billing period" picker was removed). Preference mirrors what that picker
@@ -4214,10 +4224,10 @@ async function handleAddPayroll(e) {
             ...(sp.contractId && { contractId: sp.contractId }),
             ...(payMilestone && { payMilestone }),
             ...(sp.coverExpense && { coverExpense: true }),
-            // Dates are optional, so a dateless split falls back to the save
-            // timestamp — otherwise two dateless splits for the same worker
-            // would share one splitGroup key.
-            ...(splits.length > 1 && { splitGroup: (paymentDate || _splitStamp) + '_' + workerName, splitIndex: idx + 1, splitTotal: splits.length })
+            // The save's own timestamp is always in the key: the date is optional and
+            // is a day only, so without it two split payments to one worker on one
+            // day would read as ONE payment (lcFirstPayment, cash advances).
+            ...(splits.length > 1 && { splitGroup: (paymentDate ? paymentDate + '_' : '') + _splitStamp + '_' + workerName, splitIndex: idx + 1, splitTotal: splits.length })
         }));
         const outcome = await _saveRowsOnce('payroll', rows, _paySubmissionId);
         _paySubmissionId = null;
@@ -4511,7 +4521,7 @@ function _pmRenderExpTable() {
             <td colspan="6">
                 <div class="exp-group-header-inner" style="--cat-color:${color};--cat-bg:rgba(${r},${g},${b},0.08);border-left-color:${color}">
                     <span class="exp-group-dot" style="background:${color}"></span>
-                    <span class="exp-group-name" style="color:${color}">${category}</span>
+                    <span class="exp-group-name" style="color:${color}">${_mvpEsc(category)}</span>
                     <span class="exp-group-count">${items.length} item${items.length > 1 ? 's' : ''}</span>
                     <span class="exp-group-subtotal">₱${formatNum(subtotal)}</span>
                 </div>
@@ -4524,8 +4534,8 @@ function _pmRenderExpTable() {
             html += `
         <tr class="exp-group-row">
             <td>${formatDate(e.dateTime)}</td>
-            <td><strong>${e.expenseName||'—'}</strong>${fundingBadge}</td>
-            <td class="exp-notes-cell">${e.notes ? '<span class="exp-notes-text">'+e.notes+'</span>' : '<span class="exp-notes-empty">—</span>'}</td>
+            <td><strong>${_mvpEsc(e.expenseName||'—')}</strong>${fundingBadge}</td>
+            <td class="exp-notes-cell">${e.notes ? '<span class="exp-notes-text">'+_mvpEsc(e.notes)+'</span>' : '<span class="exp-notes-empty">—</span>'}</td>
             <td>${e.quantity||1}</td>
             <td>₱${formatNum(e.amount)}</td>
             <td>${getReceiptThumbsHTML(e)}</td>
@@ -4577,7 +4587,7 @@ function _pmRenderPayTable() {
             <td colspan="7">
                 <div class="exp-group-header-inner" style="--cat-color:${color};--cat-bg:rgba(${r},${g},${b},0.08);border-left-color:${color}">
                     <span class="exp-group-dot" style="background:${color}"></span>
-                    <span class="exp-group-name" style="color:${color}">${role}</span>
+                    <span class="exp-group-name" style="color:${color}">${_mvpEsc(role)}</span>
                     <span class="exp-group-count">${items.length} item${items.length > 1 ? 's' : ''}</span>
                     <span class="exp-group-subtotal">₱${formatNum(subtotal)}</span>
                 </div>
@@ -4587,9 +4597,9 @@ function _pmRenderPayTable() {
             html += `
         <tr class="exp-group-row">
             <td>${formatDate(p.paymentDate)}</td>
-            <td><strong>${p.workerName||'—'}</strong></td>
-            <td>${p.role||'—'}</td>
-            <td class="exp-notes-cell">${p.notes ? '<span class="exp-notes-text">'+p.notes+'</span>' : '<span class="exp-notes-empty">—</span>'}</td>
+            <td><strong>${_mvpEsc(p.workerName||'—')}</strong></td>
+            <td>${_mvpEsc(p.role||'—')}</td>
+            <td class="exp-notes-cell">${p.notes ? '<span class="exp-notes-text">'+_mvpEsc(p.notes)+'</span>' : '<span class="exp-notes-empty">—</span>'}</td>
             <td>${_payRecIsLamsam(p) ? ('Lump Sum' + ((p.daysWorked||0) ? ' · '+(p.daysWorked||0)+'d' : '')) : (p.daysWorked||0)+' days × ₱'+formatNum(p.dailyRate)}</td>
             <td>₱${formatNum(p.totalSalary)}</td>
             <td>${getReceiptThumbsHTML(p)}</td>
@@ -4666,7 +4676,7 @@ function getReceiptThumbsHTML(e) {
     _receiptStore[e.id] = { images, name: e.expenseName || 'Expense' };
 
     const thumbsHTML = images.slice(0, 3).map((src, i) =>
-        `<img src="${src}" class="exp-inline-thumb" onclick="openLightbox('${e.id}',${i})" alt="receipt">`
+        `<img src="${_mvpEsc(src)}" class="exp-inline-thumb" onclick="openLightbox('${e.id}',${i})" alt="receipt">`
     ).join('');
     const more = images.length > 3
         ? `<span class="exp-thumb-more" onclick="openLightbox('${e.id}',0)">+${images.length - 3}</span>`
@@ -4728,8 +4738,8 @@ async function openWorkerSummaryModal(workerName) {
     const role    = entries[0].role || '—';
     const fmtAmt  = n => '₱' + Number(n||0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     // Payment date is optional — no date (or a junk one) reads as '—', never "Invalid Date".
-    const fmtDate = d => { if (!d) return '—'; const t = new Date(d); return isNaN(t) ? (d||'—') : t.toLocaleDateString('en-PH', { year:'numeric', month:'short', day:'numeric' }); };
-    const esc     = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const fmtDate = d => { if (!d) return '—'; const t = new Date(d); return isNaN(t) ? _mvpEsc(d) : t.toLocaleDateString('en-PH', { year:'numeric', month:'short', day:'numeric' }); };
+    const esc     = _mvpEsc;
 
     const _projs   = (typeof expProjects !== 'undefined' ? expProjects : []);
     const _folders = (typeof expFolders  !== 'undefined' ? expFolders  : []);
@@ -4838,9 +4848,9 @@ function printWorkerReceiptSummary(workerName) {
     const totalDays   = entries.reduce((s, p) => s + (Number(p.daysWorked) || 0), 0);
     const fmtAmt      = n => '&#8369;&nbsp;' + Number(n||0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     // Payment date is optional — no date (or a junk one) reads as '—', never "Invalid Date".
-    const fmtDate     = d => { if (!d) return '—'; const t = new Date(d); return isNaN(t) ? (d||'—') : t.toLocaleDateString('en-PH', { year:'numeric', month:'long', day:'numeric' }); };
-    const fmtDateSh   = d => { if (!d) return '—'; const t = new Date(d); return isNaN(t) ? (d||'—') : t.toLocaleDateString('en-PH', { year:'numeric', month:'short', day:'numeric' }); };
-    const esc         = s => String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const fmtDate     = d => { if (!d) return '—'; const t = new Date(d); return isNaN(t) ? _mvpEsc(d) : t.toLocaleDateString('en-PH', { year:'numeric', month:'long', day:'numeric' }); };
+    const fmtDateSh   = d => { if (!d) return '—'; const t = new Date(d); return isNaN(t) ? _mvpEsc(d) : t.toLocaleDateString('en-PH', { year:'numeric', month:'short', day:'numeric' }); };
+    const esc         = _mvpEsc;
 
     const _projs   = (typeof expProjects !== 'undefined' ? expProjects : []);
     const _folders = (typeof expFolders  !== 'undefined' ? expFolders  : []);
@@ -5417,7 +5427,7 @@ async function openEditExpenseModal(id) {
             // Staff never see billing budgets (CLAUDE.md) — the period name only.
             const remTxt  = budget > 0 && window.currentUserRole !== 'staff' ? ' — ₱' + formatNum(remain) + ' left' : '';
             const lbl     = (p.month || '') + ' ' + (p.year || '') + ' · ' + fundLbl + remTxt;
-            return `<option value="${p.id}"${p.id === e.projectId ? ' selected' : ''}>${lbl.trim()}</option>`;
+            return `<option value="${p.id}"${p.id === e.projectId ? ' selected' : ''}>${_mvpEsc(lbl.trim())}</option>`;
         }).join('');
     }
 
@@ -5671,9 +5681,9 @@ async function openEditPayrollModal(id) {
     // "Amount paid" field editable and keep the saved total (legacy daily-rate entries
     // keep their total and convert to lump-sum on save).
     _applyPayMode(true, { rateGroup: 'editPayRateGroup', rate: 'editPayDailyRate', total: 'editPayTotal', hint: 'editPayTotalHint', days: 'editPayDays' });
-    // Ensure paymentDate is in datetime-local format (YYYY-MM-DDTHH:mm)
-    const _payDt = p.paymentDate || '';
-    document.getElementById('editPayDate').value = _payDt.includes('T') ? _payDt : (_payDt ? _payDt + 'T00:00' : '');
+    // As saved: 'YYYY-MM-DD', or with a time on older rows. The day box beside it
+    // (js/add-payroll-ui.js) replaces it only when another day is picked.
+    document.getElementById('editPayDate').value = p.paymentDate || '';
     const _eMethod = document.getElementById('editPayMethod'); if (_eMethod) _eMethod.value = p.paymentMethod || '';
     _paySetupPettyCash('editPay', p.pettyCashBy || null);
     document.getElementById('editPayNotes').value      = p.notes       || '';
@@ -5686,7 +5696,8 @@ async function openEditPayrollModal(id) {
     const imgs = p.receiptImages?.length ? p.receiptImages : (p.receiptURL ? [p.receiptURL] : []);
     _editPayKept = [...imgs];
     _renderEditPayGrid();
-    window.InputtedBy && InputtedBy.mark(document.querySelector('#editPayrollModal .apr-hd-sub'), p);   // 0147
+    window.InputtedBy && InputtedBy.mark(document.querySelector('#editPayrollModal .apx-hd-sub'), p);   // 0147
+    window.AddPayrollUI && window.AddPayrollUI.opened('editPayrollModal');
     openExpModal('editPayrollModal');
 }
 
@@ -5699,7 +5710,7 @@ function _renderEditPayGrid() {
         count++;
         const d = document.createElement('div');
         d.className = 'exp-receipt-thumb';
-        d.innerHTML = `<img src="${src}" alt="Receipt ${count}">
+        d.innerHTML = `<img src="${_mvpEsc(src)}" alt="Receipt ${count}">
             <button type="button" class="exp-receipt-remove" onclick="_removeEditPayKept(${i})">✕</button>
             <span class="exp-receipt-num">${count}</span>`;
         grid.appendChild(d);
@@ -5745,6 +5756,7 @@ function setupEditPayrollFormListeners() {
 async function handleEditPayroll(ev) {
     ev.preventDefault();
     if (!_editingPayrollId) return;
+    if (window.AddPayrollUI && !window.AddPayrollUI.ready('editPayrollModal')) return;
     try {
         showExpLoading('editPayrollBtn', true);
         // "Paid from" (0122): sent only when this account was offered the choice and
@@ -5844,6 +5856,7 @@ function openExpModal(id)  {
         payToggleContractForType('add');   // keep the picker in sync with the labor category
         if (typeof payResetMilestone === 'function') payResetMilestone();
     }
+    if (id === 'addPayrollModal') window.AddPayrollUI && window.AddPayrollUI.opened('addPayrollModal');
     const m = document.getElementById(id); if (m) m.classList.add('active');
 }
 function closeExpModal(id) {
@@ -5857,6 +5870,7 @@ function closeExpModal(id) {
     if (m) m.classList.remove('active');
     // Clear staged payroll receipts when closing that modal
     if (id === 'addPayrollModal') clearPayReceiptPreview();
+    window.AddPayrollUI && window.AddPayrollUI.closed(id);   // the next entry opens empty
     // Reset the inventory toggle so it doesn't stay on for the next expense
     if (id === 'addExpenseModal') {
         const cb = document.getElementById('expToInventory');
@@ -5984,7 +5998,7 @@ function _updateExpSplitPreview() {
     preview.innerHTML = '<div class="exp-split-preview">'
         + '<div class="exp-split-preview__header">' + (overBudget ? '⚠️ Over Budget' : '💡 Split Preview') + '</div>'
         + splits.map(sp => '<div class="exp-split-preview__row">'
-            + '<span class="exp-split-preview__name">' + sp.label + '</span>'
+            + '<span class="exp-split-preview__name">' + _mvpEsc(sp.label) + '</span>'
             + '<span class="exp-split-preview__amt' + (sp.isCover ? ' is-over' : '') + '">₱' + formatNum(sp.charge) + '</span>'
             + '</div>').join('')
         + '<div class="exp-split-preview__total"><span>Total</span><span>₱' + formatNum(total) + '</span></div>'
@@ -6033,7 +6047,7 @@ function getCategoryBadgeHTML(category) {
     const r = parseInt(hex.substring(0,2),16);
     const g = parseInt(hex.substring(2,4),16);
     const b = parseInt(hex.substring(4,6),16);
-    return `<span class="exp-badge" style="background:rgba(${r},${g},${b},0.15);color:${color};border:1px solid rgba(${r},${g},${b},0.3)">${category}</span>`;
+    return `<span class="exp-badge" style="background:rgba(${r},${g},${b},0.15);color:${color};border:1px solid rgba(${r},${g},${b},0.3)">${_mvpEsc(category)}</span>`;
 }
 
 // Compact category pill for the flat "All Categories" list — small and subtle
@@ -6046,7 +6060,7 @@ function getCategoryPillHTML(category) {
     const r = parseInt(hex.substring(0,2),16);
     const g = parseInt(hex.substring(2,4),16);
     const b = parseInt(hex.substring(4,6),16);
-    return `<span class="exp-cat-pill" style="color:${color};background:rgba(${r},${g},${b},0.12)">${category}</span>`;
+    return `<span class="exp-cat-pill" style="color:${color};background:rgba(${r},${g},${b},0.12)">${_mvpEsc(category)}</span>`;
 }
 
 function formatNum(n) {
@@ -7125,6 +7139,15 @@ function exportRptTable() {
 // ──────────────────────────────────────────────────────────
 // PRINT FUNCTIONS
 // ──────────────────────────────────────────────────────────
+// A payment's date as it prints: the time only when one was recorded. A day-only
+// date is read from its own parts — bare, it is UTC midnight and prints "8:00 AM".
+function _payDateText(s) {
+    if (!s) return '—';
+    const v = String(s), dayOnly = /^\d{4}-\d{2}-\d{2}(T00:00(:00)?)?$/.test(v);
+    const d = new Date(dayOnly ? v.slice(0, 10) + 'T00:00:00' : v);
+    if (isNaN(d)) return '—';   // never the raw text: this goes into the receipt's HTML
+    return d.toLocaleString('en-PH', { year:'numeric', month:'long', day:'numeric', ...(!dayOnly && { hour:'numeric', minute:'2-digit', hour12:true }) });
+}
 function printTransactionReceipt(type, id) {
     const record = type === 'expense'
         ? (expExpenses.find(e => e.id === id) || _pmExp.find(e => e.id === id))
@@ -7146,6 +7169,7 @@ function printTransactionReceipt(type, id) {
         hour: 'numeric', minute: '2-digit', hour12: true
     });
 
+    // Everything typed goes in through _mvpEsc: this page is written as HTML.
     let detailsHTML = '';
     let amountLabel = '';
     let amountValue = '';
@@ -7155,26 +7179,24 @@ function printTransactionReceipt(type, id) {
             ? new Date(record.dateTime).toLocaleString('en-PH', { year:'numeric', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', hour12:true })
             : '—';
         detailsHTML = `
-            <tr><td class="rc-label">Expense Name</td><td class="rc-value"><strong>${record.expenseName || '—'}</strong></td></tr>
-            <tr><td class="rc-label">Category</td><td class="rc-value">${record.category || '—'}</td></tr>
-            <tr><td class="rc-label">Quantity</td><td class="rc-value">${record.quantity || 1}</td></tr>
+            <tr><td class="rc-label">Expense Name</td><td class="rc-value"><strong>${_mvpEsc(record.expenseName || '—')}</strong></td></tr>
+            <tr><td class="rc-label">Category</td><td class="rc-value">${_mvpEsc(record.category || '—')}</td></tr>
+            <tr><td class="rc-label">Quantity</td><td class="rc-value">${_mvpEsc(record.quantity || 1)}</td></tr>
             <tr><td class="rc-label">Transaction Date</td><td class="rc-value">${txDate}</td></tr>
-            ${record.notes ? `<tr><td class="rc-label">Notes</td><td class="rc-value">${record.notes}</td></tr>` : ''}`;
+            ${record.notes ? `<tr><td class="rc-label">Notes</td><td class="rc-value">${_mvpEsc(record.notes)}</td></tr>` : ''}`;
         amountLabel = 'Total Amount';
         amountValue = '₱' + formatNum(record.amount);
     } else {
-        const payDate = record.paymentDate
-            ? new Date(record.paymentDate).toLocaleString('en-PH', { year:'numeric', month:'long', day:'numeric', hour:'numeric', minute:'2-digit', hour12:true })
-            : '—';
+        const payDate = _payDateText(record.paymentDate);
         detailsHTML = `
-            <tr><td class="rc-label">Worker Name</td><td class="rc-value"><strong>${record.workerName || '—'}</strong></td></tr>
-            <tr><td class="rc-label">Role / Position</td><td class="rc-value">${record.role || '—'}</td></tr>
-            <tr><td class="rc-label">Days Worked</td><td class="rc-value">${record.daysWorked || 0} days</td></tr>
+            <tr><td class="rc-label">Worker Name</td><td class="rc-value"><strong>${_mvpEsc(record.workerName || '—')}</strong></td></tr>
+            <tr><td class="rc-label">Role / Position</td><td class="rc-value">${_mvpEsc(record.role || '—')}</td></tr>
+            <tr><td class="rc-label">Days Worked</td><td class="rc-value">${Number(record.daysWorked) || 0} days</td></tr>
             <tr><td class="rc-label">Daily Rate</td><td class="rc-value">₱${formatNum(record.dailyRate)}</td></tr>
             <tr><td class="rc-label">Payment Date</td><td class="rc-value">${payDate}</td></tr>
             <tr><td class="rc-label">Mode of Payment</td><td class="rc-value">${payMethodLabel(record.paymentMethod)}</td></tr>
             ${record.pettyCashBy ? `<tr><td class="rc-label">Paid from</td><td class="rc-value">${_mvpEsc(window.DacsPettyCash ? window.DacsPettyCash.tag(record.pettyCashBy) : 'Petty cash')}</td></tr>` : ''}
-            ${record.notes ? `<tr><td class="rc-label">Notes</td><td class="rc-value">${record.notes}</td></tr>` : ''}`;
+            ${record.notes ? `<tr><td class="rc-label">Notes</td><td class="rc-value">${_mvpEsc(record.notes)}</td></tr>` : ''}`;
         amountLabel = 'Total Salary';
         amountValue = '₱' + formatNum(record.totalSalary);
     }
@@ -7182,7 +7204,7 @@ function printTransactionReceipt(type, id) {
     const images = (record.receiptImages?.length ? record.receiptImages : (record.receiptURL ? [record.receiptURL] : []));
     const imagesHTML = images.length
         ? `<div class="rc-imgs-label">Attached Receipt Images</div>
-           <div class="rc-imgs">${images.map((src, i) => `<img src="${src}" alt="Receipt ${i+1}">`).join('')}</div>`
+           <div class="rc-imgs">${images.map((src, i) => `<img src="${_mvpEsc(src)}" alt="Receipt ${i+1}">`).join('')}</div>`
         : '';
 
     html = `<!DOCTYPE html>
@@ -7252,8 +7274,8 @@ function printTransactionReceipt(type, id) {
   <div class="rc-body">
     <div class="rc-section-title">Project</div>
     <div class="rc-project-box">
-      <div class="rc-project-name">${folder ? folder.name : (project ? project.month + ' ' + project.year : '—')}</div>
-      <div class="rc-project-sub">${folder && project ? project.month + ' ' + project.year + (folder.description ? ' · ' + folder.description : '') : (folder?.description || '')}</div>
+      <div class="rc-project-name">${_mvpEsc(folder ? folder.name : (project ? project.month + ' ' + project.year : '—'))}</div>
+      <div class="rc-project-sub">${_mvpEsc(folder && project ? project.month + ' ' + project.year + (folder.description ? ' · ' + folder.description : '') : (folder?.description || ''))}</div>
     </div>
     <div class="rc-section-title">Transaction Details</div>
     <table class="rc-details">${detailsHTML}</table>
@@ -7668,7 +7690,7 @@ function mvpRenderProjectGrid(folderId) {
         return '<div class="mvp-project-card">'
             + '<div class="mvp-project-card__header">'
             +   '<div>'
-            +     '<div class="mvp-project-card__name">' + _mvpEsc(proj.month || '') + ' ' + (proj.year || '') + '</div>'
+            +     '<div class="mvp-project-card__name">' + _mvpEsc((proj.month || '') + ' ' + (proj.year || '')) + '</div>'
             +     '<div class="mvp-project-card__period">' + folderName + '</div>'
             +   '</div>'
             +   '<span class="mvp-health-badge ' + hClass + '">' + hLabel + '</span>'
@@ -7707,7 +7729,7 @@ function mvpRenderAllProjectsTable() {
         const hLabel     = _mvpHealthLabel(remPct);
         return '<tr>'
             + '<td>' + folderName + '</td>'
-            + '<td>' + _mvpEsc(proj.month || '') + ' ' + (proj.year || '') + '</td>'
+            + '<td>' + _mvpEsc((proj.month || '') + ' ' + (proj.year || '')) + '</td>'
             + '<td>' + _mvpFmt(budget) + '</td>'
             + '<td>' + _mvpFmt(spent) + '</td>'
             + '<td>' + _mvpFmt(remaining) + '</td>'
@@ -7833,7 +7855,7 @@ function mvpRenderPayrollInDetail() {
             + '<td>' + _mvpFmt(w.totalSalary||0) + '</td>'
             + '<td>—</td>'
             + '<td class="exp-action-cell">'
-            +   '<button class="exp-icon-btn exp-icon-btn-view" title="View All Receipts" onclick="openWorkerSummaryModal(\'' + (w.workerName||'').replace(/'/g,"\\'") + '\')"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>'
+            +   '<button class="exp-icon-btn exp-icon-btn-view" title="View All Receipts" data-worker="' + _mvpEsc(w.workerName) + '" onclick="openWorkerSummaryModal(this.dataset.worker)"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg></button>'
             +   '<button class="exp-icon-btn exp-icon-btn-invoice" title="Acknowledge Invoice" onclick="printSinglePayrollInvoice(\'' + w.id + '\')"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg></button>'
             +   '<button class="exp-icon-btn exp-icon-btn-edit" title="Edit" onclick="openEditPayrollModal(\'' + w.id + '\')"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>'
             +   '<button class="exp-icon-btn exp-icon-btn-danger" title="Delete" onclick="deletePayroll(\'' + w.id + '\')"><svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>'
@@ -8262,12 +8284,12 @@ async function _ovRenderPayments(folder) {
             var st = statusMap[r.status] || { label: r.status, bg: '#f3f4f6', color: '#6b7280' };
             return '<div style="display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #f3f4f6;">'
                 + '<div style="flex:1;min-width:0;">'
-                +   '<div style="font-size:13.5px;font-weight:600;color:#111827;">' + (r.billingPeriod || r.description || '—') + '</div>'
-                +   '<div style="font-size:12px;color:#6b7280;margin-top:2px;">' + (r.projectName || '') + (r.projectName && r.createdAt ? ' · ' : '') + _fmtTs(r.createdAt) + '</div>'
+                +   '<div style="font-size:13.5px;font-weight:600;color:#111827;">' + _mvpEsc(r.billingPeriod || r.description || '—') + '</div>'
+                +   '<div style="font-size:12px;color:#6b7280;margin-top:2px;">' + _mvpEsc(r.projectName) + (r.projectName && r.createdAt ? ' · ' : '') + _fmtTs(r.createdAt) + '</div>'
                 + '</div>'
                 + '<div style="text-align:right;white-space:nowrap;">'
                 +   '<div style="font-size:13.5px;font-weight:700;color:#111827;">' + _fmtAmt(r.amount) + '</div>'
-                +   '<span style="display:inline-block;margin-top:3px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;background:' + st.bg + ';color:' + st.color + ';">' + st.label + '</span>'
+                +   '<span style="display:inline-block;margin-top:3px;padding:2px 8px;border-radius:99px;font-size:11px;font-weight:600;background:' + st.bg + ';color:' + st.color + ';">' + _mvpEsc(st.label) + '</span>'
                 + '</div>'
                 + '</div>';
         }).join('');
@@ -8275,7 +8297,7 @@ async function _ovRenderPayments(folder) {
         listEl.innerHTML = '<div style="padding:0 2px;">' + rows + '</div>';
 
     } catch (e) {
-        listEl.innerHTML = '<div style="color:#b91c1c;font-size:13px;padding:16px 0;">Could not load payments: ' + e.message + '</div>';
+        listEl.innerHTML = '<div style="color:#b91c1c;font-size:13px;padding:16px 0;">Could not load payments: ' + _mvpEsc(e.message) + '</div>';
     }
 }
 
@@ -8757,7 +8779,7 @@ function openMoveToFolderModal(projectId) {
     if (select) {
         select.innerHTML = '<option value="">— Select folder —</option>'
             + expFolders.map(function(f) {
-                return '<option value="' + f.id + '">' + (f.name || f.id) + '</option>';
+                return '<option value="' + f.id + '">' + _mvpEsc(f.name || f.id) + '</option>';
             }).join('');
     }
     var form = document.getElementById('moveToFolderForm');
@@ -10205,6 +10227,7 @@ function lcPopulatePayrollPicker() {
         // The list was just rebuilt, so every disabled state went with it.
         lcApplyDailyPickLock();
     }
+    window.AddPayrollUI && window.AddPayrollUI.refresh();   // the worker's jobs are drawn from this list
 }
 function lcPickerLabel(c) {
     // A lumpsum offers ONE tick covering several works — saying how many is what
@@ -10411,56 +10434,7 @@ function lcConfirmOverCap(contractId, addAmount, excludeRowId) {
     return true;
 }
 
-// ── Per-contract payment ledger (wallet view) ──────────────
-window.lcOpenLedger = function(contractId) {
-    const c = expLaborContracts.find(x => x.id === contractId);
-    if (!c) { showExpNotif('Contract not found.', 'error'); return; }
-    const st = lcStats(c);
-    const rows = expPayroll
-        .filter(p => p.contractId === contractId && lcDrawsDown(p))
-        .sort((a, b) => (a.paymentDate || '').localeCompare(b.paymentDate || ''));
-    const titleEl = document.getElementById('lcLedgerTitle');
-    if (titleEl) titleEl.textContent = (c.workerName || 'Worker') + ' — ' + (c.scope || 'Contract');
-    const body = document.getElementById('lcLedgerBody');
-    if (!body) return;
-    const mlabel = m => m === 'advance' ? 'Advance' : m === 'progress' ? 'Progress' : m === 'final' ? 'Final' : '—';
-    // Payment date is optional — no date (or a junk one) reads as '—', never "Invalid Date".
-    const fmtD = d => { if (!d) return '—'; const t = new Date(d); return isNaN(t) ? (d || '—') : t.toLocaleDateString('en-PH', { year:'numeric', month:'short', day:'numeric' }); };
-    let running = st.agreed;
-    const rowsHtml = rows.length ? rows.map(p => {
-        const amt = parseFloat(p.totalSalary) || 0;
-        running -= amt;
-        const imgs = Array.isArray(p.receiptImages) ? p.receiptImages.filter(Boolean) : [];
-        const rcpt = imgs.length || (p._lazy && p._lazy.receiptImages) ? `<button class="lc-led-rcpt" onclick="lcLedgerViewReceipt('${p.id}')">View</button>` : '<span style="color:#c4c9d4;">—</span>';
-        return `<tr>
-            <td>${fmtD(p.paymentDate)}</td>
-            <td style="color:#A1A1A6;">${mlabel(p.payMilestone)}</td>
-            <td class="num amt">₱${formatNum(amt)}</td>
-            <td class="num ${running < 0 ? 'lc-neg' : ''}">₱${formatNum(running)}</td>
-            <td class="num">${rcpt}</td>
-        </tr>`;
-    }).join('') : '<tr><td colspan="5" style="text-align:center;color:#A1A1A6;padding:22px;">No payments linked to this contract yet.</td></tr>';
-    const badge = st.status === 'Completed' ? 'lc-badge-done' : st.status === 'Over' ? 'lc-badge-over' : 'lc-badge-ongoing';
-    // Drawn-down share of the cap, clamped so an overpaid contract shows a full
-    // (red) bar rather than overflowing its track.
-    const pctPaid = st.agreed > 0 ? Math.min(100, Math.max(0, st.paid / st.agreed * 100)) : 0;
-    body.innerHTML = `
-        <div class="lc-led-head">
-            <span class="lc-type lc-type-${c.payType === 'inhouse' ? 'in' : 'pk'}">${c.payType === 'inhouse' ? 'In-house' : 'Pakyaw'}</span>
-            <span class="lc-badge ${badge}">${st.status}</span>
-        </div>
-        <div class="lc-led-sum">
-            <div><span>Agreed</span><strong>₱${formatNum(st.agreed)}</strong></div>
-            <div><span>Paid</span><strong>₱${formatNum(st.paid)}</strong></div>
-            <div><span>Remaining</span><strong class="${st.remaining < 0 ? 'lc-neg' : ''}">₱${formatNum(st.remaining)}</strong></div>
-        </div>
-        <div class="lc-led-bar"><i class="${st.remaining < 0 ? 'over' : ''}" style="width:${pctPaid}%;"></i></div>
-        <div class="lc-led-scroll"><table class="lc-led-table">
-            <thead><tr><th>Date</th><th>Milestone</th><th class="num">Amount</th><th class="num">Remaining after</th><th class="num">Receipt</th></tr></thead>
-            <tbody>${rowsHtml}</tbody>
-        </table></div>`;
-    openExpModal('laborLedgerModal');
-};
+// ── A payment's photo, from Project Control › Labor ─────────
 window.lcLedgerViewReceipt = async function(payId) {
     let p = expPayroll.find(x => x.id === payId);
     if (p && p._lazy) {   // photo-free copy from Project Control — fetch the receipts
@@ -10470,7 +10444,7 @@ window.lcLedgerViewReceipt = async function(payId) {
         } catch (err) { console.error('lcLedgerViewReceipt fetch:', err); showExpNotif('Couldn’t load the receipt — try again.', 'error'); return; }
     }
     const imgs = p && Array.isArray(p.receiptImages) ? p.receiptImages.filter(Boolean) : [];
-    if (!imgs.length) return;
+    if (!imgs.length) { showExpNotif('No photo is saved on this payment.', 'info'); return; }
     if (window._receiptStore && typeof window.openLightbox === 'function') {
         window._receiptStore['lcled_' + payId] = { images: imgs, name: 'Payment receipt' };
         window.openLightbox('lcled_' + payId, 0);

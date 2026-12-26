@@ -97,7 +97,7 @@ One-time setup (each step needs the owner's go-ahead):
 Test by hand: `/run?key=YOUR_TRIGGER_KEY&job=email&debug=1` answers with how many were claimed, sent and
 failed. While `GMAIL_APP_PASSWORD` is unset the function takes nothing, so reports wait in the queue.
 
-## Phone and office alerts (0147)
+## Phone and office alerts (0147, 0148)
 The same `*/5 * * * *` cron also wakes the `wm-alerts` Edge Function (WorkMate phones, through Firebase) and
 then sends the office's own alerts (new request, problem on site) as web pushes. No new cron, no new
 worker secret: it uses `REPORT_EMAIL_KEY` and the VAPID keys already here. One failing never stops the
@@ -113,3 +113,24 @@ One-time setup (each step needs the owner's go-ahead):
 
 Test by hand: `/run?key=YOUR_TRIGGER_KEY&job=alerts&debug=1`. While `FIREBASE_SERVICE_ACCOUNT` is unset the
 answer says so, nothing is sent to phones and the alerts wait (up to 24 hours).
+
+**Site needs (0148):** the same step also sends the office's answers to the site supervisors, on the phones
+where "Alerts on this phone" is on. No new cron, secret or function. Apply `0148` first, then
+`npx wrangler deploy` in this folder. Until `0148` is there, the `supervisors` part of the answer above is an
+error and the rest runs as before.
+
+## Morning progress report (0149)
+The same `*/5 * * * *` cron also calls the `progress-report-email` Edge Function. From 7:00 AM Manila, Monday to
+Saturday, it makes one PDF per site from the workers' Time Outs and sends one Gmail to the addresses on
+**Attendance › Weekly reports › Morning progress report** (off until the main owner turns it on there). One call does
+one step, so the worker calls it again while there is more, 6 times at most in one run. No new cron, no new secret: it
+uses `REPORT_EMAIL_KEY` and the `GMAIL_APP_PASSWORD` already set for the site report emails.
+
+One-time setup (each step needs the owner's go-ahead):
+1. Apply migration `0149`.
+2. Deploy the function **without** the sign-in check (the shared key protects it):
+   `npx supabase functions deploy progress-report-email --no-verify-jwt`.
+3. `npx wrangler deploy` in this folder. Until step 1 and 2 are done, this part only logs an error and the rest runs as before.
+
+Test by hand: `/run?key=YOUR_TRIGGER_KEY&job=progress&debug=1` answers with the steps it took, for example
+`["site","site","email","nothing"]`, or `["nothing"]` when there is nothing to do.

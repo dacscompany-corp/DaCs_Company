@@ -438,7 +438,7 @@ test('final fixes: completed-day rule, Employees filter, empty text, cache keys'
   ok(/S\.projects\.filter\(p => p\.hasWork\)/.test(WRA) && /p\.hasWork && p\.key === S\.projectKey/.test(WRA), 'Employees filter uses projects with work');
   ok(/S\.projectsKnown \? 'No active projects\.'/.test(WRA), 'empty text depends on the projects key');
   ['css/weekly-report.css', 'js/weekly-report-data.js', 'js/weekly-report-print.js', 'js/weekly-report-admin.js'].forEach(f =>
-    ok(ADMIN_HTML.includes(f + '?v=20261123b'), f + ' cache key'));
+    ok(ADMIN_HTML.includes(f + '?v=20261224a'), f + ' cache key'));
 });
 
 test('staff are not blocked and workers cannot reach it', () => {

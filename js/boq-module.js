@@ -422,23 +422,23 @@
                 <div class="boq-form-grid">
                     <div class="boq-form-group">
                         <label>Date</label>
-                        <input type="date" id="boqDate" value="${boq.header.date}">
+                        <input type="date" id="boqDate" value="${escAttr(boq.header.date || '')}">
                     </div>
                     <div class="boq-form-group">
                         <label>Project Name</label>
-                        <input type="text" id="boqProjectName" placeholder="Project name" value="${boq.header.projectName}">
+                        <input type="text" id="boqProjectName" placeholder="Project name" value="${escAttr(boq.header.projectName || '')}">
                     </div>
                     <div class="boq-form-group">
                         <label>Area (sqm)</label>
-                        <input type="text" id="boqArea" placeholder="e.g. 120" value="${boq.header.area}">
+                        <input type="text" id="boqArea" placeholder="e.g. 120" value="${escAttr(boq.header.area || '')}">
                     </div>
                     <div class="boq-form-group">
                         <label>Owner Name</label>
-                        <input type="text" id="boqOwnerName" placeholder="Owner / Client name" value="${boq.header.ownerName}">
+                        <input type="text" id="boqOwnerName" placeholder="Owner / Client name" value="${escAttr(boq.header.ownerName || '')}">
                     </div>
                     <div class="boq-form-group">
                         <label>Location</label>
-                        <input type="text" id="boqLocation" placeholder="Project location" value="${boq.header.location}">
+                        <input type="text" id="boqLocation" placeholder="Project location" value="${escAttr(boq.header.location || '')}">
                     </div>
                 </div>
             </div>
@@ -727,7 +727,7 @@
                     ${_mobPicker}
                 </td>
                 <td class="boq-col-qty">
-                    <input type="text" class="boq-cell-input" id="li-qty-${li.id}" value="${li.qty||''}" oninput="boqCalcRow('${li.id}')" placeholder="0" ${_liKeys}>
+                    <input type="text" class="boq-cell-input" id="li-qty-${li.id}" value="${escAttr(li.qty||'')}" oninput="boqCalcRow('${li.id}')" placeholder="0" ${_liKeys}>
                 </td>
                 <td class="boq-col-unit">
                     <input type="text" class="boq-cell-input" id="li-unit-${li.id}" value="${escAttr(li.unit||'')}" placeholder="unit" ${_liKeys}>
@@ -766,7 +766,7 @@
         <tr class="boq-row-l3 ${li.isOptional?'boq-row-optional':''}" id="row-li-${li.id}">
             <td class="boq-col-no boq-l3-no">${escHtml(li.itemNo || String(liIdx + 1))}</td>
             <td class="boq-col-desc">${escHtml(li.description||'')}${li.isOptional?' <em class="boq-optional-tag">(optional)</em>':''}</td>
-            <td class="boq-col-qty" style="text-align:center">${li.qty||''}</td>
+            <td class="boq-col-qty" style="text-align:center">${escHtml(li.qty||'')}</td>
             <td class="boq-col-unit" style="text-align:center">${escHtml(li.unit||'')}</td>
             <td class="boq-col-rate">${escHtml(matDisplay)}</td>
             <td class="boq-col-rate">${escHtml(labDisplay)}</td>
@@ -2092,7 +2092,7 @@
         const images = si.images || [];
         const thumbsHtml = images.map((img, idx) => `
             <div class="boq-photo-thumb">
-                <img src="${escHtml(img.url)}" alt="${escHtml(img.name||'photo')}" onclick="boqOpenPhoto('${escHtml(img.url)}')">
+                <img src="${escHtml(img.url)}" alt="${escHtml(img.name||'photo')}" data-url="${escHtml(img.url)}" onclick="boqOpenPhoto(this.dataset.url)">
                 <button class="boq-photo-del" onclick="boqDeleteImage('${escAttr(ciId)}','${escAttr(si.id)}',${idx})" title="Delete photo">×</button>
             </div>`).join('');
         return `<tr class="boq-photos-row" id="photos-row-${si.id}" style="display:none;">
@@ -2121,7 +2121,7 @@
         grid.innerHTML = images.length
             ? images.map((img, idx) => `
                 <div class="boq-photo-thumb">
-                    <img src="${escHtml(img.url)}" alt="${escHtml(img.name||'photo')}" onclick="boqOpenPhoto('${escHtml(img.url)}')">
+                    <img src="${escHtml(img.url)}" alt="${escHtml(img.name||'photo')}" data-url="${escHtml(img.url)}" onclick="boqOpenPhoto(this.dataset.url)">
                     <button class="boq-photo-del" onclick="boqDeleteImage('${escAttr(ciId)}','${escAttr(siId)}',${idx})" title="Delete photo">×</button>
                 </div>`).join('')
             : '<p class="boq-photos-empty">No photos yet. Click "Add Photos" to upload.</p>';
@@ -2248,7 +2248,7 @@
                     <tr class="pr-l3${li.isOptional ? ' pr-opt' : ''}">
                         <td class="c-no">${escHtml(li.itemNo || String(liIdx + 1))}</td>
                         <td class="c-desc">${escHtml(li.description || '')}${li.isOptional ? ' <em>(optional)</em>' : ''}</td>
-                        <td class="c-qty">${li.qty || ''}</td>
+                        <td class="c-qty">${escHtml(li.qty || '')}</td>
                         <td class="c-unit">${escHtml(li.unit || '')}</td>
                         <td class="c-rate">${escHtml(mat)}</td>
                         <td class="c-rate">${escHtml(lab)}</td>

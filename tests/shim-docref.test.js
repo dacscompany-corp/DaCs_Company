@@ -14,7 +14,6 @@
 //     expenses-module.js   deleteFolder / deleteProject  batch.delete(d.ref)
 //     expenses-module.js   stock adjust                  doc.ref.update(...)
 //     pm-admin.js          project teardown              d.ref.delete()
-//     payment-requests.js  status sweeps                 batch.update(doc.ref)
 //     client-app.js  client-management-app.js  construction-module.js
 //                          isRead backfill               batch.update(d.ref)
 //

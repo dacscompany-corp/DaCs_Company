@@ -517,6 +517,8 @@ path. Rows disappear only with the parent quotation.
 ## 5. Invoices (`invoice-module.js`, `labor-invoice-module.js`)
 
 ### `invoices/{id}` — sales/material invoices
+The Invoice Receipt screen was removed on 25 Dec 2026 (owner). Rows stay; the only new ones come from Project Closeout (`invGenerateFromCloseout`).
+
 | Field | Type | Notes |
 |---|---|---|
 | `userId` | string | |
@@ -559,7 +561,9 @@ Same shape as `invoices`; `items` are labor lines auto-built from `weeklyBills` 
 | `constructionProjectId` | string | links to `constructionProjects` |
 | `createdAt`, `updatedAt` | ts | |
 
-### B) Cost-Plus / client-submit flow (`client-payment.js`, `payment-requests.js`)
+### B) Cost-Plus / client-submit flow (`client-payment.js`)
+Its office screen, Payment Requests, was removed on 25 Dec 2026 (owner): rows stay, and nothing in the office verifies a new one.
+
 | Field | Type | Notes |
 |---|---|---|
 | `clientEmail`, `clientUid` | string | |
@@ -816,7 +820,7 @@ fourth. Additional Works (`folders.parent_folder_id is not null`) are excluded �
 extra scope billed against the same physical site, not a second place a worker can stand.
 
 The two systems are scoped **differently**, and the function mirrors each one's own rule rather
-than inventing a stricter one: `folders` is owner-scoped (`folders_rw` uses `can_access(owner_id)`),
+than inventing a stricter one: `folders` is owner-scoped (`folders_rw` uses `can_access(owner_id)`, for office accounts only since 0150),
 while `construction_projects` is **role**-scoped (`cproj_admin` is `is_owner() or is_staff()` with
 no owner filter, and `owner_id` is nullable — many live rows carry NULL).
 
@@ -906,6 +910,7 @@ check constraint on the column so later codes can arrive.
 | `timeinReceivedAt` | ts | server clock. Skew vs `timeinAt` is only meaningful when `wasOffline` is false |
 | `timeout*` | — | same shape, all nullable (including the three project columns). **Stored independently** — the worker may change site mid-day |
 | `timeoutExtraPhotoPaths` | string[] | **(0119)** WorkMate Time Out takes **3–6 work photos and no face photo**: the first is `timeoutPhotoPath` (so every older reader still works), the rest are here, in order. **Null = none**: every older row and every old-app Time Out. With work photos the server requires a note of **15+ characters** (`WORK_NOTE_REQUIRED`), paths in the worker's own folder (`WORK_PHOTO_PATH_INVALID`) and 2–5 entries (`WORK_PHOTOS_REQUIRED` / `WORK_PHOTOS_TOO_MANY`); without them it records exactly as before |
+| `timeoutWorkType` | string | **(0149)** the type of work a helper, laborer or team leader picked in WorkMate at Time Out: `carpentry`, `electrical`, `ceiling`, `painting`, `tiling`, `masonry`, `plumbing` or `other`. **Null = not asked, or not known**: every older row, everyone whose position is a trade, every Time Out at an Office, the attendance web page. `attendance_time_out(…, p_work_type)` keeps a known one and drops anything else; it never refuses because of it |
 | `totalMinutes` | number | computed **server-side** on Time Out, so worker and admin cannot disagree |
 | `abandonedBy` | uuid | **(0061)** the admin who closed a forgotten Time Out. `on delete set null` — removing an admin account must not erase the record they closed. A **lookup**, not a snapshot like `workerName`: the closer's *current* name is the useful one, and A2 resolves it against `profiles` at render time |
 | `abandonedAt` | ts | **(0061)** server `now()`, never a browser clock |
@@ -1569,9 +1574,9 @@ The main owner gives a worker or team leader a simpler Requests tab in the WorkM
 
 All three: `security definer`, `search_path = public`, revoked from `public` and `anon`, granted to `authenticated`.
 
-## Phone alerts (0147)
+## Phone alerts (0147, 0148)
 
-WorkMate reminds workers to Time In and Time Out and tells them about tasks and requests; Dacs Web tells the office about new requests and problems. Spec `docs/superpowers/specs/2026-12-22-workmate-phone-alerts-design.md`; test `supabase/tests/al_alerts.pglite.mjs`. Off for everyone until the main owner switches a person on. **No existing function, trigger or table changes**; outside the money model, and no alert carries an amount.
+WorkMate reminds workers to Time In and Time Out and tells them about tasks and requests; Dacs Web tells the office about new requests and problems. Spec `docs/superpowers/specs/2026-12-22-workmate-phone-alerts-design.md`; test `supabase/tests/al_alerts.pglite.mjs`. Off for everyone until the main owner switches a person on. **0147 changes no existing function, trigger or table**; outside the money model, and no alert carries an amount.
 
 | Table | Columns / rule |
 |---|---|
@@ -1579,7 +1584,7 @@ WorkMate reminds workers to Time In and Time Out and tells them about tasks and 
 | `al_settings` | One row per company: `in1`, `in2`, `out1`, `out2` (`time`, null = that reminder is off), `days` (ISO weekdays), `paused`. **No row = 08:50, 09:20, 17:30, 20:00, Monday to Friday** (`al_config`) |
 | `al_devices` | One row per phone: `install_id` (pk, a random id WorkMate makes), `user_id`, `owner_id`, `address` (Firebase installation id, unique, null = reminders only), `allowed`, `app_version`, `seen_at`. The last person to sign in has the phone |
 | `al_office_devices` | One row per browser with "Alert this device" on: `user_id`, `owner_id`, `endpoint`, `p256dh`, `auth`. Not `push_subscriptions` (0011), which is per project |
-| `al_queue` | One row per event and person (`unique (source, source_id, user_id)`): `audience` worker/office, `kind` N1-N9 / S1-S3, `target`, `due_at`, `state` waiting/sending/sent/dropped/failed, `why`, `tries`. Rows are deleted after 30 days |
+| `al_queue` | One row per event and person (`unique (source, source_id, user_id)`): `audience` worker/office/supervisor, `kind` N1-N9 / S1-S4 / V1-V4, `target`, `due_at`, `state` waiting/sending/sent/dropped/failed, `why`, `tries`. Rows are deleted after 30 days |
 
 RLS on, **no policies**, all privileges revoked on all five: only the `security definer` functions below touch them.
 
@@ -1590,6 +1595,48 @@ RLS on, **no policies**, all privileges revoked on all five: only the `security 
 | `al_set(user, on)`, `al_settings_save(p)` | **Main owner** | Refusals `NOT_MAIN_OWNER`, `USER_NOT_FOUND`, `ALERTS_ROLE_NOT_ALLOWED`, `BAD_TIMES`, `BAD_DAYS` |
 | `al_company_list()`, `al_settings_get()` | Owner, active staff | `phone` is `ready`, `reminders` (no Firebase address), `off` (not allowed on the phone) or `none`; else `NOT_ADMIN` |
 | `al_office_device_save / _remove / _has` | Owner, active staff | Their own browser |
-| `al_collect()` | `service_role` | Reads the last 24 hours of `wp_events`, `pr_events` and `tl_problems` into `al_queue`; safe to repeat |
+| `al_collect()` | `service_role` | Reads the last 24 hours of `wp_events`, `pr_events`, `tl_problems` and (0148) `sr_need_events`, `sr_replies` into `al_queue`; safe to repeat |
 | `al_claim(limit)` / `al_office_claim(limit)` | `service_role` | What is due (Monday to Saturday, 07:00 to 19:00 Manila), **checked again**, one message per person and thing (phones) or per person (office) |
+| `al_supervisor_claim(limit)` | `service_role` | **0148.** The same for site supervisors, on their `sr_push_subscriptions` rows of kind `reminder` |
 | `al_done(ids)`, `al_failed(ids, error)`, `al_device_gone(install)`, `al_office_device_gone(id)` | `service_role` | The sender's answers. Retries after 5, 15 and 60 minutes, then `failed` |
+
+**Site needs (0148).** Spec `docs/superpowers/specs/2026-12-24-quick-report-need-alerts-design.md`; tests D in `al_alerts.pglite.mjs`. `S4`: a supervisor asked for something, to every office browser with the switch on (never an OJT office account), dropped once the need is no longer Waiting. `V1` taken, `V2` done, `V3` can't, `V4` a reply to a report: to whoever has the site **now** (`sr_site_supervisor`), only on a phone switched on before it happened; an answer that already went out is not sent again to the next supervisor. No site or client name in any of them. The alert functions only read the `sr_` tables. 0148 also adds `last_crew` to `sr_report_start`: the crew of the report `plan_from` names, without anyone `crew_choices` would not offer.
+
+## Who may write office records (0150)
+
+`can_access(owner_id)` only asks whether the row is the caller's own (or, for staff, their company's). It does **not** ask whether the caller is an office account, so a write policy never uses it alone:
+
+```sql
+((select is_owner() or is_staff()) and can_access(owner_id))
+```
+
+| Table | Who writes |
+|---|---|
+| `boq_documents`, `boq_templates`, `categories`, `expenses`, `folders`, `invoices`, `invoice_items`, `labor_invoices`, `labor_invoice_items`, `overhead_expenses`, `payroll`, `pm_categories`, `projects` | Owner accounts and staff, their own company |
+| `project_budgets`, `folder_budgets` | Owner accounts, their own rows |
+| `payment_requests` | Owner accounts and staff. A client or partner may add a payment **for review** (`submitted`, their own email and project, nothing office-only filled in) and then change only the fields in `payreq_transition_guard`'s list |
+
+**A new field the client portal sends on a payment must be added to that list** in a new migration, or the save is refused (`PAYMENT_OFFICE_FIELDS`). `supabase/tests/office_writes.pglite.mjs` compares the list with `js/client-payment.js`.
+
+## Morning progress report (0149)
+
+The day's Time Out work, emailed to the owner as one PDF per site. Spec `docs/superpowers/specs/2026-12-24-morning-progress-report-design.md`; tests `supabase/tests/morning_report.pglite.mjs`, `mp_concurrency.mjs` (several timers at once on real PostgreSQL), `progress_report_pdf.mjs`. Off until the main owner turns it on. Outside the money model: no amount and no worker location in it.
+
+| Table | Columns / rule |
+|---|---|
+| `mp_settings` | One row per company: `is_on`, `email_to` (up to 5, lower-case, no repeats), `turned_on_at`, `turned_off_at`, `updated_by`, `updated_at`. **No row = off.** After a pause of a day or more the first report covers one sending day; a shorter off-and-on is no pause, so days that failed still come |
+| `mp_runs` | One row per company and sending day (`mp_runs_day_uniq`): `report_day`, the window `from_at` < `timeout_received_at` <= `to_at`, `status` building/sent/failed, `snapshot` (the data the PDFs and the email are made from, saved when the run opens), `parts_sent`, `attempts` / `last_try_at` / `last_error` of the email part going out now, `sent_at`, `files_removed_at` |
+| `mp_run_sites` | One row per site in a run (`run_id`, `seq`): `needs_pdf` (false = nobody timed out there), `pdf_path`, `pdf_name`, `pdf_bytes`, `built_at`, `attempts`, `last_error` |
+
+RLS on, **no policies**, nothing granted to `anon` or `authenticated`. Storage bucket `mp-reports`: private, PDF only, 25 MB a file, no policy.
+
+| Function | Who | Rule |
+|---|---|---|
+| `mp_setup()` / `mp_save(on, emails)` | **Main owner** | The card. `mp_setup` also returns the last run and `late_day` (a report that should have gone out and did not). Refusals `MAIN_OWNER_ONLY`, `EMAIL_NEEDED` (on with an empty list), `TOO_MANY_EMAILS`, `BAD_EMAIL` |
+| `mp_open(at)` | `service_role` | Monday to Saturday from 7:00 AM Manila: opens the day's run once per company that is on and saves its data, also on a day without work (the email then says so). A run still not sent at 6:45 AM of the next sending day becomes `failed`, and its Time Outs go into that next report |
+| `mp_claim(at)` | `service_role` | The next step, one at a time: a site without its PDF, else the email. The switch and the list are read **again** here |
+| `mp_site_done / _failed`, `mp_sent / _failed` | `service_role` | The sender's answers. A step is tried again after a longer and longer wait; a PDF that fails 4 times is named in the email instead. A photo that cannot be fetched fails the site's first two tries; from the third it is left blank |
+| `mp_old_files(at)` / `mp_files_removed(run)` | `service_role` | PDFs of runs 14 days old |
+| `att_work_type`, `att_position_is_general`, `att_work_heading` | server only | The eight codes; who is asked (blank, Helper, Laborer, Worker, Team Leader; brackets at the end ignored); the heading work goes under. WorkMate's `work_type.dart` holds the same codes and the same rule for who is asked; both are tested on `tests/fixtures/work-type-positions.json`. `js/weekly-report-data.js` holds only the eight codes, tested against this migration |
+
+**Sites.** Grouped by the Time Out project's system + id; a project deleted since then keeps its saved name. "Finished (BOQ)" is `ll_folder_progress` (0113) with the day that BOQ was last saved, only for a Project Control site that has one; otherwise "not recorded". An Office is not a site.

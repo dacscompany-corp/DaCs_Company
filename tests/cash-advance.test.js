@@ -604,7 +604,7 @@ test('D4 isolation: no money, payroll, report, sharing or warranty file mentions
   for (const f of ['js/portal-app.compiled.js', 'js/expenses-module.js', 'js/overhead-module.js', 'js/billing-allocation.js',
                    'js/pm-admin.js', 'js/pm-sharing.js', 'js/pm-sharing-dashboard.js', 'js/pm-report-print.js', 'js/warranty-fund.js',
                    'js/termination-requests.js', 'js/invoice-module.js', 'js/labor-invoice-module.js', 'js/print-utils.js',
-                   'js/reimbursement-module.js', 'js/payment-requests.js'])
+                   'js/reimbursement-module.js', 'js/payment-qr.js'])
     ok(!bad.test(read(f)), f + ' mentions cash advances');
 });
 test('D5 only js/cash-advance.js names the server functions or tables', () => {

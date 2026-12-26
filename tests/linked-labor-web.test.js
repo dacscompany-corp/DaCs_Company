@@ -70,10 +70,10 @@ test('lcWorkerContracts (the agreement sheet, the merge) keeps same-name linked 
 
 test('Project Control’s worker cards and statement list use the same key', () => {
   ok(/const _cardKey = \(c\) => \(_LL \? _LL\.cardKey\(c\)/.test(PORTAL), 'the card key');
-  ok(/const w = _cardKey\(r\.c\);/.test(PORTAL), 'cards group by it');
-  ok(/_cWorkerById\[r\.c\.id\] = _cardKey\(r\.c\);/.test(PORTAL), 'a contract’s payments follow its card');
-  ok(/const n = linked \? _cardKey\(lc\) : \(t\.name \|\| "\\u2014"\);/.test(PORTAL), 'the statement list');
-  ok(/window\.lcOpenMerge\(crows\[0\]\.c\.id\)/.test(PORTAL), 'merge is opened by contract, not by name');
+  ok(/const k = _cardKey\(r\.c\); _keyByContract\[r\.c\.id\] = k; _person\(k\)\.jobs\.push\(r\);/.test(PORTAL), 'cards group by it');
+  ok(/const _keyOfPay = \(p\) => \(p\.contractId && _keyByContract\[p\.contractId\]\)/.test(PORTAL), 'a contract’s payments follow its card');
+  ok(/printWorkerLaborSOA\(p\.key, project\.id, lcSeg\); \} \}/.test(PORTAL), 'the statement list');
+  ok(/window\.lcOpenMerge\(p\.jobs\[0\]\.c\.id\)/.test(PORTAL), 'merge is opened by contract, not by name');
 });
 
 test('a linked statement takes that account’s contracts only; a name statement leaves linked payments out', () => {
@@ -116,9 +116,9 @@ test('staff never see the account picker, the link controls, the account line or
   const opened = slice(LLSRC, 'async function formOpened(', 'function onFormAccountChange(', 'js/linked-labor.js');
   ok(/if \(isStaff\(\) \|\| cat === 'outsource'\) return;/.test(opened), 'the picker stays hidden for staff and Out Source');
   ok(/if \(!isMainOwnerNow\(\) \|\| !grp \|\| !sel\) return;/.test(opened), 'the picker is the main owner’s');
-  ok(/const _lcJobActions = \(w, r\) => _staff\(\) \? null :/.test(PORTAL), 'the contract toolbar (Account, End, History) is not drawn for staff');
-  ok(/\(!_staff\(\) && _LL && !_isOutsourceC\(r\.c\)\) \? rc\("div", \{ className: "lc2-link"/.test(PORTAL), 'the account line');
-  ok(/\(_LL\.isMainOwnerNow\(\) && !_isOutsourceC\(r\.c\)\)/.test(PORTAL), 'the Account button is the main owner’s');
+  ok(/const jobOptions = \(r\) => _staff\(\) \? \[\] : \[/.test(PORTAL), 'Job options (WorkMate account, End, See changes) are empty for staff');
+  ok(/const accountLine = \(r\) => \(!_staff\(\) && _LL && !_isOutsourceC\(r\.c\)\)/.test(PORTAL), 'the account line');
+  ok(/_LL && _LL\.isMainOwnerNow\(\) && !_isOutsourceC\(r\.c\) && \{ title: "WorkMate account"/.test(PORTAL), 'the WorkMate account button is the main owner’s');
 });
 
 console.log('\nThe pure helpers');

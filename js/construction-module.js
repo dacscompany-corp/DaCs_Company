@@ -230,7 +230,7 @@ function renderRequestCard(request) {
     const statusClass = `cons-status-${request.status}`;
     
     let html = `
-        <div class="cons-request-card" data-request-id="${request.id}" data-status="${request.status}">
+        <div class="cons-request-card" data-request-id="${request.id}" data-status="${_consEsc(request.status)}">
             <div class="cons-request-header">
                 <div class="cons-request-info">
                     <div class="cons-request-worker">
@@ -274,17 +274,17 @@ function renderRequestCard(request) {
                 ${imageThumb}
                 <div class="cons-item-details">
                     <div class="cons-item-name">${safeName}</div>
-                    <div class="cons-item-qty">${item.quantity} ${safeUnit}</div>
+                    <div class="cons-item-qty">${_consEsc(item.quantity)} ${safeUnit}</div>
                     ${item.notes ? `<div class="cons-item-notes">${safeNotes}</div>` : ''}
                 </div>
                 <div class="cons-item-actions">
                     <span class="cons-status-badge ${_consEsc(itemStatusClass)}">${_consEsc(item.status)}</span>
                     ${item.status === 'pending' ? `
-                        <button class="cons-btn-icon" onclick="updateItemStatus('${request.id}', '${item.id}', 'purchased')" title="Mark as Purchased">
+                        <button class="cons-btn-icon" data-item="${_consEsc(item.id)}" onclick="updateItemStatus('${request.id}', this.dataset.item, 'purchased')" title="Mark as Purchased">
                             <i data-lucide="shopping-cart"></i>
                         </button>` : ''}
                     ${item.status === 'purchased' ? `
-                        <button class="cons-btn-icon" onclick="updateItemStatus('${request.id}', '${item.id}', 'delivered')" title="Mark as Delivered">
+                        <button class="cons-btn-icon" data-item="${_consEsc(item.id)}" onclick="updateItemStatus('${request.id}', this.dataset.item, 'delivered')" title="Mark as Delivered">
                             <i data-lucide="check-circle"></i>
                         </button>` : ''}
                     ${item.status === 'delivered' ? `
@@ -654,7 +654,7 @@ function renderBatchHistory(batches) {
                     <div class="cons-batch-history-header">
                         <div>
                             <h3>Batch: ${deliveryDate ? deliveryDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Unknown'}</h3>
-                            <span class="cons-status-badge cons-status-${batch.status}">${batch.status.toUpperCase()}</span>
+                            <span class="cons-status-badge cons-status-${_consEsc(batch.status)}">${_consEsc(batch.status.toUpperCase())}</span>
                         </div>
                         <button class="cons-btn cons-btn-secondary cons-btn-sm" onclick="viewBatchDetails('${batch.id}')">
                             <i data-lucide="eye"></i> View Details
@@ -758,10 +758,10 @@ const _NOTIF_META = {
     'new_request':       { icon: 'inbox',         label: 'New Request',               color: 'blue',  dest: 'request' },
     'urgent_request':    { icon: 'alert-circle',  label: 'Urgent Request',            color: 'red',   dest: 'request' },
     // SOA & termination types — were rendering as generic "Notification" because
-    // they weren't in this map. dest 'payment' lands on Payment Requests where the
-    // SOA modal is launched; termination has no admin view yet so dest is blank.
-    'sowa_request':      { icon: 'clipboard',     label: 'SOA Requested',            color: 'amber', dest: 'payment' },
-    'sowa_ready':        { icon: 'clipboard-check', label: 'SOA Ready',              color: 'green', dest: 'payment' },
+    // they weren't in this map. An SOA has no office screen since Payment Requests
+    // was removed (25 Dec 2026), so these only show their message.
+    'sowa_request':      { icon: 'clipboard',     label: 'SOA Requested',            color: 'amber', dest: '' },
+    'sowa_ready':        { icon: 'clipboard-check', label: 'SOA Ready',              color: 'green', dest: '' },
     // 'termination' is legacy — clients can no longer raise one (migration
     // 0042). Kept so old notifications still render with an icon and label.
     'termination':          { icon: 'alert-triangle', label: 'Termination Request',     color: 'red',   dest: 'termination' },
@@ -792,13 +792,11 @@ function renderNotificationDropdown() {
             const meta      = _NOTIF_META[notif.type] || { icon: 'bell', label: 'Notification', color: 'blue', dest: '' };
             const createdAt = notif.createdAt?.toDate();
             const timeAgo   = createdAt ? getTimeAgo(createdAt) : 'Just now';
-            const safeId    = (notif.id      || '').replace(/'/g, '');
-            const safeRel   = (notif.relatedId || '').replace(/'/g, '');
-            const safeType  = (notif.type    || '').replace(/'/g, '');
 
             html += `
                 <div class="cons-notif-item cons-notif-color-${meta.color} ${_notifUnread(notif) ? 'unread' : ''}"
-                     onclick="handleNotificationClick(event,'${safeId}','${safeRel}','${safeType}')">
+                     data-id="${_consEsc(notif.id)}" data-rel="${_consEsc(notif.relatedId)}" data-type="${_consEsc(notif.type)}"
+                     onclick="handleNotificationClick(event,this.dataset.id,this.dataset.rel,this.dataset.type)">
                     <div class="cons-notif-icon-wrap cons-notif-icon-${meta.color}">
                         <i data-lucide="${meta.icon}"></i>
                     </div>
@@ -817,6 +815,18 @@ function renderNotificationDropdown() {
 
     dropdown.innerHTML = html;
     refreshIcons();
+}
+
+// A client's payment opens its Project Management project on the Money tab. One
+// that names no payment (the client started it) opens the Projects page. Any other
+// client payment has no office screen since Payment Requests was removed.
+async function _openNotifPayment(paymentId) {
+    if (!paymentId) { switchView('pmProjects'); return; }
+    try {
+        const snap = await db.collection('paymentRequests').doc(paymentId).get();
+        const projectId = snap.exists ? snap.data().constructionProjectId : null;
+        if (projectId && typeof pmOpenProjectById === 'function') await pmOpenProjectById(projectId, 'money');
+    } catch (e) { console.warn('Payment notif nav error:', e); }
 }
 
 function handleNotificationClick(event, notifId, relatedId, type) {
@@ -849,13 +859,7 @@ function handleNotificationClick(event, notifId, relatedId, type) {
     if (typeof switchView !== 'function') return;
 
     if (meta.dest === 'payment') {
-        switchView('paymentRequests');
-        if (relatedId) {
-            // Wait for the payment requests view to initialize, then open the specific request
-            setTimeout(() => {
-                if (typeof prViewRequest === 'function') prViewRequest(relatedId);
-            }, 450);
-        }
+        _openNotifPayment(relatedId);
     } else if (meta.dest === 'boq') {
         switchView('boqBuilder');
         if (relatedId) {
@@ -1278,7 +1282,7 @@ function viewBatchDetails(batchId) {
                 </div>
                 <div class="cons-detail-row">
                     <span class="cons-detail-label">Status</span>
-                    <span class="cons-status-badge cons-status-${batch.status}">${batch.status.toUpperCase()}</span>
+                    <span class="cons-status-badge cons-status-${_consEsc(batch.status)}">${_consEsc(batch.status.toUpperCase())}</span>
                 </div>
                 <div class="cons-detail-row">
                     <span class="cons-detail-label">Closed At</span>
@@ -1302,8 +1306,8 @@ function viewBatchDetails(batchId) {
                 html += `
                     <div class="cons-detail-item" style="flex-direction:column;gap:0.5rem;">
                         <div style="display:flex;justify-content:space-between;align-items:center;">
-                            <strong>${r.workerName || 'Unknown Worker'}</strong>
-                            <span class="cons-status-badge cons-status-${r.status}">${r.status.toUpperCase()}</span>
+                            <strong>${_consEsc(r.workerName || 'Unknown Worker')}</strong>
+                            <span class="cons-status-badge cons-status-${_consEsc(r.status)}">${_consEsc(r.status.toUpperCase())}</span>
                         </div>
                         <div style="font-size:0.875rem;color:#6B7280;">
                             ${items.length} item${items.length !== 1 ? 's' : ''} &nbsp;•&nbsp;

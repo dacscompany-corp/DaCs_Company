@@ -1,18 +1,21 @@
 // ════════════════════════════════════════════════════════════════════
-// WORKMATE PHONE ALERTS (0147) — ON PGLITE
+// WORKMATE PHONE ALERTS (0147) AND SITE NEED ALERTS (0148) — ON PGLITE
 //   npm run test:sql
-// SETUP: al_base.mjs (stand-in tables + live helpers), then 0147 VERBATIM,
-// twice. Every test gives its own clock (p_now), always Manila time.
-// Spec: docs/superpowers/specs/2026-12-22-workmate-phone-alerts-design.md
+// SETUP: al_base.mjs (stand-in tables + live helpers), then 0147 and 0148
+// VERBATIM, each twice, so every 0147 test runs on 0148's functions. Every test gives its own clock (p_now), always Manila time.
+// Specs: docs/superpowers/specs/2026-12-22-workmate-phone-alerts-design.md,
+//        docs/superpowers/specs/2026-12-24-quick-report-need-alerts-design.md
 // ════════════════════════════════════════════════════════════════════
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { PGlite } from '@electric-sql/pglite';
 import { ROOT } from './ll_base.mjs';
 import { alBase, IDS } from './al_base.mjs';
 
-const M147 = fs.readFileSync(path.join(ROOT, 'supabase/migrations/0147_workmate_phone_alerts.sql'), 'utf8').replace(/\r\n/g, '\n');
-const { OWNER, SUB, STAFF, A, B, L, O, X, OTHER_OWNER, OUTSIDER, SITE1, SITE2, PM1, OTHER_SITE, TEAM } = IDS;
+const mig = (f) => fs.readFileSync(path.join(ROOT, 'supabase/migrations', f), 'utf8').replace(/\r\n/g, '\n');
+const M147 = mig('0147_workmate_phone_alerts.sql'), M148 = mig('0148_site_need_alerts.sql');
+const { OWNER, SUB, STAFF, A, B, L, O, X, OTHER_OWNER, OUTSIDER, SITE1, SITE2, PM1, OTHER_SITE, TEAM, SV1, SV2, OJT_STAFF } = IDS;
 const NOBODY = '99999999-9999-4999-8999-999999999999';
 
 let passed = 0, failed = 0;
@@ -34,6 +37,8 @@ const db = new PGlite();
 await db.exec(alBase(ROOT));
 await db.exec(M147);
 await db.exec(M147);   // idempotent
+await db.exec(M148);
+await db.exec(M148);   // idempotent
 
 async function as(uid) {
   await db.exec(`reset role; select set_config('test.uid', '${uid || ''}', false);`);
@@ -822,6 +827,222 @@ await test('C9 workers\' news and office alerts never mix; only the server may s
     from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname like 'al\\_office\\_%' order by 1`);
   eq(fns.map((f) => [f.proname, f.auth]), [['al_office_claim', false], ['al_office_company', false], ['al_office_device_gone', false], ['al_office_device_has', true],
     ['al_office_device_remove', true], ['al_office_device_save', true], ['al_office_drop_reason', false], ['al_office_live', false]]);
+});
+
+// ─── D. Site needs and the office's answers (0148) ────────────────────
+console.log('\nD. Site needs and the office\'s answers (0148)');
+const wipeSite = async () => { await wipeOffice(); await db.exec('truncate sr_need_events, sr_needs, sr_replies, sr_reports, sr_supervisor_sites, sr_push_subscriptions cascade'); };
+const siteTo = async (sup, sys = 'pc', proj = SITE1) => {
+  await db.query(`update sr_supervisor_sites set removed_at = now(), removed_by = $1 where project_system = $2 and project_id = $3 and removed_at is null`, [OWNER, sys, proj]);
+  if (sup) await db.query(`insert into sr_supervisor_sites (owner_id, supervisor_id, project_system, project_id, assigned_by) values ($1, $2, $3, $4, $1)`, [OWNER, sup, sys, proj]);
+};
+const phone = (user, endpoint, { since = '2026-12-01 08:00', kind = 'reminder' } = {}) =>
+  db.query(`insert into sr_push_subscriptions (owner_id, user_id, kind, endpoint, p256dh, auth, created_at) values ($1, $2, $3, $4, 'k', 'a', $5)`, [OWNER, user, kind, endpoint, at(since)]);
+const needEv = (id, action, actor, when) =>
+  db.query(`insert into sr_need_events (need_id, op_id, actor, at, action) values ($1, gen_random_uuid(), $2, $3, $4)`, [id, actor, at(when), action]);
+const need = async (when, { title = '20 bags of cement', type = 'delivery', by = '2026-12-30', who = SV1, sys = 'pc', proj = SITE1 } = {}) => {
+  const id = (await one(`insert into sr_needs (owner_id, project_system, project_id, op_id, need_type, title, needed_by, raised_by, raised_at, raised_day)
+    values ($1, $2, $3, gen_random_uuid(), $4, $5, $6, $7, $8, $9) returning id`, [OWNER, sys, proj, type, title, by, who, at(when), when.slice(0, 10)])).id;
+  await needEv(id, 'raised', who, when);
+  return id;
+};
+const answer = async (id, action, when, { reply = null, actor = STAFF } = {}) => {
+  const status = { taken: 'handling', taken_over: 'handling', done: 'done', cant: 'cant', cancelled: 'cancelled' }[action];
+  await db.query(`update sr_needs set status = $2, handler_id = case when $2 = 'handling' then $3::uuid else handler_id end, reply = coalesce($4, reply) where id = $1`, [id, status, actor, reply]);
+  await needEv(id, action, actor, when);
+};
+const officeReply = async (text, when, { sys = 'pc', proj = SITE1 } = {}) => {
+  const day = when.slice(0, 10);
+  await db.query(`insert into sr_reports (owner_id, project_system, project_id, report_day, kind, body, sent_by, sent_at)
+    values ($1, $2, $3, $4, 'report', '{}', $5, $6) on conflict do nothing`, [OWNER, sys, proj, day, SV1, at(when)]);
+  return (await one(`insert into sr_replies (owner_id, report_id, op_id, author_id, text, at)
+    select $1, r.id, gen_random_uuid(), $2, $3, $4 from sr_reports r where r.project_system = $5 and r.project_id = $6 and r.report_day = $7 returning id`, [OWNER, STAFF, text, at(when), sys, proj, day])).id;
+};
+const supClaim = async (when, limit = 5) => (await one(`select al_supervisor_claim($1, $2) r`, [limit, at(when)])).r;
+const supOut = async (when) => { await collect(when); const got = await supClaim(when); await db.query(`select al_done($1)`, [got.flatMap((m) => m.ids)]); return got; };
+/** [phone, title, body, view, tag] of each message. */
+const says = (list) => list.map((m) => [m.subs[0].endpoint, m.payload.title, m.payload.body, m.payload.view, m.payload.tag]);
+const setUp = async () => { await wipeSite(); await siteTo(SV1); await phone(SV1, 'https://push/sv1'); await browser(STAFF, 'https://push/s'); };
+
+await test('D1 a site need reaches the office: who, what kind, what; wanted today, tomorrow or later', async () => {
+  await setUp();
+  await need('2026-12-22 09:55');
+  const [m] = await officeOut('2026-12-22 10:00');
+  eq(m.payload, { title: 'Site need', body: 'Ana R. · Delivery: 20 bags of cement', url: '/admin.html?alview=dailyReports', view: 'dailyReports', tag: 'wm-office' });
+  await need('2026-12-22 10:05', { by: '2026-12-23', type: 'permit_pullout', title: 'Pullout permit' });
+  eq((await officeOut('2026-12-22 10:10')).map((x) => [x.payload.title, x.payload.body]), [['Site need for tomorrow', 'Ana R. · Permit / pullout: Pullout permit']]);
+  await need('2026-12-22 10:15', { by: '2026-12-22' });
+  eq((await officeOut('2026-12-22 10:20')).map((x) => x.payload.title), ['Site need for today']);
+  await need('2026-12-22 20:00', { by: '2026-12-23' });
+  eq((await officeOut('2026-12-23 07:00')).map((x) => x.payload.title), ['Site need for today'], 'asked last night for "tomorrow": that is today by now');
+});
+
+await test('D2 several needs -> one alert; mixed with a request -> both counted', async () => {
+  await setUp();
+  for (const m of [50, 51, 52]) await need('2026-12-22 09:' + m);
+  eq((await officeOut('2026-12-22 10:00')).map((m) => [m.payload.title, m.payload.body, m.payload.view]), [['3 site needs', 'Open Dacs Web to see them', 'dailyReports']]);
+  await sent('2026-12-22 10:05'); await need('2026-12-22 10:06'); await need('2026-12-22 10:07');
+  eq((await officeOut('2026-12-22 10:10')).map((m) => [m.payload.title, m.payload.view]), [['1 new request, 2 site needs', 'reqQueue']]);
+});
+
+await test('D3 a need already taken or cancelled sends the office nothing', async () => {
+  await setUp();
+  const a = await need('2026-12-22 09:50'), b = await need('2026-12-22 09:51');
+  await answer(a, 'taken', '2026-12-22 09:55'); await answer(b, 'cancelled', '2026-12-22 09:56', { actor: SV1 });
+  eq(await officeOut('2026-12-22 10:00'), []);
+  eq((await states()).filter((x) => x[0] === 'S4'), [['S4', 'dropped', 'changed'], ['S4', 'dropped', 'changed']]);
+});
+
+await test('D4 never an OJT office account, not even one who became an intern after it was queued', async () => {
+  await setUp(); await browser(OJT_STAFF, 'https://push/ojt');
+  await need('2026-12-22 09:55'); await sent('2026-12-22 09:56');
+  const got = await officeOut('2026-12-22 10:00');
+  eq(Object.fromEntries(got.map((m) => [m.subs[0].endpoint, m.payload.title])), { 'https://push/s': '1 new request, 1 site need', 'https://push/ojt': 'New request' });
+  await need('2026-12-22 10:05');
+  await collect('2026-12-22 10:06');
+  await db.query(`insert into ojt_accounts (user_id, owner_id, set_by) values ($1, $2, $2)`, [STAFF, OWNER]);
+  try { eq(await officeClaim('2026-12-22 10:10'), []); }
+  finally { await db.query(`delete from ojt_accounts where user_id = $1`, [STAFF]); }
+});
+
+await test('D5 V1 to V4: what the supervisor reads and where it opens', async () => {
+  await setUp();
+  const a = await need('2026-12-22 09:00');
+  await answer(a, 'taken', '2026-12-22 09:55');
+  let got = await supOut('2026-12-22 10:00');
+  eq(says(got), [['https://push/sv1', 'Office is on it', '20 bags of cement', 'siteNeeds', 'need:' + a]]);
+  eq(got[0].payload.url, '/admin.html?alview=siteNeeds');
+  eq(Object.keys(got[0].subs[0]).sort(), ['auth', 'endpoint', 'id', 'p256dh']);
+  await answer(a, 'done', '2026-12-22 10:05', { reply: 'Arrives 2 PM' });
+  eq(says(await supOut('2026-12-22 10:10')), [['https://push/sv1', 'Done: 20 bags of cement', 'Arrives 2 PM', 'siteNeeds', 'need:' + a]]);
+  const b = await need('2026-12-22 10:11', { title: 'Backhoe' });
+  await answer(b, 'taken', '2026-12-22 10:12');
+  await supOut('2026-12-22 10:15');
+  await answer(b, 'cant', '2026-12-22 10:16', { reply: 'All rented out' });
+  eq(says(await supOut('2026-12-22 10:20')), [['https://push/sv1', "Can't: Backhoe", 'All rented out', 'siteNeeds', 'need:' + b]]);
+  const y = await officeReply('Good work today', '2026-12-22 10:25');
+  eq(says(await supOut('2026-12-22 10:30')), [['https://push/sv1', 'Reply from the office', 'Good work today', 'siteToday', 'reply:' + y]]);
+  eq(await supOut('2026-12-22 10:35'), [], 'each once');
+});
+
+await test('D6 done with no reply, a long reply, and an office account with no name', async () => {
+  await setUp();
+  const a = await need('2026-12-22 09:00');
+  await answer(a, 'taken', '2026-12-22 09:01', { actor: OWNER });
+  await db.query(`update profiles set display_name = null where id = $1`, [OWNER]);
+  try { eq(says(await supOut('2026-12-22 09:05')).map((m) => m[1]), ['The office is on it']); }
+  finally { await db.query(`update profiles set display_name = 'Main Owner' where id = $1`, [OWNER]); }
+  await answer(a, 'done', '2026-12-22 09:10');
+  eq(says(await supOut('2026-12-22 09:15')).map((m) => m.slice(1, 3)), [['Done: 20 bags of cement', '']]);
+  await officeReply('x'.repeat(500), '2026-12-22 09:20');
+  const body = (await supOut('2026-12-22 09:25'))[0].payload.body;
+  eq([body.length, body.slice(-2)], [160, 'x…']);
+});
+
+await test('D7 taken and finished before it went out -> only the end; taken over -> nothing more, the new name if still waiting', async () => {
+  await setUp();
+  const a = await need('2026-12-22 09:00');
+  await answer(a, 'taken', '2026-12-22 09:55'); await answer(a, 'done', '2026-12-22 09:58');
+  eq(says(await supOut('2026-12-22 10:00')).map((m) => m[1]), ['Done: 20 bags of cement']);
+  const b = await need('2026-12-22 10:01', { title: 'Backhoe' });
+  await answer(b, 'taken', '2026-12-22 10:02'); await answer(b, 'taken_over', '2026-12-22 10:03', { actor: OWNER });
+  eq(says(await supOut('2026-12-22 10:05')).map((m) => m[1]), ['Main is on it']);
+  await answer(b, 'taken_over', '2026-12-22 10:06');
+  eq(await supOut('2026-12-22 10:10'), []);
+});
+
+await test('D8 several answers waiting -> one alert', async () => {
+  await setUp();
+  const a = await need('2026-12-22 09:00');
+  await answer(a, 'taken', '2026-12-22 09:55'); await officeReply('Send more photos', '2026-12-22 09:56');
+  const got = await supOut('2026-12-22 10:00');
+  eq(says(got), [['https://push/sv1', '2 answers from the office', 'Tap to see them', 'siteNeeds', 'site-answers']]);
+  eq(got[0].ids.length, 2);
+  await officeReply('One', '2026-12-22 10:01'); await officeReply('Two', '2026-12-22 10:02');
+  eq(says(await supOut('2026-12-22 10:05')).map((m) => [m[1], m[3]]), [['2 answers from the office', 'siteToday']]);
+});
+
+await test('D9 before the switch, a summary-only browser, switched off, paused, quiet hours, a day late', async () => {
+  await wipeSite(); await siteTo(SV1); await phone(SV1, 'https://push/late', { since: '2026-12-22 09:56' }); await phone(SV1, 'https://push/sum', { kind: 'summary' });
+  const a = await need('2026-12-22 09:00');
+  await answer(a, 'taken', '2026-12-22 09:55');
+  eq(await supOut('2026-12-22 10:00'), [], 'from before the switch');
+  await answer(a, 'done', '2026-12-22 10:05');
+  eq((await supOut('2026-12-22 10:10')).map((m) => m.subs.map((s) => s.endpoint)), [['https://push/late']], 'never the summary browser');
+  await officeReply('Late night', '2026-12-22 20:00');
+  eq(await supOut('2026-12-22 20:05'), [], 'quiet');
+  eq((await supOut('2026-12-23 07:00')).length, 1, 'in the morning');
+  await officeReply('A', '2026-12-23 08:00');
+  await settings({ ...DEFAULTS, paused: true });
+  eq(await supOut('2026-12-23 08:05'), []);
+  await settings(DEFAULTS);
+  eq(await supOut('2026-12-23 08:10'), [], 'a pause is not made up for later');
+  await officeReply('B', '2026-12-23 09:00');
+  await collect('2026-12-23 09:05');
+  eq(await supClaim('2026-12-24 09:01'), []);
+  await officeReply('C', '2026-12-24 09:10');
+  await collect('2026-12-24 09:11');
+  await db.query(`delete from sr_push_subscriptions`);
+  eq(await supClaim('2026-12-24 09:15'), []);
+  eq((await states()).slice(-2), [['V4', 'dropped', 'old'], ['V4', 'dropped', 'no_phone']]);
+});
+
+await test('D10 a site that changed hands overnight: only the new supervisor is told, and nothing twice (Review Focus 4)', async () => {
+  await setUp(); await phone(SV2, 'https://push/sv2');
+  const a = await need('2026-12-22 09:00');
+  await answer(a, 'taken', '2026-12-22 20:00');
+  await collect('2026-12-22 20:05');
+  await siteTo(SV2);
+  eq(says(await supOut('2026-12-23 07:00')).map((m) => m.slice(0, 2)), [['https://push/sv2', 'Office is on it']]);
+  await siteTo(SV1);
+  eq(await supOut('2026-12-23 07:05'), [], 'already told');
+  await officeReply('Good work', '2026-12-23 07:10');
+  eq(says(await supOut('2026-12-23 07:15')).map((m) => m[0]), ['https://push/sv1']);
+  await siteTo(SV2);
+  eq(await supOut('2026-12-23 07:20'), [], 'an answer that went out is not sent again to whoever has the site next');
+  await siteTo(SV1);
+  await answer(a, 'done', '2026-12-23 08:00');
+  await siteTo(null);
+  eq(await supOut('2026-12-23 08:05'), [], 'nobody has the site');
+  await siteTo(SV1);
+  await db.query(`update profiles set status = 'inactive' where id = $1`, [SV1]);
+  try { eq(await supOut('2026-12-23 08:10'), [], 'switched off'); }
+  finally { await db.query(`update profiles set status = 'active' where id = $1`, [SV1]); }
+});
+
+await test('D11 a run that died comes back after 10 minutes, a failed push is tried again, the limit counts phones', async () => {
+  await setUp(); await siteTo(SV2, 'pm', PM1); await phone(SV2, 'https://push/sv2a'); await phone(SV2, 'https://push/sv2b');
+  await officeReply('One', '2026-12-22 09:55'); await officeReply('Two', '2026-12-22 09:56', { sys: 'pm', proj: PM1 });
+  await collect('2026-12-22 10:00');
+  const first = await supClaim('2026-12-22 10:00', 1), second = await supClaim('2026-12-22 10:00', 1);
+  eq([first.length, second.length, second[0].subs.length], [1, 1, 2]);
+  eq(await supClaim('2026-12-22 10:05'), []);
+  eq((await supClaim('2026-12-22 10:11')).length, 2, 'both back');
+  await db.query(`select al_failed($1, 'push 500', $2)`, [[...first, ...second].flatMap((m) => m.ids), at('2026-12-22 10:12')]);
+  eq(await supClaim('2026-12-22 10:14'), []);
+  eq((await supClaim('2026-12-22 10:18')).length, 2);
+});
+
+await test('D12 the three kinds of alerts never mix, and only the server may send', async () => {
+  await setUp(); await on(A);
+  await wpEv(await task(), 'published', '2026-12-22 09:55');
+  const a = await need('2026-12-22 09:50');
+  await officeReply('Hello', '2026-12-22 09:56');
+  await collect('2026-12-22 10:00');
+  eq((await claim('2026-12-22 10:00')).map((m) => m.title), ['New task']);
+  eq((await officeClaim('2026-12-22 10:00')).map((m) => m.payload.title), ['Site need']);
+  eq((await supClaim('2026-12-22 10:00')).map((m) => m.payload.title), ['Reply from the office']);
+  const NEW = ['al_need_type', 'al_supervisor_claim', 'al_supervisor_drop_reason', 'al_supervisor_live', 'al_collect', 'al_office_claim', 'al_office_drop_reason', 'sr_report_start_at'];
+  const fns = await all(`select p.proname n, has_function_privilege('authenticated', p.oid, 'execute') or has_function_privilege('anon', p.oid, 'execute') open,
+      p.prosecdef def, array_to_string(p.proconfig, ';') cfg from pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = any ($1)`, [NEW]);
+  eq(fns.length, NEW.length);
+  assert(fns.every((f) => !f.open && f.def && f.cfg === 'search_path=public, pg_temp'), JSON.stringify(fns));
+  eq((await one(`select has_function_privilege('service_role', 'al_supervisor_claim(int, timestamptz)', 'execute') r`)).r, true);
+});
+
+await test('D13 the kind words are the screens\' own', async () => {
+  const { NEED_TYPES } = createRequire(import.meta.url)(path.join(ROOT, 'js/site-report-core.js'));
+  for (const [k, label] of Object.entries(NEED_TYPES)) eq((await one(`select al_need_type($1) t`, [k])).t, label, k);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

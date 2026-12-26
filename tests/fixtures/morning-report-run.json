@@ -1,0 +1,135 @@
+{
+  "run_id": 7,
+  "day": "2026-12-24",
+  "from_day": "2026-12-23",
+  "to_day": "2026-12-23",
+  "workers": 5,
+  "company": {
+    "name": "DAC'S BUILDING DESIGN SERVICES",
+    "address": "29 MRC ST., St. Martin Village, Talipapa, Quezon City 1116",
+    "phone": "",
+    "email": ""
+  },
+  "sites": [
+    {
+      "seq": 1,
+      "system": "pc",
+      "project_id": "00000000-0000-4000-8000-000000000061",
+      "name": "Site A",
+      "same_name_no": 1,
+      "finished": {
+        "pct": 45,
+        "saved": "2026-12-20"
+      },
+      "workers": 4,
+      "photos": 14,
+      "trades": [
+        {
+          "heading": "Electrical",
+          "people": [
+            {
+              "name": "Worker 1",
+              "position": null,
+              "note": "Installed the kitchen outlets",
+              "photos": [
+                "u-1/2026-12-23/p-1.jpg",
+                "u-1/2026-12-23/p-2.jpg",
+                "u-1/2026-12-23/p-3.jpg"
+              ],
+              "late": false,
+              "work_date": "2026-12-23"
+            }
+          ]
+        },
+        {
+          "heading": "Carpentry",
+          "people": [
+            {
+              "name": "Worker 2",
+              "position": null,
+              "note": "Fixed the cabinet doors",
+              "photos": [
+                "u-2/2026-12-23/p-1.jpg",
+                "u-2/2026-12-23/p-2.jpg",
+                "u-2/2026-12-23/p-3.jpg",
+                "u-2/2026-12-23/p-4.jpg"
+              ],
+              "late": false,
+              "work_date": "2026-12-23"
+            },
+            {
+              "name": "Worker 3",
+              "position": null,
+              "note": "Installed two wall cabinets",
+              "photos": [
+                "u-3/2026-12-23/p-1.jpg",
+                "u-3/2026-12-23/p-2.jpg",
+                "u-3/2026-12-23/p-3.jpg"
+              ],
+              "late": false,
+              "work_date": "2026-12-23"
+            }
+          ]
+        },
+        {
+          "heading": "Ceiling",
+          "people": [
+            {
+              "name": "Worker 4",
+              "position": "Helper",
+              "note": "Helped put up the ceiling boards",
+              "photos": [
+                "u-4/2026-12-23/p-1.jpg",
+                "u-4/2026-12-23/p-2.jpg",
+                "u-4/2026-12-23/p-3.jpg",
+                "u-4/2026-12-23/p-4.jpg"
+              ],
+              "late": false,
+              "work_date": "2026-12-23"
+            }
+          ]
+        }
+      ],
+      "no_time_out": [
+        {
+          "name": "Worker 5",
+          "work_date": "2026-12-23"
+        }
+      ]
+    },
+    {
+      "seq": 2,
+      "system": "pm",
+      "project_id": "00000000-0000-4000-8000-000000000071",
+      "name": "Site B",
+      "same_name_no": 1,
+      "finished": null,
+      "workers": 1,
+      "photos": 3,
+      "trades": [
+        {
+          "heading": "Painting",
+          "people": [
+            {
+              "name": "Worker 6",
+              "position": null,
+              "note": "First coat, second floor bedroom",
+              "photos": [
+                "u-6/2026-12-23/p-1.jpg",
+                "u-6/2026-12-23/p-2.jpg",
+                "u-6/2026-12-23/p-3.jpg"
+              ],
+              "late": true,
+              "work_date": "2026-12-22"
+            }
+          ]
+        }
+      ],
+      "no_time_out": []
+    }
+  ],
+  "no_work": [
+    "Site C",
+    "Site D"
+  ]
+}

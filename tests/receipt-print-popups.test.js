@@ -22,19 +22,20 @@ function slice(start) {
   if (m < 0) throw new Error('SLICE NOT FOUND (end): ' + start);
   return src.slice(i, i + start.length + m);
 }
-const SRC_T = slice('function printTransactionReceipt(');
-const SRC_W = slice('function printWorkerReceiptSummary(');
+const ESC = src.match(/\nfunction _mvpEsc\([\s\S]*?\n\}/)[0];   // the app's own escaper
+const SRC_T = slice('function _payDateText(') + ESC + slice('function printTransactionReceipt(');
+const SRC_W = ESC + slice('function printWorkerReceiptSummary(');
 
 const PHOTO = 'https://p.supabase.co/storage/v1/object/public/uploads/payrollReceipts/o/2026-10/x.jpg';
 const tick = () => new Promise(r => setTimeout(r, 0));
 
-function build(signHtml) {
+function build(signHtml, over = {}) {
   const writes = []; let closed = 0;
   const popup = { document: { write: s => writes.push(s), open() {}, close() { closed++; } }, close() { closed++; } };
   const notes = [];
   const rec = { id: 'r1', projectId: 'p1', workerName: 'Juan', expenseName: 'Cement', amount: 100, totalSalary: 500,
     daysWorked: 2, paymentDate: '2026-10-01', dateTime: '2026-10-01T08:00:00', receiptImages: [PHOTO],
-    paymentReceiptUrl: PHOTO, category: 'Materials', quantity: 1, notes: '' };
+    paymentReceiptUrl: PHOTO, category: 'Materials', quantity: 1, notes: '', ...over.rec };
   const win = {
     open: () => popup,
     dacsStatementCSS: () => '', dacsStatementHead: () => 'HEAD', dacsStatementSigns: () => 'SIGNS',
@@ -42,7 +43,7 @@ function build(signHtml) {
     dacsPayMethodLabel: () => 'Cash', dacsPayMethodSplit: () => [],
   };
   const env = {
-    expExpenses: [rec], expPayroll: [rec], _pmExp: [], _pmPay: [], expProjects: [{ id: 'p1', name: 'P' }], expFolders: [],
+    expExpenses: [rec], expPayroll: [rec], _pmExp: [], _pmPay: [], expProjects: [{ id: 'p1', name: 'P', ...over.project }], expFolders: over.folders || [],
     formatNum: n => String(n), payMethodLabel: () => 'Cash', showExpNotif: (m, t) => notes.push(m),
     _mergePayrollPools: () => [rec], _projLabel: () => 'P', _defaults: {}, window: win,
     DacsReceipts: { signHtml }, document: { createElement: () => ({}), body: {} }, alert: () => {},
@@ -76,6 +77,28 @@ const sign = html => Promise.resolve(html.replace('/object/public/uploads/', '/o
     const last2 = h2.writes[h2.writes.length - 1] || '';
     ok(/<!DOCTYPE html/i.test(last2) && last2.includes('/object/public/uploads/'), name + ': signing failure falls back to the unsigned page');
   }
+  // Typed text prints as text: nothing in a record may become part of the page.
+  const BAD = n => '<img src=x onerror=' + n + '>"\'&';
+  const hostile = {
+    rec: { workerName: BAD('worker'), role: BAD('role'), notes: BAD('notes'), expenseName: BAD('expense'), category: BAD('category'),
+           quantity: BAD('quantity'), daysWorked: BAD('days'), paymentDate: BAD('paid'), dateTime: BAD('bought'), receiptImages: ['x" onerror="photo'] },
+    project: { folderId: 'f1', month: BAD('month'), year: BAD('year') },
+    folders: [{ id: 'f1', name: BAD('folder'), description: BAD('about') }],
+  };
+  for (const [type, shown] of [['expense', ['expense', 'category', 'notes', 'folder', 'about']], ['payroll', ['worker', 'role', 'notes', 'folder', 'about']]]) {
+    const h = build(sign, hostile);
+    h.t(type, 'r1');
+    await tick(); await tick();
+    const page = h.writes[h.writes.length - 1] || '';
+    ok(!/<img src=x|" onerror="/.test(page), type + ' receipt: typed text cannot become part of the page' +
+       ((page.match(/<img src=x onerror=\w+|" onerror="\w+/g) || []).map(x => ' [' + x.split('=').pop() + ']').join('')));
+    ok(shown.every(n => page.includes('&lt;img src=x onerror=' + n + '&gt;')), type + ' receipt: it still prints what was typed');
+  }
+  const plain = build(sign, { rec: { workerName: 'Peña & Sons', notes: 'half day', daysWorked: 0 } });
+  plain.t('payroll', 'r1');
+  await tick(); await tick();
+  const out = plain.writes[plain.writes.length - 1] || '';
+  ok(out.includes('Peña &amp; Sons') && out.includes('half day') && out.includes('>0 days<'), 'payroll receipt: ordinary names, notes and zero days print as before');
   console.log('\n' + pass + ' passed, ' + fail + ' failed');
   process.exit(fail ? 1 : 0);
 })();

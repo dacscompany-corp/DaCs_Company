@@ -1,6 +1,6 @@
 # Payment method on Add payment (0141)
 
-Date: 19 Dec 2026 · Status: **approved by the owner, 19 Dec 2026; 0141 live 20 Dec 2026, web code not published yet** · Plan:
+Date: 19 Dec 2026 · Status: **approved by the owner, 19 Dec 2026; 0141 live 20 Dec 2026, web code pushed (99a38ff); Project Control's part since replaced by 0142 / 0146** · Plan:
 `docs/superpowers/plans/2026-12-19-payment-method-on-add-payment.md` · Changes the screen part of
 `2026-12-19-receipt-paid-via-design.md` (0138).
 

@@ -86,6 +86,17 @@
     return String(position == null ? '' : position).trim().replace(/\s*\([^)]*\)\s*$/, '').trim();
   }
 
+  // The type of work a helper picked at Time Out (0149), beside the position:
+  // "Helper · Ceiling". Nothing picked: the position as it is.
+  var WORK_TYPES = { carpentry: 'Carpentry', electrical: 'Electrical', ceiling: 'Ceiling', painting: 'Painting',
+    tiling: 'Tiling', masonry: 'Masonry', plumbing: 'Plumbing', other: 'Other' };
+  function wrWorkLabel(position, workType) {
+    var type = Object.prototype.hasOwnProperty.call(WORK_TYPES, workType) ? WORK_TYPES[workType] : '';
+    if (!type) return String(position == null ? '' : position).trim() || '—';
+    var trade = wrTrade(position);
+    return trade ? trade + ' · ' + type : type;
+  }
+
   function wrDayStatus(record, dayKey, todayKey) {
     if (!record) return dayKey >= todayKey ? 'pending' : 'none';
     if (record.status === 'complete') return 'complete';
@@ -140,6 +151,8 @@
       project: project,
       timeInProject: tin,
       projectsDiffer: !!(tin && project && tin.key !== project.key),
+      work: wrWorkLabel(record.worker_position, record.timeout_work_type).replace(/^—$/, ''),   // '' = nothing to say
+      workChosen: Object.prototype.hasOwnProperty.call(WORK_TYPES, record.timeout_work_type),
       note: (note === null || note === undefined || note === '') ? null : note,
       photos: photos,
       legacy: photos.length > 0 && photos[0].legacy,
@@ -368,7 +381,7 @@
     WR_DAY_LABEL: WR_DAY_LABEL, WR_REASON: WR_REASON,
     wrManilaTodayKey: wrManilaTodayKey, wrAddDays: wrAddDays, wrWeekStart: wrWeekStart, wrWeekDays: wrWeekDays,
     wrTime: wrTime, wrDayLabel: wrDayLabel, wrWeekLabel: wrWeekLabel, wrHoursText: wrHoursText,
-    wrWorkerNo: wrWorkerNo, wrTrade: wrTrade, wrDayStatus: wrDayStatus, wrPhotos: wrPhotos,
+    wrWorkerNo: wrWorkerNo, wrTrade: wrTrade, wrWorkLabel: wrWorkLabel, wrDayStatus: wrDayStatus, wrPhotos: wrPhotos,
     wrProjectKey: wrProjectKey, wrEntry: wrEntry, projRef: projRef, wrBuildEmployees: wrBuildEmployees,
     wrBuildProjects: wrBuildProjects, wrNumberPhotos: wrNumberPhotos, wrCoverage: wrCoverage, wrFilterEmployees: wrFilterEmployees
   };

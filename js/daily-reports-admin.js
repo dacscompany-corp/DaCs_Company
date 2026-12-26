@@ -3,6 +3,8 @@
 //
 //   window.initDailyReports(host)            the page (admin.html switchView)
 //   window.DailyReportsAdmin.printDay(day)   one printable page for a day
+//   window.DailyReportsAdmin.openNeeds()     a tapped alert: the Needs tab
+//   window.DailyReportsAdmin.mayLeave()      false = typed work here, the user stays
 //
 // Sections: 1 helpers · 2 state and loading · 3 the frame (header, tiles, tabs)
 // · 4 Today's reports and the pop-up · 5 Needs · 6 History · 7 Supervisors
@@ -158,15 +160,17 @@
     // The Supervisors tab is not about a day: it keeps the Evening summary switch alone.
     function headHtml() {
         const W = C().WORDS, day = S.day || S.today, isToday = !S.today || day === S.today;
-        if (S.tab === 'supervisors' && S.sup) return pushHtml();
+        if (S.tab === 'supervisors' && S.sup) return switchesHtml();
         let h = '<div class="dr-day" role="group" aria-label="Day">' +
             '<button type="button" data-dr-act="yesterday" aria-label="Yesterday" title="Yesterday">' + svg('<path d="m15 18-6-6 6-6"/>') + '</button>' +
             '<span class="dr-day-label" aria-live="polite">' + esc(isToday ? 'Today · ' + dayLabel(day) : dayLabel(day)) + '</span>' +
             '<button type="button" data-dr-act="nextday" aria-label="Next day" title="Next day"' + (isToday ? ' disabled' : '') + '>' + svg('<path d="m9 18 6-6-6-6"/>') + '</button></div>';
         if (!isToday) h += '<button type="button" class="dr-hbtn" data-dr-act="today">Today</button>';
         h += '<button type="button" class="dr-hbtn" data-dr-act="print">' + svg('<path d="M6 9V2h12v7M6 18H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2M6 14h12v8H6z"/>', 2) + esc(W.printDay) + '</button>';
-        return h + pushHtml();
+        return h + switchesHtml();
     }
+    // "Alert this device" is the same switch as on Requests (js/phone-alerts.js).
+    function switchesHtml() { return (root.PhoneAlerts ? root.PhoneAlerts.deviceSwitchHtml() : '') + pushHtml(); }
     function pushHtml() {
         if (!pushOk()) return '';
         return '<label class="dr-switch"><input type="checkbox" role="switch" data-dr-f="push"' + (S.push && S.push.on ? ' checked' : '') + '><span class="dr-track" aria-hidden="true"></span>Evening summary</label>' +
@@ -207,6 +211,29 @@
             cfg.empty = esc(emptyText(d));
         }
         SV().render(host, cfg);
+        if (root.PhoneAlerts) root.PhoneAlerts.wireDeviceSwitch(host);
+    }
+
+    // A tapped alert about a site need (js/phone-alerts.js). Already on this
+    // page: a half-typed answer to a need stays, and the list is asked again.
+    const LEAVE = 'Leave this page? What you typed here will be lost.';
+    const isOpen = () => !!S && S.host.style.display !== 'none';
+    let openOn = '';
+    function openNeeds() {
+        if (isOpen()) {
+            SV().closePop();
+            S.tab = 'needs'; S.sel = null; S.move = null;
+            draw();
+            return load();
+        }
+        openOn = 'needs';
+        root.switchView('dailyReports');
+        openOn = '';
+    }
+    // May another page open? The answer typed in a need's card and an unsaved email list are not in the pop-up.
+    function mayLeave() {
+        const typed = isOpen() && ((S.needForm && String(S.needForm.text).trim()) || S.mailDraft || String(S.mailText).trim());
+        return !typed || root.confirm(LEAVE);
     }
 
     // ── 4. Today's reports (cards) and the pop-up ───────────────────
@@ -288,6 +315,10 @@
         D().report(site.report_id).then((rep) => {
             if (panel.dataset.svId !== id) return;
             SV().fill(panel, reportPanel(site, rep));
+            SV().guardClose(panel, () => {
+                const ta = panel.querySelector('[data-dr-reply]');
+                return !(ta && ta.value.trim()) || root.confirm(LEAVE);
+            });
             signPhotos(panel, id);
         }).catch((e) => { if (panel.dataset.svId === id) SV().error(panel, errText(e)); });
     }
@@ -902,6 +933,7 @@
     function initDailyReports(host) {
         if (!host) return;
         S = freshState(host);
+        if (openOn) S.tab = openOn;
         bind(host);
         draw();
         load();
@@ -910,5 +942,5 @@
     }
 
     root.initDailyReports = initDailyReports;
-    root.DailyReportsAdmin = { printDay: printDay };
+    root.DailyReportsAdmin = { printDay: printDay, openNeeds: openNeeds, mayLeave: mayLeave };
 })(typeof window !== 'undefined' ? window : globalThis);

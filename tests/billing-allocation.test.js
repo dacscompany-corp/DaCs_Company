@@ -224,8 +224,11 @@ requireOwnerOnlySubscriptions(expensesSource, 'Expenses allocation subscriptions
 assert.match(portalSource, /typeof db === "undefined" \|\| !isOwner/, 'Project Control must skip owner-only allocation subscriptions for staff and non-owners');
 const visibleAllocationMap = sourceSlice(portalSource, 'const visibleAllocationMap = React.useMemo', 'React.useEffect(() => {\n    if (!ownerId', 'visible allocation map');
 assert.match(visibleAllocationMap, /if \(!isOwner\) return \{\};/, 'visible allocation maps must be empty synchronously for non-owners');
-assert.match(portalSource, /CostBudget, \{ project, summary: isOwner \? allocationSummary : null, childMonths, \.\.\.allocationCosts, allocationMap: isOwner \? visibleAllocationMap : \{\}/, 'the cost card must synchronously gate confidential allocation props');
-assert.match(portalSource, /NeedsAction, \{ allocationSummary: isOwner \? allocationSummary : null/, 'the action block must synchronously gate confidential allocation props');
+// The first page's budgets all come from one model, built for the owner alone (pfBillingTable; tests/cost-budget-page.test.js).
+assert.match(portalSource, /const billingTable = isOwner && project \? pfBillingTable\(/, 'the budgets model is built for the owner only');
+for (const part of ['NeedsAction', 'CostBudget', 'BillingBudgets', 'OtherPages']) {
+  assert.match(portalSource, new RegExp('createElement\\(' + part + ', \\{[^}]*table: isOwner \\? billingTable : null'), part + ' must synchronously gate confidential allocation props');
+}
 assert.match(portalSource, /BillingPeriodsDrill, \{ project, childMonths, \.\.\.allocationCosts, allocationMap: isOwner \? visibleAllocationMap : \{\}, allocationAdjustments: isOwner \? allocationAdjustments : \[\]/, 'billing periods must synchronously gate confidential allocation props');
 for (const collection of ['projectControlAllocationPolicies', 'projectControlBillingAllocations', 'billingAllocationAdjustments']) {
   assert.match(portalSource, new RegExp("db\\.collection\\(\\\"" + collection + "\\\"\\)"), `Project Control must subscribe to ${collection} for owners`);
@@ -737,7 +740,7 @@ function dashboardHarness() {
   });
   vm.runInContext(sourceSlice(portalSource, 'const _pcMoneyAction =', '// ── Recently opened', 'financial action guard')
     + sourceSlice(portalSource, 'function _pcChev(', 'function shortRef(', 'dashboard icons')
-    + sourceSlice(portalSource, 'function _rmIcon(', 'function _pcInboxTotal(', 'receipt marks')
+    + sourceSlice(portalSource, 'function ExpenseInboxMount(', 'function _pcInboxTotal(', 'receipt marks')
     + sourceSlice(portalSource, 'function shortRef(', 'function mapExpenseDoc', 'payroll mapper')
     + sourceSlice(portalSource, 'function _isOverheadPay', 'function FoldersGrid', 'money helpers')
     + sourceSlice(portalSource, 'function PageHead(', 'function KPIStrip(', 'print consumer')
@@ -827,84 +830,63 @@ function testAllocationDashboard() {
   eq(childRollup.directActual, 82000);
   eq(childRollup.indirectActual, 19700);
   eq(childRollup.unallocatedIndirect, 5600);
-  // Cost-and-budget output contract. The 2026-09-22 redesign (design 1A) folds
-  // the Labor / Material / Overhead cost cards into these rows so no peso is
-  // printed twice. The NUMBERS and the owner-only rule are unchanged, and the
-  // reserve must still be named "Target margin reserve", never just "Profit".
-  const costProps = { summary, project, childMonths, payrollRaw:props.payrollRaw,
-    expensesRaw:[], overheadRaw:props.overheadRaw, allocationMap:props.allocationMap,
-    onOpen:() => {}, inboxPending:{ labor:1, material:0, overhead:0 } };
-  let costTree = h.render('CostBudget', costProps);
-  let costText = h.text(costTree);
-  for (const label of ['Labor Cost', 'Material Cost', 'Overhead Cost']) {
-    assert.match(costText, new RegExp(label), 'the merged card still carries ' + label);
-  }
-  assert.match(costText, /Budget/, 'allocation envelopes use the plain-language budget label');
-  assert.doesNotMatch(costText, /Set aside/i, 'allocation envelopes must not use set-aside jargon');
-  assert.match(costText, /One budget covers Labor and Material/, 'one direct envelope covers both rows and is never split between them');
-  assert.match(costText, /BOQ-based profit estimate/);
-  assert.doesNotMatch(costText, /Earned so far|Forecast profit/);
-  assert.match(costText, /Target margin reserve/i);
-  assert.doesNotMatch(costText, /Profit kept[\s\S]{0,120}?Planned/, 'the 10% reserve is never labelled merely "Planned" profit');
-  assert.match(costText, /Ahead of plan/);
-  assert.match(costText, /14000\.00/, 'target variance is still reported');
-  assert.match(costText, /Total spent/);
-  // Spent per row + the total are the project's own figures, so the card can
-  // never disagree with the ledger above it.
-  assert.match(costText, /96000\.00/, 'total spent = labor + material + overhead');
-  eq((costText.match(/72000\.00/g) || []).length, 1, 'labor spend is printed once, not on a row and a card');
-  eq((costText.match(/70000\.00/g) || []).length, 1, 'the shared direct budget is printed once, not repeated per row');
-  const periodTable = h.nodes(costTree).find(n => n.type === 'table');
+  // Cost and budget (redesign 2026-12-24; the words are fenced in tests/cost-budget-page.test.js). The NUMBERS and the
+  // owner-only rule are unchanged, and the reserve is still named "Target Margin Reserve", never just "Profit".
+  const model = (map, over) => PF.pfBillingTable({ periods:childMonths, payroll:props.payrollRaw, expenses:[], overhead:props.overheadRaw,
+    allocationMap:map || props.allocationMap, folderId:'f1', childFolderIds:[], ...over });
+  const finance = period => h.context._pcFinance(project, { period, periods:childMonths, allocationMap:props.allocationMap });
+  // August has money and no split, so this project's budgets are Incomplete; with every billing split they are compared.
+  const splitAll = { ...props.allocationMap, legacy:policy };
+  const costProps = { project, table:model(splitAll), finance:finance('All Time'), materialTx:[], onOpen:() => {}, inboxPending:{ labor:1, material:0, overhead:0 } };
+  let costText = h.text(h.render('CostBudget', costProps));
+  for (const label of ['Labor', 'Materials', 'Overhead', 'share one budget', 'Target Margin Reserve']) assert.ok(costText.includes(label), 'the page still carries ' + label);
+  assert.doesNotMatch(costText, /Earned so far|Forecast profit|Planned|Total spent/);
+  assert.match(costText, /9000\.00 ahead of plan/, 'target variance is still reported: 24,000 estimated, 15,000 reserved');
+  eq((costText.match(/72000\.00/g) || []).length, 2, 'labor spend: on its card and in the bar it fills, nowhere else');
+  eq((costText.match(/105000\.00/g) || []).length, 1, 'the shared direct budget is printed once, not repeated per cost');
+  costText = h.text(h.render('CostBudget', { ...costProps, table:model() }));
+  assert.match(costText, /Incomplete: 1 billing has no split yet/);
+  assert.doesNotMatch(costText, /ahead of plan|short of plan|On track|Over budget/, 'part of a budget is never called good or bad');
+  const periodTable = h.nodes(h.render('BillingBudgets', { table:model(), onOpen:() => {} })).find(n => n.type === 'table');
   assert.ok(periodTable, 'billing-by-billing budget data must use a semantic table');
-  assert.match(h.text(h.nodes(periodTable).find(n => n.type === 'caption')), /Budget and spending by billing/);
   eq(h.nodes(periodTable).filter(n => n.type === 'th' && n.props.scope === 'col').length, 5, 'billing table needs five scoped column headers');
-  eq(h.nodes(periodTable).filter(n => n.type === 'th' && n.props.scope === 'row').length, 2, 'each billing needs a scoped row header');
-  // A billing period is NOT a calendar month: the client pays when a billing is
-  // raised and collected, so each row is named by the billing it is.
-  assert.match(costText, /Billing by billing/, 'the overview names these billings, never months');
-  assert.doesNotMatch(costText, /Monthly Budgets|Month by month/, 'the overview must not call a billing a month');
-  // Both warnings became one block you can act on — and live in ONE place.
-  const needsProps = { billing:{ linked:true }, allocationSummary:summary, inboxPending:{ labor:1 }, onOpen:() => {} };
-  const needsText = h.text(h.render('NeedsAction', needsProps));
-  assert.match(needsText, /isn’t attached to any billing/, 'unallocated overhead must still be called out');
-  assert.match(needsText, /5000\.00/, 'unallocated overhead amount is shown');
-  assert.doesNotMatch(costText, /isn’t attached to any billing/, 'the warning is not repeated inside the cost card');
+  eq(h.nodes(periodTable).filter(n => n.type === 'th' && n.props.scope === 'row').length, 4, 'two billings, loose overhead and the total');
+  assert.doesNotMatch(costText + h.text(periodTable), /Monthly Budgets|Month by month/, 'the overview must not call a billing a month');
+  const needsProps = { table:model(), inboxPending:{ labor:1 }, onOpen:() => {} };
+  assert.match(h.text(h.render('NeedsAction', needsProps)), /put 1 overhead entry in a billing|Put 1 overhead entry in a billing/, 'unallocated overhead must still be called out');
+  assert.match(h.text(h.render('NeedsAction', needsProps)), /5000\.00/, 'unallocated overhead amount is shown');
   // A DRAFT (or stale) BOQ: the estimate shows with its warning and is never
   // compared against the reserve.
   project.completion = { hasData:true, pct:0.6, status:'draft', savedAt:new Date().toISOString() };
   const draft = h.context._pcAllocationSummary(project, childMonths, props.payrollRaw, [], props.overheadRaw, props.allocationMap);
   eq([draft.targetMarginVariance, draft.profitBasis, draft.boqBadges], [null, 'unconfirmed', ['Draft']]);
-  costText = h.text(h.render('CostBudget', { ...costProps, summary:draft }));
-  assert.match(costText, /BOQ-based profit estimate/);
-  assert.match(costText, /⚠ Draft/);
-  assert.match(costText, /No comparison — BOQ is draft or stale/);
-  assert.doesNotMatch(costText, /Ahead of plan|Short of plan/);
+  costText = h.text(h.render('CostBudget', { ...costProps, finance:finance('All Time') }));
+  assert.match(costText, /The BOQ is still a draft, so no comparison yet\./);
+  assert.doesNotMatch(costText, /ahead of plan|short of plan/);
   project.completion = null;
   const forecast = h.context._pcAllocationSummary(project, childMonths, props.payrollRaw, [], props.overheadRaw, props.allocationMap);
   eq([forecast.targetMarginVariance, forecast.profitBasis], [null, 'none']);
-  costText = h.text(h.render('CostBudget', { ...costProps, summary:forecast }));
-  assert.match(costText, /No BOQ progress recorded/);
-  assert.match(costText, /No comparison yet/, 'no estimate is never compared against the reserve');
-  assert.doesNotMatch(costText, /Earned so far|Forecast profit|Ahead of plan|Short of plan|104000\.00/);
+  costText = h.text(h.render('CostBudget', { ...costProps, finance:finance('All Time') }));
+  assert.match(costText, /No BOQ progress recorded, so no comparison yet\./, 'no estimate is never compared against the reserve');
+  assert.doesNotMatch(costText, /Earned so far|Forecast profit|ahead of plan|short of plan|104000\.00/);
   // Under a date filter the comparison is cumulative and reads All Time only.
   project.completion = { hasData:true, pct:0.6, status:'approved', savedAt:new Date().toISOString() };
-  const monthly = h.context._pcFinance(project, { period:'This Month', periods:childMonths, allocationMap:props.allocationMap });
-  costText = h.text(h.render('CostBudget', { ...costProps, finance:monthly }));
+  costText = h.text(h.render('CostBudget', { ...costProps, table:model(splitAll, { allTime:false }), finance:finance('This Month') }));
   assert.match(costText, /All Time only/);
-  assert.doesNotMatch(costText, /Ahead of plan|Short of plan/);
+  assert.doesNotMatch(costText, /ahead of plan|short of plan/);
   props.payrollRaw[0].totalSalary = 56000;
   assert.match(h.text(h.render('BillingPeriodsDrill', props)), /Advisory/);
   for (const role of ['staff', 'client', undefined]) {
     h.context.window.currentUserRole = role;
     tree = h.render('BillingPeriodsDrill', props);
     assert.doesNotMatch(h.text(tree), /Target Margin Reserve|Allocation not configured|Apply Policy|History|Site supervision|70000|%/);
-    // The cost rows are for everyone; the planning envelopes never are.
-    const roleText = h.text(h.render('CostBudget', costProps));
-    assert.match(roleText, /Labor Cost/, 'cost rows are not owner-only');
-    assert.doesNotMatch(roleText, /Target margin reserve|One budget covers|Budget and spending by billing/,
-      String(role) + ' must not see a planning envelope');
+    // The costs are for everyone; the planning envelopes never are. The page hands anyone but the owner no table.
+    const roleText = h.text(h.render('CostBudget', { ...costProps, table:null }));
+    assert.match(roleText, /Labor/, 'cost cards are not owner-only');
+    assert.doesNotMatch(roleText, /Target Margin Reserve|budget/i, String(role) + ' must not see a planning envelope');
+    eq(h.render('BillingBudgets', { table:null, onOpen:() => {} }), null);
     if (role === 'staff') {
-      assert.doesNotMatch(roleText, /72000|96000|₱/, 'staff must never see peso amounts');
+      assert.doesNotMatch(roleText, /72000|96000|₱|%/, 'staff must never see peso amounts, nor a share of the contract');
       eq(h.render('NeedsAction', needsProps), null, 'the owner warning block is never rendered for staff');
     }
     eq(h.context._pcAllocationSummary(project, childMonths, props.payrollRaw, [], props.overheadRaw, props.allocationMap), null);
@@ -1039,55 +1021,33 @@ function testProjectLedger() {
   assert.match(cover, /already counted in Actual Cost/);
   assert.match(cover, /Over ₱[\d,]+/, 'cover spend past the limit keeps its badge');
   assert.match(cover, /175,000\.00/, 'cover money must not inflate Actual Cost');
-  const needsProps = { billing:props.billing, inboxPending:props.inboxPending, onOpen:() => {},
-    allocationSummary:{ directBudget:200000, indirectBudget:50000, directActual:150000, indirectActual:25000,
-      legacyCount:1, configuredCount:1, unallocatedIndirect:5000 } };
+  // Things to do: the receipts and the overhead filed under no billing (words: tests/cost-budget-page.test.js).
+  const table = (periods, map, overhead) => PF.pfBillingTable({ folderId:'f1', periods, allocationMap:map, overhead });
+  const needsProps = { inboxPending:props.inboxPending, onOpen:() => {},
+    table:table([{ id:'b1', folderId:'f1', monthlyBudget:1000 }], { b1:policy }, [{ folderId:'f1', amount:5000 }]) };
   const needs = h.text(h.render('NeedsAction', needsProps));
-  assert.match(needs, /4 items/, 'action count covers the receipt queue and unattached overhead');
-  assert.match(needs, /3 receipts waiting/);
-  assert.match(h.text(h.render('NeedsAction', { ...needsProps, allocationSummary:null, inboxPending:{} })), /All caught up/, 'nothing pending reads as caught up, not as an empty block');
+  assert.match(needs, /2 things to do/, 'the heading counts the things listed');
+  assert.match(needs, /3 waiting receipts/);
+  assert.match(h.text(h.render('NeedsAction', { ...needsProps, table:null, inboxPending:{} })), /All caught up/, 'nothing pending reads as caught up, not as an empty block');
   // A billing with no Fund Allocated or no split yet is the NORMAL state. The
   // client pays when a billing is raised and collected, so work routinely runs
   // ahead of the money — that is not a lapse, and it is never nagged about.
-  const unfunded = h.text(h.render('NeedsAction', { inboxPending:{}, onOpen:() => {},
-    allocationSummary:{ configuredCount:0, legacyCount:3, unallocatedIndirect:0 } }));
+  // Nor is a project with no BOQ: the report is never a link this project owes.
+  const unfunded = h.text(h.render('NeedsAction', { inboxPending:{}, onOpen:() => {}, table:table([{ id:'b1', folderId:'f1', monthlyBudget:0 }], {}, []) }));
   assert.match(unfunded, /All caught up/, 'an unfunded billing is normal, never an action item');
-  assert.doesNotMatch(unfunded, /budget yet|Set budgets|not funded/, 'the owner is not chased for money the client has not sent');
-  // The headline count is the SUM of the rows' own weights. A parallel sum drifted
-  // once, listing a row under a "0 items" heading.
-  const twoThings = h.text(h.render('NeedsAction', { inboxPending:{ labor:1 }, onOpen:() => {},
-    allocationSummary:{ configuredCount:1, legacyCount:0, unallocatedIndirect:5000 } }));
-  assert.match(twoThings, /Needs action 2 items/, 'every row listed must be counted in the heading');
-  assert.match(twoThings, /1 receipt waiting/);
-  // The Accomplishment Report is a report, never a link this project owes — an
-  // unlinked BOQ is not an action item anywhere on this screen.
-  const noBoq = h.text(h.render('NeedsAction', { inboxPending:{}, onOpen:() => {},
-    allocationSummary:{ configuredCount:1, legacyCount:0, unallocatedIndirect:0 } }));
-  assert.match(noBoq, /All caught up/, 'a project with no BOQ is not "needing action"');
-  assert.doesNotMatch(noBoq + twoThings, /linked|Accomplishment Report/, 'the owner is never chased to connect a BOQ');
-  // The billing table's percentage is measured against the SPENDABLE budget — the
-  // Target Margin Reserve is never spent — so the column must print that same
-  // figure, or the row reads "100,000 budget, 90,000 spent, 100% used".
-  const billingRow = h.text(h.render('BillingBudgets', {
-    childMonths:[{ id:'mb1', month:'January', year:'2026', monthlyBudget:100000, folderId:'f1',
-      fundingType:'progress', billingNumber:2 }],
-    payrollRaw:[], overheadRaw:[], expensesRaw:[{ projectId:'mb1', amount:90000 }],
-    allocationMap:{ mb1:{ directPct:70, indirectPct:20, targetMarginPct:10 } }, onOpen:() => {} }));
-  assert.match(billingRow, /Budget to spend/, 'the column names which budget it prints');
-  assert.match(billingRow, /90000\.00[\s\S]*?90000\.00[\s\S]*?100%/, 'budget, spend and usage must agree on one basis');
-  assert.doesNotMatch(billingRow, /100000\.00/, 'the unspendable reserve is not printed as budget to spend');
-  // With NO split anywhere, every column but Spent is blank, so the whole card
-  // hides rather than showing a table of "Not set up" / "—" / "No budget".
-  const unsplit = { childMonths:[{ id:'mb1', month:'August', year:'2026', monthlyBudget:0, folderId:'f1', fundingType:'mobilization' },
-      { id:'mb2', month:'September', year:'2026', monthlyBudget:0, folderId:'f1', fundingType:'downpayment' }],
-    payrollRaw:[], overheadRaw:[], expensesRaw:[{ projectId:'mb1', amount:188530 }], allocationMap:{}, onOpen:() => {} };
-  eq(h.render('BillingBudgets', unsplit), null, 'a table of blanks is hidden, not shown');
-  // ...and it comes back on its own the moment ONE billing has a split.
-  const oneSplit = h.text(h.render('BillingBudgets', { ...unsplit,
-    childMonths:[{ ...unsplit.childMonths[0], monthlyBudget:200000 }, unsplit.childMonths[1]],
-    allocationMap:{ mb1:{ directPct:70, indirectPct:20, targetMarginPct:10 } } }));
-  assert.match(oneSplit, /Billing Budgets/, 'one configured split brings the card back');
-  assert.match(oneSplit, /Mobilization[\s\S]*?Downpayment/, 'the unsplit billing is still listed once the card is shown');
+  assert.doesNotMatch(unfunded + needs, /budget yet\?|Set budgets|not funded|linked|Accomplishment Report/, 'the owner is not chased for money the client has not sent, nor for a BOQ');
+  // The bar is measured against the SPENDABLE budget — the Target Margin Reserve
+  // is never spent — so the column must print that same figure.
+  const billings = (periods, map, expenses) => h.render('BillingBudgets', { onOpen:() => {}, table:PF.pfBillingTable({ folderId:'f1', periods, allocationMap:map, expenses }) });
+  const billingRow = h.text(billings([{ id:'mb1', month:'January', year:'2026', monthlyBudget:100000, folderId:'f1', fundingType:'progress', billingNumber:2 }],
+    { mb1:policy }, [{ projectId:'mb1', amount:90000 }]));
+  assert.match(billingRow, /90000\.00[\s\S]*?90000\.00[\s\S]*?0\.00 left[\s\S]*?Almost used up/, 'budget, spend and what is left must agree on one basis');
+  assert.doesNotMatch(billingRow, /100000\.00/, 'the unspendable reserve is not printed as money to spend');
+  // With NO split anywhere the table would be blanks, so it hides, and it comes back the moment ONE billing has a split.
+  const unsplit = [{ id:'mb1', month:'August', year:'2026', monthlyBudget:200000, folderId:'f1', fundingType:'mobilization' },
+    { id:'mb2', month:'September', year:'2026', monthlyBudget:0, folderId:'f1', fundingType:'downpayment' }];
+  eq(billings(unsplit, {}, [{ projectId:'mb1', amount:188530 }]), null, 'a table of blanks is hidden, not shown');
+  assert.match(h.text(billings(unsplit, { mb1:policy }, [])), /Mobilization[\s\S]*?Downpayment/, 'the unsplit billing is still listed once the table is shown');
   // Named by the billing it is, with the month it was raised as context only.
   assert.match(billingRow, /Progress Billing #2/, 'a billing is named by its type and number, not by a month');
   assert.match(billingRow, /January 2026/, 'the month it was raised stays as context');
@@ -1096,7 +1056,8 @@ function testProjectLedger() {
   text = h.text(h.render('ProjectLedger', props));
   assert.doesNotMatch(text, /175000|325000|600000|400000|₱/, 'staff ledger must not expose peso amounts');
   assert.doesNotMatch(text, /Profit|profit|[Aa]llocation [Rr]emaining|Contract value|\bShow\b|\bHide\b|Margin/, 'staff never see the profit banner, its breakdown or its eye');
-  assert.match(text, /17\.5% of contract spent/);
+  // Owner, 24 Dec 2026: with the pesos staff see in the Labor and Materials lists, any share of the contract gives its value.
+  assert.doesNotMatch(text, /%|contract|Actual Cost/i, 'staff ledger must not state a share of the contract');
   assert.doesNotMatch(text, /left to bill|Billed to date/, 'staff see no billing progress either');
   assert.match(text, /3 receipts need encoding/, 'staff action count only uses the receipt queue available to staff');
   eq(h.render('NeedsAction', needsProps), null, 'staff never see the owner warning block');
@@ -1170,7 +1131,7 @@ function testAllocationRootDateScope() {
   // Freeze the clock, not the production filter, so month-boundary behavior is exercised.
   ctx.Date = class extends Date { constructor(...args) { super(...(args.length ? args : ['2026-09-20T12:00:00'])); } };
   vm.runInContext(sourceSlice(portalSource, 'function mapExpenseDoc(', 'function _isOverheadPay', 'expense and period mappers')
-    + sourceSlice(portalSource, 'function periodCutoff(', 'function BillingSummary(', 'date filter') + rootSource, ctx);
+    + sourceSlice(portalSource, 'function periodCutoff(', '// OJT office accounts (0129)', 'date filter') + rootSource, ctx);
   const fixture = {
     period:'This Month', view:'periods', isOwner:true, authUid:'owner', ownerId:'owner', loading:false, projectId:'parent',
     foldersRaw:[{ id:'parent', name:'Main job', totalBudget:100000 }, { id:'child', parentFolderId:'parent', name:'Additional works', totalBudget:50000 }],
@@ -1188,9 +1149,9 @@ function testAllocationRootDateScope() {
     }
   }
   const useState = ctx.React.useState;
-  function root(projectId, period) {
+  function root(projectId, period, view) {
     let index = 0;
-    const state = { ...fixture, projectId, period };
+    const state = { ...fixture, projectId, period, view:view || fixture.view };
     ctx.React.useState = initial => {
       const key = stateNames[index++];
       return [Object.prototype.hasOwnProperty.call(state, key) ? state[key] : typeof initial === 'function' ? initial() : initial, () => {}];
@@ -1206,6 +1167,9 @@ function testAllocationRootDateScope() {
       eq(head.allocationSummary.indirectActual, 50 * rollupScale * multiplier);
       eq(head.allocationSummary.unallocatedIndirect, 5 * rollupScale * multiplier);
       eq(head.project.spent, 205 * rollupScale * multiplier, 'allocation scope agrees with project costs');
+      const budget = h.nodes(root(folderId, period, 'dashboard')).find(n => n.type === ctx.BillingBudgets).props.table;
+      eq([budget.spentCents, budget.allTime], [PF.pfCents(head.project.spent), period === 'All Time'], 'the billing table adds up to Actual Cost, Additional Works included');
+      eq(budget.rows.reduce((sum, row) => sum + row.spentCents, 0), budget.spentCents, 'every peso spent is in one of its rows');
       const cardTree = h.render('BillingPeriodsDrill', drill);
       const cards = h.nodes(cardTree).filter(n => n.props.className === 'pc-period-card');
       eq(cards.length, 1, 'parent drill must not acquire child period cards');

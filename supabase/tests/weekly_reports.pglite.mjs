@@ -8,6 +8,9 @@
 // --with-0129: the same tests with 0129's att_week_report on top (OJT office attendance). The function body is
 // sliced out of 0129 itself, so this cannot drift; attendance_records gains the two office columns and a minimal
 // att_offices stands in for 0129's table. Every 0120 / 0121 test must still pass, and the Office tests run.
+//
+// --with-0149: everything --with-0129 does, but with 0149's att_week_report (0129's plus the type of work of a
+// Time Out), sliced out of 0149, and the new column.
 // ═════════════════════════════════════════════════
 import fs from 'node:fs';
 import path from 'node:path';
@@ -19,11 +22,12 @@ const M2 = mig('0002_rls.sql');
 const M94 = mig('0094_workmate_work_plan_office.sql');
 const M120 = mig('0120_weekly_reports.sql');
 const M121 = mig('0121_weekly_reports_projects.sql');
-const WITH_0129 = process.argv.includes('--with-0129');
-const M129 = WITH_0129 ? mig('0129_ojt_office_attendance.sql') : '';
+const WITH_0149 = process.argv.includes('--with-0149');
+const WITH_0129 = WITH_0149 || process.argv.includes('--with-0129');
+const M129 = !WITH_0129 ? '' : mig(WITH_0149 ? '0149_morning_progress_report.sql' : '0129_ojt_office_attendance.sql');
 function slice129(name) {
   const start = M129.toLowerCase().indexOf('create or replace function public.' + name + '(');
-  if (start < 0) throw new Error(name + ' not found in 0129');
+  if (start < 0) throw new Error(name + ' not found in ' + (WITH_0149 ? '0149' : '0129'));
   const end = M129.indexOf('end $function$;', start);
   if (end < 0) throw new Error(name + ' end not found');
   return M129.slice(start, end + 'end $function$;'.length);
@@ -134,6 +138,7 @@ async function fresh() {
     await db.exec(`alter table attendance_records add column timein_office_id uuid, add column timeout_office_id uuid;
       create table att_offices (id uuid primary key default gen_random_uuid(), owner_id uuid not null, name text not null,
         active boolean not null default true);`);
+    if (WITH_0149) await db.exec('alter table attendance_records add column timeout_work_type text');
     await db.exec(slice129('att_week_report'));
   }
   return db;
@@ -447,6 +452,18 @@ if (WITH_0129) {
       insert into t_sites values ('${A}', 'pc', '${P1}', 'alpha Villa', false), ('${A}', 'pc', '${P3}', 'Zeta Tower', true);`);
     eq((await rep(db, ST)).projects.map((x) => x.project_name), ['alpha Villa', 'Beta Office', 'Zeta Tower']);
     eq((await rep(db, SB)).projects.map((x) => x.project_id), [OB]);
+  });
+}
+
+if (WITH_0149) {
+  console.log('\nWeekly reports with 0149 (type of work)');
+  await test('0149: a record carries the type of work its Time Out was given, and null when there was none', async () => {
+    const db = await freshB();
+    await asSuper(db, null);
+    await db.exec(`update attendance_records set timeout_work_type = 'ceiling' where owner_id = '${A}' and work_date = '2026-11-22'`);
+    const r = await rep(db, ST);
+    eq(r.records.map((x) => [x.work_date, x.timeout_work_type]).sort(),
+      [['2026-11-17', null], ['2026-11-19', null], ['2026-11-22', 'ceiling']]);
   });
 }
 

@@ -64,6 +64,7 @@
         change: 'Change',
         safetyQuestion: 'Any accident or near-miss?',
         workStates: ['Done', 'Ongoing', 'Not yet'],
+        planWhy: { ongoing: 'still ongoing', not_yet: 'not yet done' },
         askOffice: 'Ask the office for something',
         handleMyself: "I'll handle it",
         doneThisWeek: 'Done this week',
@@ -132,7 +133,9 @@
         const w = (body && body.workers) || {};
         const pr = (body && body.problems) || {};
         const sf = (body && body.safety) || {};
-        return {
+        // A new report starts with the crew of the site's last full report.
+        const crew = body ? arr(body.crew).slice() : arr(start.last_crew).slice();
+        const d = {
             day: start.day,
             work: work,
             photos: body ? arr(body.photos).slice() : [],
@@ -148,11 +151,95 @@
             visitors: arr(body && body.visitors).slice(),
             safety: { incident: !!sf.incident, note: str(sf.note) },
             plan: clone(arr(body && body.plan)),
-            crew: arr(body && body.crew).slice(),
+            crew: crew,
+            // The day the ticked crew came from, until someone changes it. Phone only.
+            crewFrom: !body && crew.length ? start.plan_from || null : null,
             sendOp: null,
             sendSig: null,
             pendingNeeds: []
         };
+        if (body) relinkPlan(d);
+        return d;
+    }
+
+    // ── Tomorrow's plan follows today's work (design 24 Dec 2026, §4) ──
+    // Kept in the draft only (toBody drops it): a work line that was marked
+    // Ongoing or Not yet has a local id (lid), and its plan line carries
+    // from (that id) and why (the state). own: the supervisor changed the plan
+    // line by hand, so nothing here touches it again, but it still counts as
+    // that work's line.
+    const PLAN_MAX = 40;
+    const sameText = (a, b) => {
+        const n = (x) => str(x).trim().replace(/\s+/g, ' ').toLowerCase();
+        return n(a) !== '' && n(a) === n(b);
+    };
+    const unfinished = (state) => state === 'ongoing' || state === 'not_yet';
+    const planOf = (d, w) => (w.lid ? arr(d.plan).findIndex((p) => p.from === w.lid) : -1);
+    function lineId(d, w) {
+        if (!w.lid) { d.lastLid = (d.lastLid || 0) + 1; w.lid = d.lastLid; }
+        return w.lid;
+    }
+    function planWhy(p) {
+        return p && p.from && !p.own ? WORDS.planWhy[p.why] || '' : '';
+    }
+    // The link is not saved in a report: opened again to edit, an unfinished
+    // work line is matched to the plan line with the same words.
+    function relinkPlan(d) {
+        d.work.forEach((w) => {
+            if (!unfinished(w.state)) return;
+            const p = d.plan.find((x) => !x.from && sameText(x.text, w.text));
+            if (p) { p.from = lineId(d, w); p.why = w.state; }
+        });
+    }
+    function dropPlan(d, w) {
+        const k = planOf(d, w);
+        if (k >= 0 && !d.plan[k].own) d.plan.splice(k, 1);
+    }
+    function setWorkState(d, i, state) {
+        const w = d.work[i];
+        if (!w) return;
+        w.state = state;
+        if (state !== 'not_yet') w.reason = null;
+        if (!unfinished(state)) { dropPlan(d, w); return; }
+        const k = planOf(d, w);
+        if (k >= 0) d.plan[k].why = state;
+        else if (d.plan.length < PLAN_MAX && !d.plan.some((p) => sameText(p.text, w.text))) {
+            d.plan.push({ text: w.text, boq_item_id: w.boq_item_id == null ? null : w.boq_item_id, from: lineId(d, w), why: state });
+        }
+    }
+    // Both say whether the plan's own look changed, so the screen knows what to repaint.
+    function rewordWork(d, i, text, boqId) {
+        const w = d.work[i];
+        if (!w) return false;
+        w.text = text;
+        w.boq_item_id = boqId;
+        const p = d.plan[planOf(d, w)];
+        if (!p || p.own || p.text === text) return false;
+        p.text = text;
+        p.boq_item_id = boqId;
+        return true;
+    }
+    function editPlan(d, i, text, boqId) {
+        const p = d.plan[i];
+        if (!p || p.text === text) return false;
+        p.text = text;
+        p.boq_item_id = boqId;
+        if (!p.from || p.own) return false;
+        p.own = true;
+        return true;
+    }
+    function removeWork(d, i) {
+        const w = d.work[i];
+        if (!w) return;
+        dropPlan(d, w);
+        d.work.splice(i, 1);
+    }
+    // Someone switched off, or an OJT intern now, can no longer be picked: the
+    // server would refuse the whole report over that one name.
+    function keepKnownCrew(d, start) {
+        const known = arr(start && start.crew_choices).map((c) => c.id);
+        d.crew = arr(d.crew).filter((id) => known.indexOf(id) >= 0);
+        if (!d.crew.length) d.crewFrom = null;
     }
 
     const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -524,6 +611,7 @@
     const pure = {
         WORDS, REASONS, PROBLEM_TAGS, PROBLEM_LABELS, PROBLEM_BOXES, NO_WORK_REASONS, NEED_TYPES, NEED_STATUSES, ERRORS,
         timeLabel, statusChip, plannedVsDone, newDraft, validate, toBody, problemsText,
+        setWorkState, rewordWork, removeWork, editPlan, planWhy, keepKnownCrew,
         draftKey, saveDraft, loadDraft, needDueSoon, needLine, errorText, showInstallGuide, photoPath,
         EMAIL_MAX, EMAIL_DEFAULT, emailOk, splitEmails, addEmails, stampLabel, mailStatus,
         NEAR_DAYS, targetBar

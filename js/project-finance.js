@@ -245,18 +245,21 @@
     const charge = (id, cents) => charged.set(id, charged.get(id) + cents);
     let notChargedCents = 0;
     const notChargedRows = { expenses: 0, overhead: 0 };
+    // The same costs by kind, for the billing table (pfBillingTable): Cover purchases apart from the others.
+    const notChargedBy = { overhead: { rows: 0, cents: 0 }, cover: { rows: 0, cents: 0 }, purchases: { rows: 0, cents: 0 } };
+    const loose = (kind, cents) => { notChargedCents += cents; notChargedBy[kind].rows++; notChargedBy[kind].cents += cents; };
     (payroll || []).forEach(row => {
       if (byId.has(row.projectId)) charge(row.projectId, pfCents(row.amount !== undefined && row.amount !== null ? row.amount : row.totalSalary));
     });
     (expenses || []).forEach(row => {
       if (row.projectId) { if (byId.has(row.projectId)) charge(row.projectId, pfCents(row.amount)); }
-      else if (folders.has(row.folderId)) { notChargedCents += pfCents(row.amount); notChargedRows.expenses++; }
+      else if (folders.has(row.folderId)) { loose(row.coverExpense ? 'cover' : 'purchases', pfCents(row.amount)); notChargedRows.expenses++; }
     });
     (overhead || []).forEach(row => {
       if (row.deletedAt || row.scope === 'company' || !folders.has(row.folderId)) return;
       const p = byId.get(row.billingPeriodId);
       if (p && p.folderId === row.folderId) charge(p.id, pfCents(row.amount));
-      else { notChargedCents += pfCents(row.amount); notChargedRows.overhead++; }
+      else { loose('overhead', pfCents(row.amount)); notChargedRows.overhead++; }
     });
     let clientBaseCents = 0, chargedTotal = 0;
     const rows = list.map(p => {
@@ -271,8 +274,72 @@
         companyFrontedCents: cover ? chargedCents : null };
     });
     const spentCents = chargedTotal + notChargedCents;
-    return { rows, notChargedCents, notChargedRows, spentCents, clientBaseCents,
+    return { rows, notChargedCents, notChargedRows, notChargedBy, spentCents, clientBaseCents,
       totalRemainingCents: clientBaseCents - spentCents };
+  }
+
+  // "Budget of each billing" on a project's first page (spec 2026-12-24): every peso spent is in exactly one row, so
+  // spentCents equals Actual Cost. Client billings come oldest first; then what sits in no client billing — overhead,
+  // Cover billings, purchases — and the Additional Works, which keep their own budgets. budgetCents = Direct + Indirect,
+  // null when there is none to compare with: no split, or a date filter (part of the cost against the whole budget).
+  // `missing` = client billings that have money but no split, Additional Works included — pfAllocationRemaining's rule.
+  // Owner accounts only: the caller builds it for no one else.
+  const TYPE_ORDER = ['mobilization', 'downpayment', 'progress', 'final'];
+  function pfBillingTable({ periods, payroll, expenses, overhead, allocationMap, folderId, childFolderIds, allTime } = {}) {
+    const whole = allTime !== false, map = allocationMap || {}, kids = new Set(childFolderIds || []);
+    const own = (periods || []).filter(p => p.folderId === folderId);
+    const extra = (periods || []).filter(p => kids.has(p.folderId));
+    const costs = { payroll, expenses, overhead };
+    const mine = pfFundBalances({ ...costs, periods: own, folderIds: new Set([folderId]) });
+    const theirs = pfFundBalances({ ...costs, periods: extra, folderIds: kids });
+    const charged = new Map(mine.rows.map(r => [r.id, r.chargedCents]));
+    const sum = (list, value) => list.reduce((s, x) => s + value(x), 0);
+    const splitOf = p => A.pcValidateAllocationPolicy(map[p.id]).valid
+      ? { directPct: Number(map[p.id].directPct), indirectPct: Number(map[p.id].indirectPct), targetMarginPct: Number(map[p.id].targetMarginPct) } : null;
+    const budgetOf = p => {
+      const b = pfPeriodBuckets(pfCents(p.monthlyBudget), splitOf(p));
+      return b ? b.directCents + b.indirectCents : null;
+    };
+    // status: pcAllocationStatus's bands, or 'none' (no budget), 'needs' (a billing), 'company' (paid), '' (nothing to say)
+    const row = (key, kind, count, spentCents, budget, status, more) => {
+      const budgetCents = whole ? budget : null;
+      const band = budgetCents > 0 ? A.pcAllocationStatus(spentCents, budgetCents) : null;
+      return { key, kind, period: null, count, split: null, budgetCents, spentCents,
+        leftCents: band ? budgetCents - spentCents : null, pct: band ? band.pct : null,
+        status: band ? band.key : status, ...more };
+    };
+
+    const month = p => { const m = MONTHS.indexOf(p.month); return m < 0 ? 12 : m; };
+    const kind = p => { const k = TYPE_ORDER.indexOf(p.fundingType); return k < 0 ? TYPE_ORDER.length : k; };
+    const rank = p => [Number(p.year) || 0, month(p), kind(p), Number(p.billingNumber) || 0, Number(p.partialNo) || 0];
+    const clients = own.filter(p => !isCover(p)).sort((a, b) => {
+      const x = rank(a), y = rank(b), i = x.findIndex((v, n) => v !== y[n]);
+      return i < 0 ? String(a.id).localeCompare(String(b.id)) : x[i] - y[i];
+    });
+    const covers = own.filter(isCover);
+    const loose = mine.notChargedBy;
+    const rows = clients.map(p => row(p.id, 'billing', 1, charged.get(p.id), budgetOf(p), whole ? 'none' : '', { period: p, split: splitOf(p) }));
+    rows.push(row('overhead', 'overhead', loose.overhead.rows, loose.overhead.cents, null, 'needs'),
+      row('cover', 'cover', covers.length, sum(covers, p => charged.get(p.id)), null, 'company'),
+      row('coverPurchases', 'coverPurchases', loose.cover.rows, loose.cover.cents, null, 'company'),
+      row('purchases', 'purchases', loose.purchases.rows, loose.purchases.cents, null, 'needs'));
+    const extraClients = extra.filter(p => !isCover(p));
+    const extraMissing = extraClients.some(p => pfCents(p.monthlyBudget) > 0 && !splitOf(p));
+    const extraBudget = extraMissing ? 0 : sum(extraClients, budgetOf);
+    rows.push(row('additionalWorks', 'additionalWorks', kids.size, theirs.spentCents, extraBudget > 0 ? extraBudget : null, ''));
+
+    const plan = pfAllocationRemaining({ periods: own.concat(extra), allocationMap: map, spentCents: 0, allTime: whole });
+    const splits = clients.map(splitOf);
+    const same = splits.length > 0 && splits.every(s => s && JSON.stringify(s) === JSON.stringify(splits[0]));
+    const hasSplit = splits.some(Boolean);
+    return {
+      rows: rows.filter(r => r.kind === 'billing' || r.spentCents !== 0 || r.budgetCents > 0),
+      billings: clients.length, hasBillings: own.length > 0, hasSplit, split: same ? splits[0] : null, missing: plan.missing,
+      directCents: plan.directCents, indirectCents: plan.indirectCents, reserveCents: plan.reserveCents,
+      overhead: { rows: loose.overhead.rows, cents: loose.overhead.cents },
+      budgetCents: whole && hasSplit && !plan.missing ? plan.directCents + plan.indirectCents : null,
+      spentCents: mine.spentCents + theirs.spentCents, allTime: whole
+    };
   }
 
   // Client billing periods of one project that share a billing number > 0.
@@ -379,6 +446,7 @@
     pfPeriodBuckets,
     pfAllocationRemaining,
     pfFundBalances,
+    pfBillingTable,
     pfDuplicateBillingNumbers,
     pfDuplicateText,
     pfNumberDownpayments,

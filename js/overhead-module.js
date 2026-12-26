@@ -553,7 +553,7 @@ function _ovhdRenderBreakdown(totals, grandTotal) {
         const pctStr = pct.toFixed(1);
         const color  = _ovhdCatColor(cat);
         return `
-        <div class="ovhd-bd-row" onclick="openCategoryDetail('${_esc(cat)}','${color}')" title="View ${_esc(cat)} details">
+        <div class="ovhd-bd-row" data-cat="${_esc(cat)}" onclick="openCategoryDetail(this.dataset.cat,'${color}')" title="View ${_esc(cat)} details">
             <div class="ovhd-bd-top">
                 <span class="ovhd-bd-name"><span class="ovhd-bd-dot" style="background:${color}"></span>${_esc(cat)}</span>
                 <span class="ovhd-bd-amt">${_fmtAmt(amt)}</span>

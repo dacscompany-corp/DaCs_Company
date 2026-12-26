@@ -833,8 +833,8 @@ async function test(name, fn) {
 
   await test('the buttons stay hidden from staff in Project Control', () => {
     const portal = read('js/portal-app.compiled.js');
-    assert.ok(/!_staff\(\) && rc\("button", \{ className: "lc2-rowbtn", title: "Receipt \/ Invoice"/.test(portal), 'receipt button');
-    assert.ok(/!_staff\(\) && rc\("div", \{ ref: soaRef/.test(portal), 'worker statement menu');
+    assert.ok(/!_staff\(\) && act\("Receipt", /.test(portal), 'receipt button');
+    assert.ok(/!_staff\(\) && moreOpen \? rc\("div", \{ className: "lbr-more"/.test(portal), 'worker statement menu');
   });
 
   await test('staff read no more than before: same tables, no photos, and Reports figures stay hidden', async () => {

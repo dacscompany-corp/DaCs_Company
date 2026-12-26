@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Year switch - prototype</title>
+<!-- THROWAWAY PROTOTYPE (19 Dec 2026). Made-up data only. Not wired to the database. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--green:#1A5C3A;--green-d:#134428;--green-soft:#E8F1EC;--bg:#F5F5F5;--line:#E5E5E5;--ink:#1C1C1E;--muted:#6C6C70;--red:#C0392B;--amber:#8A5A00;--amber-bg:#FFF4D6;--amber-line:#EED58A}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font-family:'Barlow',system-ui,sans-serif;color:var(--ink);font-size:15px;line-height:1.4}
+button,input,select{font-family:inherit;font-size:15px}
+header.top{background:#fff;border-bottom:1px solid var(--line);padding:10px 24px;display:flex;align-items:center;gap:14px;position:sticky;top:0;z-index:20;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;flex:none}
+.brand img{width:36px;height:36px;object-fit:contain;border:1px solid var(--line);border-radius:9px;padding:3px;background:#fff}
+.brand .mark{width:36px;height:36px;border-radius:9px;background:var(--green);color:#fff;display:grid;place-items:center;font-family:'Playfair Display',serif;font-weight:700;font-size:19px}
+.brand b{font-family:'Playfair Display',serif;font-size:18px;white-space:nowrap}
+nav.tabs{flex:1;display:flex;gap:2px;flex-wrap:wrap;min-width:0}
+nav.tabs button{padding:7px 12px;border:0;border-radius:999px;background:none;font-size:13.5px;font-weight:600;color:#3A3A3C;cursor:pointer;white-space:nowrap}
+nav.tabs button.on{background:var(--green);color:#fff}
+nav.tabs button:not(.on):hover{background:var(--bg)}
+.yr{position:relative;flex:none}
+.yr-btn{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1.5px solid var(--green);background:var(--green-soft);color:var(--green);font-weight:700;font-size:15.5px;cursor:pointer}
+.yr-btn.past{border-color:var(--amber-line);background:var(--amber-bg);color:var(--amber)}
+.yr-btn svg{width:17px;height:17px}
+.yr-menu{position:absolute;right:0;top:calc(100% + 6px);background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 16px 48px rgba(0,0,0,.14);padding:6px;width:250px;display:none}
+.yr-menu.open{display:block}
+.yr-menu .yopt{width:100%;display:flex;justify-content:space-between;align-items:center;padding:11px 12px;border:0;background:none;border-radius:8px;font-size:16px;font-weight:600;cursor:pointer;text-align:left;color:var(--ink)}
+.yr-menu .yopt:hover{background:var(--bg)}
+.yr-menu .yopt.sel{background:var(--green-soft);color:var(--green)}
+.yr-menu .yopt small{color:var(--muted);font-weight:500;font-size:13px}
+.yr-menu .hint{padding:9px 12px 5px;font-size:13px;color:var(--muted);border-top:1px solid var(--line);margin-top:4px;line-height:1.45}
+.pastbar{background:var(--amber-bg);border-bottom:1px solid var(--amber-line);color:#5C4200;padding:10px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14.5px}
+.pastbar b{color:var(--amber)}
+.pastbar button{margin-left:auto;border:1px solid var(--amber-line);background:#fff;color:var(--amber);font-weight:700;border-radius:999px;padding:6px 14px;cursor:pointer}
+main{max-width:1180px;margin:0 auto;padding:22px 24px 130px}
+.head{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.head .grow{flex:1;min-width:240px}
+h1{font-family:'Playfair Display',serif;font-size:30px;font-weight:600;margin:0;line-height:1.15}
+h1 .y{color:var(--green)}
+h1 .y.past{color:var(--amber)}
+.sub{color:var(--muted);margin-top:5px;line-height:1.5;max-width:760px}
+h2{font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px;font-weight:700}
+.btn{border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer}
+.btn-p{background:var(--green);color:#fff}
+.btn-p:hover{background:var(--green-d)}
+.btn-g{background:#fff;border:1px solid var(--line);color:var(--ink)}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
+.pcard{cursor:pointer;transition:box-shadow .15s,border-color .15s;display:flex;flex-direction:column;gap:10px}
+.pcard:hover{border-color:#cfd8d2;box-shadow:0 6px 22px rgba(0,0,0,.06)}
+.pcard .nm{font-weight:700;font-size:17px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tag{font-size:12px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--bg);color:#3A3A3C;white-space:nowrap}
+.tag.carry{background:var(--amber-bg);color:var(--amber);border:1px solid var(--amber-line)}
+.tag.open{background:var(--green-soft);color:var(--green)}
+.tag.done{background:#EEE;color:#555}
+.tag.new{background:#E3EEFB;color:#1F5BA8}
+.figs{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px}
+.fig .l{font-size:12.5px;color:var(--muted)}
+.fig .v{font-weight:700;font-size:16px}
+.fig .v.neg{color:var(--red)}
+.note{font-size:13.5px;color:var(--muted)}
+.note b{color:var(--ink)}
+.bar{height:6px;background:#EEE;border-radius:9px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--green)}
+.empty{background:#fff;border:1px dashed #D0D0CE;border-radius:16px;padding:36px 24px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font-size:17px;margin-bottom:6px}
+.empty button{margin-top:12px}
+.callout{border-radius:14px;padding:12px 16px;font-size:14.5px;display:flex;gap:10px;align-items:flex-start;line-height:1.5}
+.callout.amber{background:var(--amber-bg);border:1px solid var(--amber-line);color:#5C4200}
+.callout.green{background:var(--green-soft);border:1px solid #cfe3d7;color:#1F4A33}
+.callout a{color:inherit;font-weight:700;cursor:pointer;text-decoration:underline}
+.list{background:#fff;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.mhead{display:flex;justify-content:space-between;align-items:center;padding:11px 18px;background:#FAFAF8;border-bottom:1px solid var(--line);font-weight:700;cursor:pointer;gap:10px}
+.mhead .t{color:var(--muted);font-weight:600;font-size:14px}
+.row{display:flex;align-items:center;gap:12px;padding:11px 18px;border-bottom:1px solid #F0F0EE}
+.row:last-child{border-bottom:0}
+.row .d{width:92px;flex:none;color:var(--muted);font-size:14px}
+.row .w{flex:1;min-width:0}
+.row .w .a{font-weight:600}
+.row .w .b{font-size:13px;color:var(--muted)}
+.row .amt{font-weight:700;white-space:nowrap}
+.row .amt.in{color:var(--green)}
+.row .amt.out{color:var(--ink)}
+.row.bf{background:#FBF8EE}
+.row.justadded{animation:hl 2.4s ease}
+@keyframes hl{0%{background:#FFF1B8}100%{background:#fff}}
+.big{font-size:34px;font-weight:700;font-family:'Playfair Display',serif}
+.three{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.three .card h3{margin:0 0 4px;font-size:17px}
+.three .card ul{margin:8px 0 0;padding-left:18px;line-height:1.6}
+.rule{font-family:'Playfair Display',serif;font-size:24px;line-height:1.3;margin:2px 0 10px}
+.ex{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid #F0F0EE;font-size:14.5px;flex-wrap:wrap}
+.chip{font-size:12.5px;font-weight:700;padding:3px 9px;border-radius:999px;background:var(--green-soft);color:var(--green)}
+.chip.off{background:#F0F0EE;color:#999;text-decoration:line-through}
+/* pop-up */
+.scrim{position:fixed;inset:0;background:rgba(20,20,20,.38);display:none;align-items:center;justify-content:center;z-index:50;padding:16px}
+.scrim.open{display:flex}
+.pop{background:#fff;border-radius:18px;max-width:640px;width:100%;max-height:88vh;overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.25);animation:pop .18s ease}
+@keyframes pop{from{opacity:0;transform:translateY(12px) scale(.97)}to{opacity:1;transform:none}}
+.pop .ph{display:flex;align-items:center;gap:10px;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:1}
+.pop .ph h3{margin:0;font-size:19px;flex:1}
+.pop .x{border:0;background:var(--bg);width:34px;height:34px;border-radius:9px;cursor:pointer;font-size:18px}
+.pop .pb{padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px}
+.fld label{display:block;font-size:13px;font-weight:700;color:#3A3A3C;margin-bottom:5px}
+.fld input,.fld select{width:100%;padding:10px 12px;border:1px solid #D6D6D3;border-radius:10px;background:#fff}
+.fld .hint{font-size:13px;margin-top:5px;color:var(--muted)}
+.fld .hint.warn{color:var(--amber);font-weight:600}
+.ygroup{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.ygroup .yh{display:flex;justify-content:space-between;padding:9px 14px;background:#FAFAF8;font-weight:700;border-bottom:1px solid var(--line)}
+.ygroup .yh.cur{background:var(--green-soft);color:var(--green)}
+/* demo bar */
+.demo{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#1C1C1E;color:#fff;border-radius:16px;padding:10px 12px 10px 16px;display:flex;align-items:center;gap:10px;z-index:40;box-shadow:0 12px 40px rgba(0,0,0,.3);flex-wrap:wrap;justify-content:center;max-width:calc(100vw - 24px)}
+.demo .lb{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:#FFD66B;font-weight:700}
+.demo .lb2{font-size:13.5px;color:#ddd}
+.demo button{border:1px solid #444;background:#2C2C2E;color:#fff;border-radius:999px;padding:7px 12px;cursor:pointer;font-weight:600;font-size:13.5px}
+.demo button.on{background:#FFD66B;color:#1C1C1E;border-color:#FFD66B}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--green);color:#fff;padding:11px 18px;border-radius:12px;font-weight:600;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.2);display:none;max-width:calc(100vw - 32px);text-align:center}
+.toast.show{display:block;animation:tIn .2s ease}
+@keyframes tIn{from{opacity:0;transform:translate(-50%,8px)}to{opacity:1;transform:translate(-50%,0)}}
+@media (max-width:720px){
+  header.top{padding:10px 14px;gap:10px}
+  .brand b{display:none}
+  nav.tabs{order:3;flex-basis:100%;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+  .yr{margin-left:auto}
+  main{padding:16px 14px 150px}
+  h1{font-size:25px}
+  .pastbar{padding:10px 14px}
+  .row{padding:10px 14px}
+  .row .d{width:70px;font-size:13px}
+  .demo{bottom:8px;padding:8px 10px;gap:6px;border-radius:14px;flex-wrap:nowrap;border:2px solid #FFD66B}
+  .demo .lb,.demo .lb2{display:none}
+  .demo button{white-space:nowrap}
+  .demo button{padding:6px 10px;font-size:13px}
+  .toast{bottom:84px}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><img src="../../../assets/images/DACS-TRANSPARENT.png" alt="DAC's" onerror="this.outerHTML='<span class=&quot;mark&quot;>D</span>'"><b>DAC's Portal</b></div>
+  <nav class="tabs" id="tabs"></nav>
+  <div class="yr" id="yr"></div>
+</header>
+<div id="pastbar"></div>
+<main id="main"></main>
+
+<div class="scrim" id="scrim"><div class="pop" id="pop"></div></div>
+<div class="toast" id="toast"></div>
+<div class="demo" id="demo"></div>
+
+<script>
+/* ---------- helpers ---------- */
+const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const MONTH_FULL = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const yOf = d => +d.slice(0, 4);
+const pad = n => String(n).padStart(2, '0');
+const key = (y, m, d) => y + '-' + pad(m) + '-' + pad(d);
+const fmtD = d => { const p = d.split('-'); return (+p[2]) + ' ' + MON[+p[1] - 1] + ' ' + p[0]; };
+const fmtShort = d => { const p = d.split('-'); return (+p[2]) + ' ' + MON[+p[1] - 1]; };
+const peso = n => (n < 0 ? '-' : '') + '₱' + Math.round(Math.abs(n)).toLocaleString('en-PH');
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const dot = s => s.endsWith('.') ? s : s + '.';
+const sum = (a, f) => a.reduce((t, x) => t + f(x), 0);
+let seed = 7;
+const rnd = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+
+/* ---------- state ---------- */
+const TODAYS = [['2026-12-19', '19 Dec 2026'], ['2027-01-01', '1 Jan 2027'], ['2027-01-05', '5 Jan 2027']];
+const FIRST_YEAR = 2026;
+const S = { today: '2027-01-05', year: 2027, tab: 'how', menu: false, lastAdded: null };
+const thisYear = () => yOf(S.today);
+const isPast = () => S.year < thisYear();
+const yearsList = () => { const a = []; for (let y = thisYear(); y >= FIRST_YEAR; y--) a.push(y); return a; };
+
+/* THE one rule: a record shows in every year it was active.
+   start = when it began, end = when it finished (null = still going). */
+function shownIn(Y, start, end) {
+  if (start > S.today) return false;              // not happened yet
+  if (yOf(start) > Y) return false;               // began after this year
+  if (end && end <= S.today && yOf(end) < Y) return false; // finished before this year
+  return true;
+}
+const carried = (Y, start) => yOf(start) < Y;     // came along from an earlier year
+
+/* ---------- made-up data ---------- */
+const PROJECTS = [
+  { id: 'ld', name: 'Lakeview Duplex', sys: 'pc', started: '2026-06-10', finished: null, contract: 3800000, boq: 62, target: 2002600 },
+  { id: 'gr', name: 'Garden Row House', sys: 'pc', started: '2026-10-01', finished: null, contract: 1950000, boq: 35, target: 580000 },
+  { id: 'rc', name: 'Riverside Clinic Fit-out', sys: 'pm', started: '2026-08-01', finished: null, contract: 900000, target: 520000 },
+  { id: 'hg', name: 'Hilltop Garage', sys: 'pc', started: '2027-01-04', finished: null, contract: 650000, boq: 0, target: 0 },
+  { id: 'sr', name: 'Sample Residence', sys: 'pc', started: '2026-03-05', finished: '2026-11-20', contract: 2400000, boq: 100, target: 1968000 },
+  { id: 'ab', name: 'Acacia Bungalow', sys: 'pc', started: '2026-04-15', finished: '2026-09-30', contract: 1200000, boq: 100, target: 960000 },
+  { id: 'mw', name: 'Mango St. Warehouse', sys: 'pm', started: '2026-05-02', finished: '2026-10-15', contract: 700000, target: 610000 },
+];
+const P = Object.fromEntries(PROJECTS.map(p => [p.id, p]));
+const MATS = ['Cement 40kg × 60', 'Deformed bar 10mm × 120', 'Plywood ½" × 30', 'Hollow blocks × 800', 'Paint, white × 12 gal', 'Tiles 60×60 × 40 boxes', 'Electrical wire × 5 rolls', 'PVC pipe 2" × 24', 'Gravel × 6 cu.m', 'Roofing sheets × 40'];
+const EXP = [];
+PROJECTS.forEach(p => {
+  if (!p.target) return;
+  const end = p.finished || '2026-12-31';
+  const rows = [];
+  let y = yOf(p.started), m = +p.started.slice(5, 7);
+  while (key(y, m, 1) <= end) {
+    [8, 22].forEach(d => { const k = key(y, m, d); if (k >= p.started && k <= end) rows.push({ date: k, kind: d === 8 ? 'Material' : 'Labor' }); });
+    m++; if (m > 12) { m = 1; y++; }
+  }
+  const each = p.target / rows.length;
+  rows.forEach((r, i) => EXP.push({
+    id: 'e' + EXP.length, pid: p.id, date: r.date, kind: r.kind,
+    item: r.kind === 'Material' ? MATS[(i + p.id.length) % MATS.length] : 'Crew payroll, week ending ' + fmtShort(r.date),
+    amt: Math.round(each * (r.kind === 'Material' ? 1.2 : 0.8) * (0.85 + rnd() * 0.3) / 10) * 10
+  }));
+});
+[['ld', '2027-01-02', 'Material', 'Tiles 60×60 × 20 boxes', 38400], ['gr', '2027-01-03', 'Labor', 'Crew payroll, week ending 2 Jan', 46200],
+ ['rc', '2027-01-05', 'Material', 'Gypsum board × 40', 21600], ['hg', '2027-01-05', 'Material', 'Hollow blocks × 600', 18500],
+ ['ld', '2027-01-08', 'Labor', 'Crew payroll, week ending 8 Jan', 51800]]
+  .forEach(([pid, date, kind, item, amt]) => EXP.push({ id: 'e' + EXP.length, pid, date, kind, item, amt }));
+
+const ATT = [];
+(function () {
+  let i = 0;
+  for (let t = new Date(2026, 2, 2); t <= new Date(2027, 0, 31); t.setDate(t.getDate() + 1)) {
+    const k = key(t.getFullYear(), t.getMonth() + 1, t.getDate());
+    if (t.getDay() === 0 || k === '2026-12-25' || k === '2027-01-01') continue;
+    ATT.push({ date: k, dow: DOW[t.getDay()], workers: 7 + ((i * 7) % 9), sites: 2 + (i % 3) });
+    i++;
+  }
+})();
+
+const REQS = [
+  { no: 'R-0120', pid: 'sr', date: '2026-11-05', what: 'Paint, white × 12 gal · Rollers × 6', bought: '2026-11-07', status: 'Bought' },
+  { no: 'R-0133', pid: 'ld', date: '2026-11-28', what: 'Deformed bar 12mm × 90', bought: '2026-12-01', status: 'Bought' },
+  { no: 'R-0141', pid: 'gr', date: '2026-12-10', what: 'Cement 40kg × 40 · Sand × 3 cu.m', bought: '2026-12-12', status: 'Bought' },
+  { no: 'R-0147', pid: 'ld', date: '2026-12-16', what: 'Tiles 60×60 × 60 boxes', bought: null, status: 'Not bought yet' },
+  { no: 'R-0149', pid: 'gr', date: '2026-12-18', what: 'Deformed bar 12mm × 80', bought: null, status: '50 of 80 bought' },
+  { no: 'R-0150', pid: 'rc', date: '2027-01-03', what: 'Gypsum board × 40', bought: '2027-01-05', status: 'Bought' },
+  { no: 'R-0151', pid: 'hg', date: '2027-01-05', what: 'Hollow blocks × 1,200', bought: null, status: 'Not bought yet' },
+];
+
+const CASH = [
+  { date: '2026-11-28', what: 'Money in from the owner', amt: 20000 },
+  { date: '2026-12-02', what: 'Paid supplier: cement and sand (Garden Row House)', amt: -6450 },
+  { date: '2026-12-09', what: 'Paid labor: helper, 2 days (Lakeview Duplex)', amt: -3200 },
+  { date: '2026-12-15', what: 'Money in from the owner', amt: 10000 },
+  { date: '2026-12-17', what: 'Paid overhead: site water and power', amt: -1900 },
+  { date: '2027-01-03', what: 'Paid supplier: gypsum screws (Riverside Clinic)', amt: -2350 },
+  { date: '2027-01-05', what: 'Money in from the owner', amt: 5000 },
+];
+
+const ADV = [
+  { who: 'Juan D.', pid: 'ld', date: '2026-10-05', amt: 8000, pays: [['2026-11-14', 2400], ['2026-12-12', 2400], ['2027-01-09', 1600]] },
+  { who: 'Pedro S.', pid: 'mw', date: '2026-08-01', amt: 5000, pays: [['2026-08-29', 2500], ['2026-09-26', 2500]] },
+  { who: 'Ramon T.', pid: 'gr', date: '2027-01-04', amt: 3000, pays: [] },
+];
+
+const WORKERS = [['Juan D.', 'Mason', 'Team Lakeview'], ['Pedro S.', 'Carpenter', 'Team Lakeview'], ['Ramon T.', 'Helper', 'Team Garden'],
+  ['Carlo M.', 'Team leader', 'Team Garden'], ['Nestor B.', 'Electrician', 'Team Riverside'], ['Andres V.', 'Painter', 'Team Riverside'],
+  ['Office staff 1', 'Staff', 'Office'], ['Site supervisor 1', 'Supervisor', 'Lakeview Duplex']];
+
+/* ---------- derived ---------- */
+const spentOf = pid => sum(EXP.filter(e => e.pid === pid && e.date <= S.today), e => e.amt);
+const spentIn = (pid, Y) => sum(EXP.filter(e => e.pid === pid && e.date <= S.today && yOf(e.date) === Y), e => e.amt);
+const advEnd = a => { let bal = a.amt; for (const [d, x] of a.pays) { if (d > S.today) break; bal -= x; if (bal <= 0) return d; } return null; };
+const advBal = a => a.amt - sum(a.pays.filter(([d]) => d <= S.today), ([, x]) => x);
+
+/* ---------- icons ---------- */
+const ICAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+const ICHEV = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+
+/* ---------- header ---------- */
+const TABS = [['how', 'How it works'], ['proj', 'Projects'], ['exp', 'Expenses'], ['att', 'Attendance'], ['req', 'Requests'], ['cash', 'Petty cash'], ['adv', 'Cash advances'], ['wk', 'Workers']];
+function renderHeader() {
+  document.getElementById('tabs').innerHTML = TABS.map(([id, l]) => `<button class="${S.tab === id ? 'on' : ''}" onclick="go('${id}')">${l}</button>`).join('');
+  const ys = yearsList();
+  const hint = thisYear() === FIRST_YEAR
+    ? `2027 shows up here on <b>1 January 2027</b>. Nothing is deleted. Every year stays one tap away.`
+    : `Every past year stays here for good. Nothing is deleted, and late entries are still allowed.`;
+  document.getElementById('yr').innerHTML = `
+    <button class="yr-btn ${isPast() ? 'past' : ''}" onclick="toggleMenu(event)" title="Change year">${ICAL}<span>${S.year}</span>${ICHEV}</button>
+    <div class="yr-menu ${S.menu ? 'open' : ''}" onclick="event.stopPropagation()">
+      ${ys.map(y => `<button class="yopt ${y === S.year ? 'sel' : ''}" onclick="pickYear(${y})"><span>${y}</span><small>${y === thisYear() ? 'This year' : 'Past year'}</small></button>`).join('')}
+      <div class="hint">${hint}</div>
+    </div>`;
+  document.getElementById('pastbar').innerHTML = isPast()
+    ? `<div class="pastbar"><span>You're looking at <b>${S.year}</b>, a past year. You can still add or fix ${S.year} records, and they stay in ${S.year}.</span><button onclick="pickYear(${thisYear()})">Back to ${thisYear()}</button></div>`
+    : '';
+}
+function toggleMenu(ev) { ev.stopPropagation(); S.menu = !S.menu; renderHeader(); }
+document.addEventListener('click', () => { if (S.menu) { S.menu = false; renderHeader(); } });
+function pickYear(y) { S.year = y; S.menu = false; render(); }
+function go(t) { S.tab = t; S.menu = false; render(); window.scrollTo(0, 0); }
+
+const yearTitle = (txt) => `${txt} <span class="y ${isPast() ? 'past' : ''}">· ${S.year}</span>`;
+const head = (title, sub, right = '') => `<div class="head"><div class="grow"><h1>${title}</h1><div class="sub">${sub}</div></div>${right}</div>`;
+
+/* ---------- screens ---------- */
+function vHow() {
+  return head('How the year switch works', 'On 1 January the office screens start on the new year. Older years are one tap away on the year button at the top right, and <b>nothing is ever deleted</b>.') + `
+  <div class="card" style="margin-bottom:14px">
+    <div class="note" style="text-transform:uppercase;letter-spacing:.06em;font-weight:700">The one rule</div>
+    <div class="rule">Everything shows in every year it was active.</div>
+    <div class="ex"><span style="min-width:250px">Expense dated <b>28 Dec 2026</b></span><span class="chip">2026</span><span class="chip off">2027</span></div>
+    <div class="ex"><span style="min-width:250px">House built <b>Oct 2026 to Mar 2027</b></span><span class="chip">2026</span><span class="chip">2027</span><span class="note">whole story in both</span></div>
+    <div class="ex"><span style="min-width:250px">House <b>finished Nov 2026</b></span><span class="chip">2026</span><span class="chip off">2027</span></div>
+    <div class="ex"><span style="min-width:250px">Worker still owes <b>₱1,600</b> from a 2026 advance</span><span class="chip">2026</span><span class="chip">2027</span><span class="note">until it's paid back</span></div>
+  </div>
+  <div class="three">
+    <div class="card"><h3>Starts empty each year</h3><div class="note">Each record belongs to the year of its own date.</div>
+      <ul><li>Expenses, payroll, overhead</li><li>Attendance, hours, weekly reports, weekly bonus</li><li>Daily site reports</li><li>Purchases, petty cash entries</li><li>Invoices, receipts, appointments, feedback</li></ul></div>
+    <div class="card"><h3>Follows you while unfinished</h3><div class="note">Comes along into the new year with its <b>whole story</b>.</div>
+      <ul><li>Projects not yet completed</li><li>Pakyaw / labor contracts not fully paid</li><li>Stock on hand, tools workers hold</li><li>Petty cash left, cash advances, warranty fund</li><li>Requests not bought, quotations not decided, payments not yet paid, Work Plan tasks not done</li></ul></div>
+    <div class="card"><h3>Same in every year</h3><div class="note">People and setup don't change with the year.</div>
+      <ul><li>Users, workers, teams, clients</li><li>Catalogue, supplier price lists</li><li>Sites &amp; schedule, settings</li></ul></div>
+  </div>
+  <div class="callout green" style="margin-top:14px"><span>✎</span><span><b>Late entries are fine.</b> Found a 28 December receipt on 5 January? Switch to 2026 and add it. It stays in 2026. Nothing is locked.</span></div>
+  <div class="callout amber" style="margin-top:10px"><span>★</span><span><b>Try it:</b> the black bar at the bottom pretends a different "today". Pick <b>1 Jan 2027</b> to see the fresh start, then open <a onclick="go('exp')">Expenses</a> and <a onclick="go('proj')">Projects</a>.</span></div>`;
+}
+
+function vProj() {
+  const Y = S.year;
+  const shown = PROJECTS.filter(p => shownIn(Y, p.started, p.finished));
+  const left = PROJECTS.filter(p => p.started <= S.today && !shownIn(Y, p.started, p.finished) && p.finished && yOf(p.finished) < Y);
+  const cards = shown.map(p => {
+    const spent = spentOf(p.id), inY = spentIn(p.id, Y);
+    const isCarry = carried(Y, p.started), open = !p.finished || p.finished > S.today;
+    let figs;
+    if (p.sys === 'pc') {
+      const est = p.boq ? p.boq / 100 * p.contract - spent : null;
+      figs = `<div class="fig"><div class="l">Contract</div><div class="v">${peso(p.contract)}</div></div>
+        <div class="fig"><div class="l">Spent (whole project)</div><div class="v">${peso(spent)}</div></div>
+        <div class="fig"><div class="l">BOQ done</div><div class="v">${p.boq}%</div></div>
+        <div class="fig"><div class="l">Profit Estimate</div><div class="v ${est < 0 ? 'neg' : ''}">${est == null ? 'No BOQ progress yet' : peso(est)}</div></div>`;
+    } else {
+      figs = `<div class="fig"><div class="l">Budget</div><div class="v">${peso(p.contract)}</div></div>
+        <div class="fig"><div class="l">Spent (whole project)</div><div class="v">${peso(spent)}</div></div>`;
+    }
+    return `<div class="card pcard" onclick="openProject('${p.id}')">
+      <div class="nm">${esc(p.name)}</div>
+      <div class="tags"><span class="tag">${p.sys === 'pc' ? 'Project Control' : 'Project Management'}</span>
+        ${open ? '<span class="tag open">Still being built</span>' : `<span class="tag done">Finished ${fmtD(p.finished)}</span>`}
+        ${isCarry ? `<span class="tag carry">From ${yOf(p.started)}</span>` : ''}
+        ${!isCarry && yOf(p.started) === thisYear() && Y === thisYear() && thisYear() > FIRST_YEAR ? '<span class="tag new">New this year</span>' : ''}</div>
+      <div class="figs">${figs}</div>
+      ${p.sys === 'pc' ? `<div class="bar"><i style="width:${p.boq}%"></i></div>` : ''}
+      ${isCarry ? `<div class="note">${inY ? `<b>${peso(inY)}</b> of the spending is from ${Y}.` : `Nothing spent yet in ${Y}.`} Started ${fmtD(p.started)}.</div>` : `<div class="note">Started ${fmtD(p.started)}.</div>`}
+    </div>`;
+  }).join('');
+  return head(yearTitle('Projects'), `Projects active in ${Y}. Unfinished projects come along into the new year with <b>their whole story</b>, so profit stays right.`) +
+    (shown.length ? `<div class="grid">${cards}</div>` : `<div class="empty"><b>No projects in ${Y} yet</b>Projects you start this year will show here.</div>`) +
+    (left.length ? `<div class="callout amber" style="margin-top:16px"><span>↩</span><span><b>Finished in ${Y - 1}:</b> ${dot(left.map(p => esc(p.name)).join(', '))} They stay in ${Y - 1}. <a onclick="pickYear(${Y - 1})">Switch to ${Y - 1}</a> to see them.</span></div>` : '');
+}
+
+function openProject(id) {
+  const p = P[id];
+  const rows = EXP.filter(e => e.pid === id && e.date <= S.today).sort((a, b) => b.date.localeCompare(a.date));
+  const ys = [...new Set(rows.map(r => yOf(r.date)))];
+  const groups = ys.map(y => {
+    const rs = rows.filter(r => yOf(r.date) === y);
+    return `<div class="ygroup"><div class="yh ${y === S.year ? 'cur' : ''}"><span>${y}${y === S.year ? ' · the year you picked' : ''}</span><span>${peso(sum(rs, r => r.amt))}</span></div>
+      ${rs.slice(0, 6).map(r => `<div class="row"><div class="d">${fmtShort(r.date)}</div><div class="w"><div class="a">${esc(r.item)}</div><div class="b">${r.kind}</div></div><div class="amt">${peso(r.amt)}</div></div>`).join('')}
+      ${rs.length > 6 ? `<div class="row"><div class="note">+ ${rs.length - 6} more in ${y}</div></div>` : ''}</div>`;
+  }).join('');
+  const open = !p.finished || p.finished > S.today;
+  showPop(esc(p.name), `
+    <div class="figs">
+      <div class="fig"><div class="l">${p.sys === 'pc' ? 'Contract' : 'Budget'}</div><div class="v">${peso(p.contract)}</div></div>
+      <div class="fig"><div class="l">Spent, whole project</div><div class="v">${peso(spentOf(id))}</div></div>
+    </div>
+    <div class="callout ${open ? 'green' : 'amber'}"><span>${open ? '→' : '✓'}</span><span>${open
+      ? `Still being built, so it shows in <b>every year it's open</b> with its whole story. Costs are grouped by year below.`
+      : `Finished ${fmtD(p.finished)}. It stays in ${yOf(p.finished)}${yOf(p.started) < yOf(p.finished) ? ' (and the years before)' : ''}.`}</span></div>
+    ${groups || '<div class="empty"><b>No costs yet</b></div>'}`);
+}
+
+function vExp() {
+  const Y = S.year;
+  const rows = EXP.filter(e => yOf(e.date) === Y && e.date <= S.today).sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+  const months = [...new Set(rows.map(r => r.date.slice(0, 7)))];
+  const addBtn = `<button class="btn btn-p" onclick="openAdd()">+ Add expense</button>`;
+  let body;
+  if (!rows.length) {
+    body = `<div class="empty"><b>No expenses in ${Y} yet</b>${Y === thisYear() && Y > FIRST_YEAR ? `A fresh start. ${Y - 1}'s expenses are all still there.<br><button class="btn btn-g" onclick="pickYear(${Y - 1})">See ${Y - 1}</button>` : 'Expenses you add will show here.'}</div>`;
+  } else {
+    body = `<div class="list">` + months.map((m, i) => {
+      const rs = rows.filter(r => r.date.startsWith(m));
+      const [yy, mm] = m.split('-');
+      return `<div class="mhead"><span>${MONTH_FULL[+mm - 1]} ${yy}</span><span class="t">${rs.length} ${rs.length === 1 ? 'entry' : 'entries'} · ${peso(sum(rs, r => r.amt))}</span></div>` +
+        (i < 2 ? rs.map(r => `<div class="row ${S.lastAdded === r.id ? 'justadded' : ''}"><div class="d">${fmtShort(r.date)}</div><div class="w"><div class="a">${esc(r.item)}</div><div class="b">${esc(P[r.pid].name)} · ${r.kind}</div></div><div class="amt">${peso(r.amt)}</div></div>`).join('')
+          : `<div class="row"><div class="note">${rs.length} entries, folded to keep the prototype short</div></div>`);
+    }).join('') + `</div>`;
+  }
+  const total = sum(rows, r => r.amt);
+  return head(yearTitle('Expenses'), `Every material and labor cost <b>dated in ${Y}</b>.${rows.length ? ` ${isPast() ? 'Total for ' + Y : 'Total so far'}: <b>${peso(total)}</b>.` : ''}`, addBtn) + body;
+}
+
+function openAdd() {
+  const Y = S.year;
+  const def = Y === thisYear() ? S.today : Y + '-12-31';
+  const projs = PROJECTS.filter(p => shownIn(Y, p.started, p.finished));
+  showPop('Add expense', `
+    ${isPast() ? `<div class="callout amber"><span>✎</span><span>You're adding to <b>${Y}</b>. The date starts on the last day of ${Y}. Change it to the date on the receipt.</span></div>` : ''}
+    <div class="fld"><label>Date on the receipt</label><input type="date" id="fDate" value="${def}" oninput="dateHint()"><div class="hint" id="fHint"></div></div>
+    <div class="fld"><label>Project</label><select id="fProj">${projs.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select></div>
+    <div class="fld"><label>What was bought</label><input id="fItem" value="Hardware: nails and tie wire"></div>
+    <div class="fld"><label>Amount (₱)</label><input id="fAmt" type="number" min="1" value="1850"></div>
+    <div style="display:flex;gap:10px;justify-content:flex-end"><button class="btn btn-g" onclick="closePop()">Cancel</button><button class="btn btn-p" onclick="saveAdd()">Save</button></div>`);
+  dateHint();
+}
+function dateHint() {
+  const d = document.getElementById('fDate').value, h = document.getElementById('fHint');
+  if (!d) { h.className = 'hint warn'; h.textContent = 'Pick the date on the receipt.'; return; }
+  const y = yOf(d);
+  if (y !== S.year) { h.className = 'hint warn'; h.textContent = `This date is in ${y}, so it will show under ${y}, not ${S.year}.`; }
+  else { h.className = 'hint'; h.textContent = `Shows under ${y}.`; }
+}
+function saveAdd() {
+  const d = document.getElementById('fDate').value, pid = document.getElementById('fProj').value;
+  const item = document.getElementById('fItem').value.trim(), amt = +document.getElementById('fAmt').value;
+  if (!d || !item || !(amt > 0)) { toast('Fill in the date, what was bought and an amount above zero.', true); return; }
+  if (d > S.today) { toast('That date is after "today" in this prototype. Pick an earlier one.', true); return; }
+  const e = { id: 'e' + EXP.length, pid, date: d, kind: 'Material', item, amt };
+  EXP.push(e); S.lastAdded = e.id; closePop();
+  const y = yOf(d);
+  if (y !== S.year) toast(`Saved. It's dated ${fmtD(d)}, so it's under ${y}.`);
+  else toast(`Saved under ${y}${y < thisYear() ? ', a late entry. ' + P[pid].name + "'s total went up too." : '.'}`);
+  render();
+}
+
+function vAtt() {
+  const Y = S.year;
+  const days = ATT.filter(a => yOf(a.date) === Y && a.date <= S.today).sort((a, b) => b.date.localeCompare(a.date));
+  if (!days.length) return head(yearTitle('Attendance'), `Days on site in ${Y}.`) +
+    `<div class="empty"><b>No attendance in ${Y} yet</b>${Y > FIRST_YEAR ? `The first Time In of ${Y} will show here. ${Y - 1} is all still there.<br><button class="btn btn-g" onclick="pickYear(${Y - 1})">See ${Y - 1}</button>` : ''}</div>`;
+  const months = [...new Set(days.map(d => d.date.slice(0, 7)))];
+  return head(yearTitle('Attendance'), `Days on site in ${Y}: <b>${days.length} days</b>, ${sum(days, d => d.workers)} worker-days.`) +
+    `<div class="list">` + months.map((m, i) => {
+      const ds = days.filter(d => d.date.startsWith(m)); const [yy, mm] = m.split('-');
+      return `<div class="mhead"><span>${MONTH_FULL[+mm - 1]} ${yy}</span><span class="t">${ds.length} days · ${sum(ds, d => d.workers)} worker-days</span></div>` +
+        (i === 0 ? ds.map(d => `<div class="row"><div class="d">${d.dow} ${fmtShort(d.date)}</div><div class="w"><div class="a">${d.workers} workers timed in</div><div class="b">${d.sites} sites</div></div></div>`).join('') : '');
+    }).join('') + `</div>`;
+}
+
+function vReq() {
+  const Y = S.year;
+  const shown = REQS.filter(r => shownIn(Y, r.date, r.bought)).sort((a, b) => b.date.localeCompare(a.date));
+  const waiting = shown.filter(r => !r.bought || r.bought > S.today), done = shown.filter(r => r.bought && r.bought <= S.today);
+  const row = r => `<div class="row"><div class="d">${r.no}</div><div class="w"><div class="a">${esc(r.what)}</div><div class="b">${esc(P[r.pid].name)} · asked ${fmtD(r.date)}${r.bought && r.bought <= S.today ? ' · bought ' + fmtD(r.bought) : ''}</div></div>
+    <div class="tags">${carried(Y, r.date) ? `<span class="tag carry">From ${yOf(r.date)}</span>` : ''}<span class="tag ${r.bought && r.bought <= S.today ? 'done' : 'open'}">${r.bought && r.bought <= S.today ? 'Bought' : r.status}</span></div></div>`;
+  return head(yearTitle('Requests'), `Requests asked in ${Y}, plus older ones <b>still not fully bought</b>. They follow you until they're done.`) +
+    `<h2>Still waiting · ${waiting.length}</h2>` + (waiting.length ? `<div class="list">${waiting.map(row).join('')}</div>` : `<div class="empty"><b>Nothing waiting</b></div>`) +
+    `<h2>Bought · ${done.length}</h2>` + (done.length ? `<div class="list">${done.map(row).join('')}</div>` : `<div class="empty"><b>Nothing bought in ${Y} yet</b></div>`);
+}
+
+function vCash() {
+  const Y = S.year, start = Y + '-01-01';
+  const before = CASH.filter(c => c.date < start && c.date <= S.today), inY = CASH.filter(c => yOf(c.date) === Y && c.date <= S.today);
+  const bf = sum(before, c => c.amt), endBal = bf + sum(inY, c => c.amt);
+  const closing = Y < thisYear() ? `Left at the end of ${Y}` : 'Left now';
+  return head(yearTitle('Petty cash'), `Money in and out in ${Y}. The balance <b>carries over</b> from the year before, because the cash is still really there.`) +
+    `<div class="card" style="margin-bottom:14px;display:flex;align-items:center;gap:18px;flex-wrap:wrap"><div><div class="note">${closing}</div><div class="big">${peso(endBal)}</div></div>
+      ${before.length ? `<div class="note">Brought forward from ${Y - 1}: <b>${peso(bf)}</b></div>` : ''}</div>
+    <div class="list">${before.length ? `<div class="row bf"><div class="d">1 Jan</div><div class="w"><div class="a">Brought forward from ${Y - 1}</div><div class="b">What was left on 31 Dec ${Y - 1}</div></div><div class="amt">${peso(bf)}</div></div>` : ''}
+      ${inY.map(c => `<div class="row"><div class="d">${fmtShort(c.date)}</div><div class="w"><div class="a">${esc(c.what)}</div></div><div class="amt ${c.amt > 0 ? 'in' : 'out'}">${c.amt > 0 ? '+' : ''}${peso(c.amt)}</div></div>`).join('')}
+      ${!inY.length ? `<div class="row"><div class="note">No petty cash entries in ${Y} yet.</div></div>` : ''}</div>`;
+}
+
+function vAdv() {
+  const Y = S.year;
+  const shown = ADV.filter(a => shownIn(Y, a.date, advEnd(a)));
+  const gone = ADV.filter(a => a.date <= S.today && !shownIn(Y, a.date, advEnd(a)) && yOf(a.date) < Y);
+  const cards = shown.map(a => {
+    const bal = advBal(a), end = advEnd(a), pays = a.pays.filter(([d]) => d <= S.today);
+    return `<div class="card" style="display:flex;flex-direction:column;gap:10px">
+      <div class="nm" style="font-weight:700;font-size:17px">${esc(a.who)}</div>
+      <div class="tags">${carried(Y, a.date) ? `<span class="tag carry">From ${yOf(a.date)}</span>` : ''}${end ? `<span class="tag done">Paid back ${fmtD(end)}</span>` : `<span class="tag open">Still owes</span>`}</div>
+      <div class="figs"><div class="fig"><div class="l">Advanced ${fmtD(a.date)}</div><div class="v">${peso(a.amt)}</div></div><div class="fig"><div class="l">Balance</div><div class="v">${peso(bal)}</div></div></div>
+      <div class="note">${pays.length ? 'Paid back: ' + pays.map(([d, x]) => `${peso(x)} on ${fmtShort(d)}${yOf(d) !== Y ? ' ' + yOf(d) : ''}`).join(', ') : 'No repayments yet.'}</div></div>`;
+  }).join('');
+  return head(yearTitle('Cash advances'), `Advances still being paid back come along into the new year, so <b>a balance never disappears</b> on 1 January.`) +
+    (shown.length ? `<div class="grid">${cards}</div>` : `<div class="empty"><b>No cash advances in ${Y}</b></div>`) +
+    (gone.length ? `<div class="callout amber" style="margin-top:16px"><span>↩</span><span><b>Fully paid back in ${Y - 1}:</b> ${dot(gone.map(a => esc(a.who)).join(', '))} <a onclick="pickYear(${Y - 1})">Switch to ${Y - 1}</a> to see them.</span></div>` : '');
+}
+
+function vWk() {
+  return head('Workers', 'People and setup <b>don\'t change with the year</b>, so this list looks the same whichever year you pick.') +
+    `<div class="callout green" style="margin-bottom:14px"><span>=</span><span>The year button has no effect here. You picked <b>${S.year}</b>, and the list is the same as in any other year.</span></div>
+    <div class="list">${WORKERS.map(([n, r, t]) => `<div class="row"><div class="w"><div class="a">${esc(n)}</div><div class="b">${esc(r)} · ${esc(t)}</div></div></div>`).join('')}</div>`;
+}
+
+/* ---------- pop-up, toast, demo bar ---------- */
+function showPop(title, html) {
+  document.getElementById('pop').innerHTML = `<div class="ph"><h3>${title}</h3><button class="x" onclick="closePop()" aria-label="Close">×</button></div><div class="pb">${html}</div>`;
+  document.getElementById('scrim').classList.add('open');
+}
+function closePop() { document.getElementById('scrim').classList.remove('open'); }
+document.getElementById('scrim').addEventListener('click', e => { if (e.target.id === 'scrim') closePop(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { closePop(); if (S.menu) { S.menu = false; renderHeader(); } } });
+let tt;
+function toast(msg, bad) { const t = document.getElementById('toast'); t.textContent = msg; t.style.background = bad ? 'var(--red)' : 'var(--green)'; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 3600); }
+function setToday(d) {
+  S.today = d; S.year = thisYear(); S.menu = false; S.lastAdded = null; render();
+  toast(`Pretending today is ${fmtD(d)}. The screens open on ${S.year}.`);
+}
+function renderDemo() {
+  document.getElementById('demo').innerHTML = `<span class="lb">Prototype only</span><span class="lb2">Pretend today is</span>` +
+    TODAYS.map(([d, l]) => `<button class="${S.today === d ? 'on' : ''}" onclick="setToday('${d}')">${l}</button>`).join('');
+}
+
+function render() {
+  renderHeader(); renderDemo();
+  const V = { how: vHow, proj: vProj, exp: vExp, att: vAtt, req: vReq, cash: vCash, adv: vAdv, wk: vWk };
+  document.getElementById('main').innerHTML = V[S.tab]();
+}
+render();
+</script>
+</body>
+</html>

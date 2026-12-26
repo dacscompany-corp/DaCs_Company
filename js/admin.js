@@ -7,7 +7,6 @@ let currentView     = 'dashboard';
 let appointments = [];
 let currentAppointment = null;
 let _pendingFeedbackCount       = 0;
-window._pendingPaymentCount     = 0;
 window._newClientsCount         = 0;
 
 // Initialize
@@ -552,8 +551,7 @@ function showDashboard() {
     if (typeof initExpensesModule === 'function') initExpensesModule();
     if (typeof loadProjects === 'function') loadProjects();
 
-    // Eagerly update payment requests + feedback + new clients badges on load
-    _syncPaymentBadge();
+    // Eagerly update feedback + new clients badges on load
     _syncFeedbackBadgeEager();
     setTimeout(() => {
         if (typeof window.syncNewClientsBadgeEager === 'function') window.syncNewClientsBadgeEager();
@@ -579,9 +577,9 @@ function showDashboard() {
         });
 }
 
-// Update Billing & Reports group badge = payment requests + new clients
+// Update Billing & Reports group badge = new clients
 function _syncBillingGroupBadge() {
-    const total = (window._pendingPaymentCount || 0) + (window._newClientsCount || 0);
+    const total = window._newClientsCount || 0;
     const groupBadge = document.getElementById('pr-group-badge');
     if (!groupBadge) return;
     if (total > 0) { groupBadge.textContent = total; groupBadge.style.display = 'inline-flex'; }
@@ -616,30 +614,6 @@ function _syncFeedbackBadgeEager() {
     db.collection('testimonials').get().then(snap => {
         const count = snap.docs.filter(d => (d.data().status || 'pending') === 'pending').length;
         _syncFeedbackBadge(count);
-    }).catch(() => {});
-}
-
-// Eagerly fetch payment request pending count and update nav badges
-function _syncPaymentBadge() {
-    const user = firebase.auth().currentUser;
-    if (!user) return;
-    db.collection('users').doc(user.uid).get().then(doc => {
-        const ownerUid = (doc.exists && doc.data().role === 'staff' && doc.data().ownerUid)
-            ? doc.data().ownerUid : user.uid;
-        return db.collection('paymentRequests')
-            .where('ownerUid', '==', ownerUid)
-            .get();
-    }).then(snap => {
-        window._pendingPaymentCount = snap.docs.filter(d => {
-            const s = d.data().status;
-            return s === 'submitted' || s === 'partial_pending';
-        }).length;
-        const badge = document.getElementById('pr-admin-badge');
-        if (badge) {
-            if (_pendingPaymentCount > 0) { badge.textContent = _pendingPaymentCount; badge.style.display = 'inline-flex'; }
-            else { badge.style.display = 'none'; }
-        }
-        _syncBillingGroupBadge();
     }).catch(() => {});
 }
 
@@ -850,8 +824,6 @@ function switchView(view) {
         pmCashAdvances:   'Cash Advances',
         boqBuilder:       'Accomplishment Report',
         clientAccounts:   'Client Accounts',
-        paymentRequests:  'Payment Requests',
-        invoices:         'Invoice Receipt',
         consBatch:        'Current Batch',
         consUrgent:       'Urgent Requests',
         consBatchHistory: 'Batch History',
@@ -2298,11 +2270,10 @@ const PRIMARY_NAV = [
         // whether the client paid them back. Tracking only; owner-only (0041).
         { view: 'reimbursements', label: 'Reimbursement', icon: 'hand-coins' },
         // Merged from the former standalone "Billing & Reports" module — these
-        // are the full editors (create/edit BOQ, payments, invoices), not copies.
+        // are the full editors, not copies. Its Payment Requests and Invoice
+        // Receipt screens were removed on 25 Dec 2026 (owner).
         { view: 'boqBuilder',      label: 'Accomplishment',   icon: 'file-spreadsheet' },
         { view: 'clientAccounts',  label: 'Clients',          icon: 'user-circle' },
-        { view: 'paymentRequests', label: 'Payment Requests', icon: 'credit-card' },
-        { view: 'invoices',        label: 'Invoice Receipt',  icon: 'receipt-text' },
       ]
     },
     { id: 'pm', label: 'Project Management', sub: 'Projects', defaultView: 'pmProjects',

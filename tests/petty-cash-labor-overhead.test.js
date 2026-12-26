@@ -319,7 +319,9 @@ test('Project Control: one tag helper, carried on labor rows and overhead rows',
 });
 
 test('Project Control: the Labor list and the Overhead tab show the tag', () => {
-  const payRows = APP.slice(APP.indexOf('const payRows = (list, agreed, paidTotal, daily) =>'), APP.indexOf('const payRows = (list, agreed, paidTotal, daily) =>') + 1600);
+  const at = APP.indexOf('const payRow = (p, left) =>');
+  ok(at > 0, 'SLICE NOT FOUND: payRow in LaborDrill');
+  const payRows = APP.slice(at, at + 1600);
   ok(/p\.pettyCashBy \? rc\("span", \{ className: "lc2-mile lc2-petty", title: "Paid from a staff buyer's petty cash" \}, _pcTag\(p\.pettyCashBy\)\) : null/.test(payRows), 'labor');
   ok(/x\.pettyCashBy \? h\("span", \{ className: "lc2-mile lc2-petty", title: "Paid from a staff buyer's petty cash", style: \{ marginLeft: 6 \} \}, _pcTag\(x\.pettyCashBy\)\) : null/.test(APP), 'overhead');
 });

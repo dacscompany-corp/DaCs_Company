@@ -2,6 +2,10 @@
 
 Date: 19 Dec 2026 · Status: **approved by the owner, 19 Dec 2026** · Plan: `docs/superpowers/plans/2026-12-19-receipt-paid-via.md`
 
+**Superseded on screen (19-21 Dec 2026).** Project Management now takes the method from the payment (0141,
+`2026-12-19-payment-method-on-add-payment-design.md`); Project Control from the billing period (0142 / 0146). Nothing is
+pre-picked any more. The notes below describe 0138 as first built.
+
 **As built (19 Dec 2026; 0138 applied and verified live the same day, web code not yet published).** Settled differently from this spec:
 - The list is loaded only by the windows that pick (Issue, Void and Re-issue, Proof of Payments). Opening a
   receipt already issued needs no list, so old receipts stay viewable before 0138 is applied.

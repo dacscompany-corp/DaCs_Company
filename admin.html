@@ -9,7 +9,7 @@
     <link rel="apple-touch-icon" href="icons/icon-192.png">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="DAC's">
-    <!-- Fonts for the Add Payroll redesign (scoped to #addPayrollModal) -->
+    <!-- Fonts for the Add Expense and payroll pop-ups -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -18,8 +18,8 @@
     <!-- Cloudflare Turnstile (captcha) -->
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     <link rel="stylesheet" href="css/expenses-module.css">
-    <link rel="stylesheet" href="css/expenses-mvp.css"> 
-    <link rel="stylesheet" href="css/dacs-portal.css?v=20261126a">
+    <link rel="stylesheet" href="css/expenses-mvp.css?v=20261224b"> 
+    <link rel="stylesheet" href="css/dacs-portal.css?v=20261224a">
     <!-- Overhead Module Styles -->
     <link rel="stylesheet" href="css/overhead-module.css">
     <!-- Client Reimbursement Tracker Styles -->
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="css/requests-admin.css?v=20261215a">
     <link rel="stylesheet" href="css/purchasing-admin.css?v=20261217a">
     <link rel="stylesheet" href="css/materials-quotation.css?v=20261219a">
-    <link rel="stylesheet" href="css/site-report.css?v=20261209b">
+    <link rel="stylesheet" href="css/site-report.css?v=20261224a">
     <link rel="stylesheet" href="css/workplan-admin.css?v=20261116b">
     <!-- Warranty Retention Register + Fund Styles -->
     <link rel="stylesheet" href="css/warranty-fund.css?v=20260803f">
@@ -68,7 +68,7 @@
     <link rel="stylesheet" href="css/split-view.css?v=20261201b">
     <!-- Phone alerts (0147), js/phone-alerts.js; after split-view.css, whose folded box it uses. -->
     <link rel="stylesheet" href="css/phone-alerts.css?v=20261223a">
-    <link rel="stylesheet" href="css/weekly-report.css?v=20261123b">
+    <link rel="stylesheet" href="css/weekly-report.css?v=20261224a">
     <!-- Mobile (iOS/Android) responsiveness layer — loads AFTER everything so it overrides module grids at phone widths -->
     <link rel="stylesheet" href="css/admin-mobile.css">
     <!-- Billing Periods screen (compact redesign, 14 Dec 2026): every rule is under .drill.pc-bp. After admin-mobile.css on purpose. -->
@@ -237,12 +237,6 @@
                     </a>
                     <a href="#" class="nav-item nav-child" data-view="clientAccounts">
                         <span class="nav-icon-wrap"><i data-lucide="user-circle" class="nav-icon"></i></span><span>Client Accounts</span><span id="clients-child-badge" style="display:none;" class="pr-nav-badge"></span>
-                    </a>
-                    <a href="#" class="nav-item nav-child" data-view="paymentRequests">
-                        <span class="nav-icon-wrap"><i data-lucide="credit-card" class="nav-icon"></i></span><span>Payment Requests</span><span id="pr-admin-badge" style="display:none;" class="pr-nav-badge"></span>
-                    </a>
-                    <a href="#" class="nav-item nav-child" data-view="invoices">
-                        <span class="nav-icon-wrap"><i data-lucide="receipt-text" class="nav-icon"></i></span><span>Invoice Receipt</span>
                     </a>
                 </div>
             </div>
@@ -2871,192 +2865,6 @@
 
         </div>
 
-        <!-- PAYMENT REQUESTS VIEW -->
-        <div id="paymentRequestsView" class="content-view" style="display: none;">
-
-            <!-- Collected hero -->
-            <div class="pr-hero">
-                <div class="pr-hero-top">
-                    <div>
-                        <div class="pr-hero-label">Collected this year</div>
-                        <div class="pr-hero-collected num" id="prHeroCollected">₱0</div>
-                        <div class="pr-hero-sub">of <span class="num" id="prHeroBilled">₱0</span> billed · <span id="prHeroPct">0</span>% collected</div>
-                    </div>
-                    <div class="pr-hero-out-wrap">
-                        <div class="pr-hero-out-label">Outstanding</div>
-                        <div class="pr-hero-out num" id="prHeroOutstanding">₱0</div>
-                    </div>
-                </div>
-                <div class="pr-hero-bar"><div class="pr-hero-fill" id="prHeroFill" style="width:0%;"></div></div>
-            </div>
-
-            <!-- Stats Row -->
-            <div class="pr-stats-row">
-                <div class="pr-stat-card">
-                    <div class="pr-stat-head"><span class="pr-stat-dot pr-dot-pending"></span><span class="pr-stat-label">Pending</span></div>
-                    <div class="pr-stat-num" id="prPendingCount">0</div>
-                    <div class="pr-stat-amt num" id="prPendingAmt">₱0</div>
-                </div>
-                <div class="pr-stat-card">
-                    <div class="pr-stat-head"><span class="pr-stat-dot pr-dot-partial"></span><span class="pr-stat-label">Approval Pending</span></div>
-                    <div class="pr-stat-num" id="prPartialCount">0</div>
-                    <div class="pr-stat-amt num" id="prPartialAmt">₱0</div>
-                </div>
-                <div class="pr-stat-card">
-                    <div class="pr-stat-head"><span class="pr-stat-dot pr-dot-submitted"></span><span class="pr-stat-label">Under Review</span></div>
-                    <div class="pr-stat-num" id="prSubmittedCount">0</div>
-                    <div class="pr-stat-amt num" id="prSubmittedAmt">₱0</div>
-                </div>
-                <div class="pr-stat-card">
-                    <div class="pr-stat-head"><span class="pr-stat-dot pr-dot-verified"></span><span class="pr-stat-label">Paid</span></div>
-                    <div class="pr-stat-num" id="prVerifiedCount">0</div>
-                    <div class="pr-stat-amt num" id="prVerifiedAmt">₱0</div>
-                </div>
-            </div>
-
-            <!-- Toolbar -->
-            <div class="pr-toolbar">
-                <div class="pr-search-wrap">
-                    <i data-lucide="search" class="pr-search-icon"></i>
-                    <input id="prSearchInput" class="pr-search-input" type="text" placeholder="Search client, project, period…" oninput="prFilterRequests()">
-                </div>
-                <div class="pr-seg">
-                    <button type="button" class="pr-seg-btn active" onclick="prSetFilter('', this)">All</button>
-                    <button type="button" class="pr-seg-btn" onclick="prSetFilter('pending', this)">Pending</button>
-                    <button type="button" class="pr-seg-btn" onclick="prSetFilter('review', this)">Under review</button>
-                    <button type="button" class="pr-seg-btn" onclick="prSetFilter('paid', this)">Paid</button>
-                </div>
-                <input type="hidden" id="prStatusFilter" value="">
-                <button class="pr-btn-qrsettings" onclick="prPrintAllRequests()" title="Print all payment requests">
-                    <i data-lucide="printer" style="width:16px;height:16px;"></i> Print
-                </button>
-                <button class="pr-btn-qrsettings" onclick="prOpenQRSettings()" title="Manage global QR codes">
-                    <i data-lucide="qr-code" style="width:16px;height:16px;"></i> QR Settings
-                </button>
-                <button class="ovhd-guide-btn" onclick="document.getElementById('prGuideModal').style.display='flex'" title="Learn how Payment Requests works">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                    Guide me
-                </button>
-                <button class="pr-btn-create" onclick="prOpenCreateModal()">
-                    <i data-lucide="plus" style="width:16px;height:16px;"></i> New Payment Request
-                </button>
-            </div>
-
-            <!-- Payment Requests Guide Modal -->
-            <div id="prGuideModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)this.style.display='none'">
-                <div style="background:#fff;border-radius:16px;width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,0.25);overflow:hidden;">
-                    <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #e5e7eb;">
-                        <div style="display:flex;align-items:center;gap:10px;">
-                            <div style="width:36px;height:36px;border-radius:10px;background:#f0fdf4;display:flex;align-items:center;justify-content:center;">
-                                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                            </div>
-                            <h3 style="margin:0;font-size:1rem;font-weight:700;color:#111827;">Payment Requests — Guide</h3>
-                        </div>
-                        <button onclick="document.getElementById('prGuideModal').style.display='none'" aria-label="Close" style="background:none;border:none;font-size:1.4rem;color:#9ca3af;cursor:pointer;line-height:1;">&times;</button>
-                    </div>
-                    <div style="overflow-y:auto;padding:22px;flex:1;font-size:13.5px;color:#374151;line-height:1.7;">
-                        <p style="font-weight:700;color:#111827;margin-bottom:12px;">What are Payment Requests?</p>
-                        <p style="margin-bottom:14px;">Payment Requests are company-issued billing notices sent to clients. You can create, track, and manage all payment requests from this module.</p>
-                        <div style="display:flex;flex-direction:column;gap:12px;">
-                            <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                                <div style="width:32px;height:32px;border-radius:8px;background:#dcfce7;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                                </div>
-                                <div><strong style="color:#111827;">New Payment Request</strong><br>Click <em>+ New Payment Request</em> to create a billing notice for a client. Fill in the client, project, billing period, amount, and due date.</div>
-                            </div>
-                            <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                                <div style="width:32px;height:32px;border-radius:8px;background:#fef9c3;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ca8a04" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                                </div>
-                                <div><strong style="color:#111827;">Status Tracking</strong><br>Each request has a status: <em>Pending</em> (awaiting client action), <em>Approval Pending</em> (client submitted proof), <em>Submitted</em>, or <em>Verified / Paid</em>. The stat cards at the top show counts per status.</div>
-                            </div>
-                            <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                                <div style="width:32px;height:32px;border-radius:8px;background:#dbeafe;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.5"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-                                </div>
-                                <div><strong style="color:#111827;">Search &amp; Filter</strong><br>Use the search bar to find requests by client name, project, or billing period. Use the <em>All Statuses</em> dropdown to narrow down by a specific status.</div>
-                            </div>
-                            <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                                <div style="width:32px;height:32px;border-radius:8px;background:#fce7f3;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#db2777" stroke-width="2.5"><path d="M1 6v16l7-4 8 4 7-4V2l-7 4-8-4-7 4z"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
-                                </div>
-                                <div><strong style="color:#111827;">SOA (Statement of Account)</strong><br>Click <em>SOA</em> on any row to generate and view the Statement of Account for that billing request.</div>
-                            </div>
-                            <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                                <div style="width:32px;height:32px;border-radius:8px;background:#e0e7ff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-                                </div>
-                                <div><strong style="color:#111827;">QR Settings</strong><br>Use <em>QR Settings</em> to manage the QR codes attached to payment requests, so clients can scan to pay or view details easily.</div>
-                            </div>
-                        </div>
-                    </div>
-                    <div style="padding:16px 22px;border-top:1px solid #e5e7eb;display:flex;justify-content:flex-end;">
-                        <button onclick="document.getElementById('prGuideModal').style.display='none'" style="padding:9px 22px;border-radius:8px;border:none;background:#059669;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Got it!</button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Loading State -->
-            <div id="prLoadingState" class="un-loading-state" style="display:flex;">
-                <div class="un-loading-spinner"></div><span>Loading payment requests…</span>
-            </div>
-
-            <!-- Table -->
-            <div id="prTableWrap" class="pr-table-wrap" style="display:none;">
-                <table class="pr-table" id="prTable">
-                    <thead>
-                        <tr>
-                            <th>Client</th>
-                            <th>Billing Period</th>
-                            <th>Project</th>
-                            <th>Amount</th>
-                            <th>Due Date</th>
-                            <th>Status</th>
-                            <th>Actions</th>
-                        </tr>
-                    </thead>
-                    <tbody id="prTableBody"></tbody>
-                </table>
-            </div>
-
-            <!-- Empty State -->
-            <div id="prEmptyState" class="un-empty-state" style="display:none;">
-                <i data-lucide="credit-card" style="width:40px;height:40px;color:#d1d5db;"></i>
-                <p>No payment requests found.</p>
-                <button class="pr-btn-create" onclick="prOpenCreateModal()">
-                    <i data-lucide="plus" style="width:16px;height:16px;"></i> Create First Request
-                </button>
-            </div>
-
-        </div>
-
-
-<!-- SOWA Modal -->
-<div id="sowaModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center;">
-    <div style="background:#fff;border-radius:16px;width:95vw;max-width:860px;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,0.2);">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid #e5e7eb;">
-            <div style="display:flex;align-items:center;gap:10px;">
-                <div style="width:36px;height:36px;border-radius:10px;background:#f0fdf4;display:flex;align-items:center;justify-content:center;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>
-                </div>
-                <h2 style="margin:0;font-size:1rem;font-weight:700;color:#111827;">Statement of Work Accomplished</h2>
-            </div>
-            <div style="display:flex;align-items:center;gap:8px;">
-                <button id="sowaSendBtn" onclick="prShareSOWA(this)" style="display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:1.5px solid #bfdbfe;background:#eff6ff;color:#1d4ed8;font-size:13px;font-weight:600;cursor:pointer;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
-                    Send to Client
-                </button>
-                <button onclick="prPrintSOWA()" style="display:inline-flex;align-items:center;gap:6px;padding:7px 16px;border-radius:8px;border:none;background:#059669;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                    Print
-                </button>
-                <button onclick="prCloseSOWA()" aria-label="Close" style="width:32px;height:32px;border-radius:8px;border:1px solid #e5e7eb;background:#f9fafb;cursor:pointer;font-size:18px;color:#6b7280;display:flex;align-items:center;justify-content:center;">&times;</button>
-            </div>
-        </div>
-        <div id="sowaContent" style="overflow-y:auto;padding:24px;"></div>
-    </div>
-</div>
-
 <!-- Client Receipts Modal -->
 <div id="clientReceiptsModal" class="exp-modal">
     <div class="exp-modal-box" style="max-width:760px;width:95vw;">
@@ -3084,69 +2892,6 @@
         </div>
         <div style="padding:12px 24px;border-top:1px solid rgba(255,255,255,0.25);display:flex;justify-content:flex-end;">
             <button class="exp-btn exp-btn-secondary" onclick="closeExpModal('clientReceiptsModal')">Close</button>
-        </div>
-    </div>
-</div>
-
-<!-- Invoice Receipt Generator View -->
-<div id="invoicesView" class="content-view" style="display:none;">
-    <div id="invLoading" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:80px 0;">
-        <div class="un-loading-spinner" style="width:36px;height:36px;"></div>
-        <div style="font-size:14px;color:#6b7280;font-weight:500;">Loading invoices…</div>
-    </div>
-    <div id="invContent"></div>
-</div>
-
-<!-- Invoice Receipt Guide Modal -->
-<div id="invGuideModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.5);z-index:9999;align-items:center;justify-content:center;padding:16px;" onclick="if(event.target===this)this.style.display='none'">
-    <div style="background:#fff;border-radius:16px;width:100%;max-width:520px;max-height:88vh;display:flex;flex-direction:column;box-shadow:0 20px 60px rgba(0,0,0,0.25);overflow:hidden;">
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid #e5e7eb;">
-            <div style="display:flex;align-items:center;gap:10px;">
-                <div style="width:36px;height:36px;border-radius:10px;background:#f0fdf4;display:flex;align-items:center;justify-content:center;">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-                </div>
-                <h3 style="margin:0;font-size:1rem;font-weight:700;color:#111827;">Invoice Receipt — Guide</h3>
-            </div>
-            <button onclick="document.getElementById('invGuideModal').style.display='none'" aria-label="Close" style="background:none;border:none;font-size:1.4rem;color:#9ca3af;cursor:pointer;line-height:1;">&times;</button>
-        </div>
-        <div style="overflow-y:auto;padding:22px;flex:1;font-size:13.5px;color:#374151;line-height:1.7;">
-            <p style="font-weight:700;color:#111827;margin-bottom:12px;">What is Invoice Receipt?</p>
-            <p style="margin-bottom:14px;">This module lets you create, manage, and track official invoice receipts issued to clients. All invoices are grouped by client for easy reference.</p>
-            <div style="display:flex;flex-direction:column;gap:12px;">
-                <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                    <div style="width:32px;height:32px;border-radius:8px;background:#dcfce7;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
-                    </div>
-                    <div><strong style="color:#111827;">New Invoice</strong><br>Click <em>+ New Invoice</em> to create an invoice receipt for a client. Fill in the client details, items, amounts, and dates.</div>
-                </div>
-                <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                    <div style="width:32px;height:32px;border-radius:8px;background:#dbeafe;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563eb" stroke-width="2.5"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-                    </div>
-                    <div><strong style="color:#111827;">Invoice Listing</strong><br>All invoices are grouped by client. Click a client row to expand and see each individual receipt with its invoice number, date, amount, TIN, and status.</div>
-                </div>
-                <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                    <div style="width:32px;height:32px;border-radius:8px;background:#fef9c3;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#ca8a04" stroke-width="2.5"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                    </div>
-                    <div><strong style="color:#111827;">KPI Cards</strong><br>The four cards at the top show <em>Total Invoices</em>, <em>Total Billed</em> (lifetime), <em>This Month</em> billing amount, and total <em>Issued</em> finalized invoices at a glance.</div>
-                </div>
-                <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                    <div style="width:32px;height:32px;border-radius:8px;background:#fce7f3;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#db2777" stroke-width="2.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-                    </div>
-                    <div><strong style="color:#111827;">Export CSV</strong><br>Click <em>Export CSV</em> to download all invoice records as a spreadsheet file for reporting or accounting purposes.</div>
-                </div>
-                <div style="display:flex;gap:12px;padding:12px;background:#f9fafb;border-radius:10px;border:1px solid #f3f4f6;">
-                    <div style="width:32px;height:32px;border-radius:8px;background:#e0e7ff;display:flex;align-items:center;justify-content:center;flex-shrink:0;">
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.5"><circle cx="12" cy="12" r="3"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M4.93 4.93a10 10 0 0 0 0 14.14"/></svg>
-                    </div>
-                    <div><strong style="color:#111827;">Business Settings</strong><br>Use <em>Business Settings</em> to configure your company's name, address, TIN, and other details that appear printed on every invoice.</div>
-                </div>
-            </div>
-        </div>
-        <div style="padding:16px 22px;border-top:1px solid #e5e7eb;display:flex;justify-content:flex-end;">
-            <button onclick="document.getElementById('invGuideModal').style.display='none'" style="padding:9px 22px;border-radius:8px;border:none;background:#059669;color:#fff;font-size:13px;font-weight:600;cursor:pointer;">Got it!</button>
         </div>
     </div>
 </div>
@@ -3625,79 +3370,6 @@
         </div>
     </div>
 </div>
-
-<!-- PAYMENT REQUESTS: Create Modal -->
-<div id="prCreateModal" class="pr-modal-overlay" style="display:none;" onclick="if(event.target===this)prCloseCreateModal()">
-    <div class="pr-modal-card pr-modal-card-wide">
-        <div class="pr-modal-header">
-            <div class="pr-modal-header-icon"><i data-lucide="credit-card" style="width:20px;height:20px;"></i></div>
-            <h3>New Payment Request</h3>
-            <button class="pr-modal-close" aria-label="Close" onclick="prCloseCreateModal()"><i data-lucide="x"></i></button>
-        </div>
-        <div class="pr-modal-body">
-            <form id="prCreateForm" onsubmit="return false;">
-                <div class="pr-form-group">
-                    <label class="pr-form-label" for="prClientSelect">Client <span class="req">*</span></label>
-                    <select id="prClientSelect" class="pr-form-select"><option value="">Loading...</option></select>
-                </div>
-                <div class="pr-form-row">
-                    <div class="pr-form-group">
-                        <label class="pr-form-label" for="prBillingPeriod">Billing Period <span class="req">*</span></label>
-                        <input id="prBillingPeriod" class="pr-form-input" type="text" placeholder="e.g. January 2026">
-                    </div>
-                    <div class="pr-form-group">
-                        <label class="pr-form-label" for="prProjectName">Project Name <span class="req">*</span></label>
-                        <input id="prProjectName" class="pr-form-input" type="text" placeholder="Project name">
-                    </div>
-                </div>
-                <div class="pr-form-row">
-                    <div class="pr-form-group">
-                        <label class="pr-form-label" for="prAmount">Amount (PHP) <span class="req">*</span></label>
-                        <input id="prAmount" class="pr-form-input" type="text" inputmode="numeric" placeholder="0.00" oninput="this.value=this.value.replace(/[^0-9.]/g,'').replace(/\B(?=(\d{3})+(?!\d))/g,',')">
-                    </div>
-                    <div class="pr-form-group">
-                        <label class="pr-form-label" for="prDueDate">Due Date <span class="req">*</span></label>
-                        <input id="prDueDate" class="pr-form-input" type="date">
-                    </div>
-                </div>
-
-                <div class="pr-form-group">
-                    <label class="pr-form-label" for="prNotes">Notes (optional)</label>
-                    <textarea id="prNotes" class="pr-form-textarea" placeholder="Instructions for the client..."></textarea>
-                </div>
-                <div id="prCreateError" class="pr-error-msg"></div>
-            </form>
-        </div>
-        <div class="pr-modal-footer">
-            <button class="un-modal-btn-close" onclick="prCloseCreateModal()">Cancel</button>
-            <button id="prCreateSubmitBtn" class="pr-btn-create" onclick="prSubmitCreate()"><i data-lucide="plus" style="width:16px;height:16px;"></i> Create Request</button>
-        </div>
-    </div>
-</div>
-
-<!-- PAYMENT REQUESTS: Detail Modal -->
-<div id="prDetailModal" class="pr-modal-overlay" style="display:none;" onclick="if(event.target===this)prCloseDetailModal()">
-    <div class="pr-modal-card pr-modal-card-wide">
-        <div class="pr-modal-header">
-            <div class="pr-modal-header-icon"><i data-lucide="file-text" style="width:20px;height:20px;"></i></div>
-            <h3>Payment Request — Details & Actions</h3>
-            <button class="pr-modal-close" aria-label="Close" onclick="prCloseDetailModal()"><i data-lucide="x"></i></button>
-        </div>
-        <div id="prDetailBody" class="pr-modal-body"></div>
-        <div class="pr-modal-footer">
-            <button class="un-modal-btn-close" onclick="prCloseDetailModal()">Close</button>
-        </div>
-    </div>
-</div>
-
-<!-- PAYMENT REQUESTS: Receipt Viewer -->
-<div id="prReceiptViewer" class="pr-receipt-viewer" style="display:none;" onclick="if(event.target===this)prCloseReceiptViewer()">
-    <div class="pr-receipt-viewer-inner">
-        <button class="pr-receipt-viewer-close" aria-label="Close" onclick="prCloseReceiptViewer()">&#x2715;</button>
-        <img id="prReceiptViewerImg" src="" alt="Receipt">
-    </div>
-</div>
-
 
 <!-- ══════════ QR Settings Modal ══════════ -->
 <div id="prQRSettingsModal" class="pm-modal-overlay" style="display:none;" onclick="if(event.target===this)prCloseQRSettings()">
@@ -4954,191 +4626,343 @@
     </div>
 </div>
 
-<!-- Add Payroll (redesigned — "Add Payroll Redesign.dc.html") -->
+<!-- Add / Edit Payroll: plain questions on the left, a live pay slip and Save on the right (owner's pick,
+     24 Dec 2026; spec docs/superpowers/specs/2026-12-24-add-payroll-redesign-design.md). A new look over the
+     old fields: every id and `required` below is still what handleAddPayroll / handleEditPayroll read, and
+     js/add-payroll-ui.js draws the jobs, the buttons and the slip from them. Both pop-ups share these styles. -->
 <style>
-.apr-scope .exp-modal-box.apr-box{width:100% !important;max-width:540px !important;padding:0 !important;border-radius:18px;overflow:hidden;background:#fff;color:#1C1C1E;font-family:'Barlow',-apple-system,sans-serif;max-height:92vh;display:flex;flex-direction:column;}
-.apr-scope .apr-box *{box-sizing:border-box;}
-.apr-scope form{display:flex;flex-direction:column;min-height:0;flex:1;overflow:hidden;}
-.apr-scope .apr-hd{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:22px 26px 18px;border-bottom:1px solid #EEEEEE;flex-shrink:0;}
-.apr-scope .apr-hd-left{display:flex;gap:13px;align-items:center;}
-.apr-scope .apr-hd-ic{width:40px;height:40px;border-radius:11px;background:#EAF2EC;display:grid;place-items:center;flex-shrink:0;}
-.apr-scope .apr-title{font-family:'Playfair Display',serif;font-size:21px;font-weight:600;line-height:1.1;color:#1C1C1E;}
-.apr-scope .apr-hd-sub{font-size:12.5px;color:#6C6C70;margin-top:2px;}
-.apr-scope .apr-x{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:#A1A1A6;font-size:22px;line-height:1;background:#F5F5F5;border:none;cursor:pointer;}
-.apr-scope .apr-x:hover{background:#ECECEC;color:#6C6C70;}
-.apr-scope .apr-body{flex:1;overflow:auto;padding:20px 26px 8px;}
-.apr-scope .apr-sec{display:flex;align-items:center;gap:10px;margin:0 0 14px;}
-.apr-scope .apr-sec b{font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#6C6C70;}
-.apr-scope .apr-sec small{font-size:11px;color:#A1A1A6;}
-.apr-scope .apr-sec .ln{flex:1;height:1px;background:#EEEEEE;}
-.apr-scope .apr-lbl{display:block;font-size:12.5px;font-weight:600;color:#3A3A3C;margin-bottom:6px;}
-.apr-scope .apr-lbl small{font-weight:400;color:#A1A1A6;}
-.apr-scope .apr-in,.apr-scope .apr-box select,.apr-scope .apr-box textarea{width:100%;padding:10px 12px;border:1.5px solid #E5E5E5;border-radius:10px;font-size:14px;color:#1C1C1E;font-family:'Barlow',sans-serif;background:#fff;}
-.apr-scope .apr-box textarea{resize:vertical;}
-.apr-scope .apr-box input:focus,.apr-scope .apr-box select:focus,.apr-scope .apr-box textarea:focus{border-color:#1A5C3A;box-shadow:0 0 0 3px rgba(26,92,58,.14);outline:none;}
-.apr-scope .apr-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
-.apr-scope #payContractSplitPreview{margin-top:10px;}
-/* fully paid / over cap — muted, so it reads as "nothing left" not "plenty left" */
-.apr-scope .exp-funding-check-item__remain.is-settled,
-.apr-scope .exp-funding-check-item.is-checked .exp-funding-check-item__remain.is-settled{color:#B4453C;}
-.apr-scope #payContractList:empty::after{content:'No labor contracts in this project yet.';display:block;font-size:12.5px;color:#8a9b90;padding:10px 2px;}
-.apr-scope .exp-funding-check-list{display:flex;flex-direction:column;gap:8px;}
-.apr-scope .exp-funding-check-item{display:flex;align-items:center;gap:11px;padding:11px 14px;border:1.5px solid #E5E5E5;background:#fff;border-radius:11px;cursor:pointer;margin:0;}
-.apr-scope .exp-funding-check-item.is-checked{border-color:#1A5C3A;background:#F4F8F5;}
-.apr-scope .exp-funding-check-item input[type=checkbox]{accent-color:#1A5C3A;width:18px;height:18px;flex-shrink:0;margin:0;}
-.apr-scope .exp-funding-check-item__label{flex:1;font-size:13.5px;font-weight:600;color:#3A3A3C;}
-.apr-scope .exp-funding-check-item.is-checked .exp-funding-check-item__label{color:#1C1C1E;}
-.apr-scope .exp-funding-check-item__remain{font-size:12.5px;font-weight:600;color:#6C6C70;font-variant-numeric:tabular-nums;}
-.apr-scope .exp-funding-check-item.is-checked .exp-funding-check-item__remain{color:#1A5C3A;}
-.apr-scope .apr-selwrap{position:relative;}
-.apr-scope .apr-selwrap select{appearance:none;-webkit-appearance:none;cursor:pointer;padding-right:34px;}
-.apr-scope .apr-chev{position:absolute;right:12px;top:50%;transform:translateY(-50%);pointer-events:none;color:#A1A1A6;}
-.apr-scope .lc-remaining-hint{display:inline-flex;align-items:center;gap:7px;margin-top:9px;background:#EAF2EC;border:none;border-radius:8px;padding:6px 11px;font-size:12px;color:#1A5C3A;}
-.apr-scope .lc-remaining-hint strong{font-weight:700;}
-.apr-scope .apr-mile-row{display:flex;gap:8px;}
-.apr-scope .apr-mile{flex:1;padding:9px 8px;border:1.5px solid #E5E5E5;background:#fff;border-radius:9px;font-size:12.5px;font-weight:600;color:#6C6C70;cursor:pointer;font-family:'Barlow',sans-serif;}
-.apr-scope .apr-mile:hover{border-color:#B9CFC1;}
-.apr-scope .apr-mile.on{border-color:#1A5C3A;background:#F4F8F5;color:#1A5C3A;font-weight:700;}
-.apr-scope .apr-cat{display:flex;align-items:center;gap:12px;padding:11px 13px;border:1.5px solid #E5E5E5;background:#fff;border-radius:11px;cursor:pointer;margin:0;}
-.apr-scope .apr-cat:hover{border-color:#B9CFC1;}
-.apr-scope .apr-cat:has(input:checked){border-color:#1A5C3A;background:#F4F8F5;}
-.apr-scope .apr-cat input{position:absolute;opacity:0;width:0;height:0;pointer-events:none;}
-.apr-scope .apr-badge{width:30px;height:30px;border-radius:8px;background:#F0F0F0;color:#6C6C70;display:grid;place-items:center;font-weight:700;font-size:14px;flex-shrink:0;}
-.apr-scope .apr-cat:has(input:checked) .apr-badge{background:#1A5C3A;color:#fff;}
-.apr-scope .apr-cat-t{font-size:13.5px;font-weight:700;color:#3A3A3C;}
-.apr-scope .apr-cat:has(input:checked) .apr-cat-t{color:#1C1C1E;}
-.apr-scope .apr-cat-s{font-size:11.5px;color:#6C6C70;}
-.apr-scope .apr-total{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:#EAF2EC;border:1px solid #cde2d4;border-radius:12px;}
-.apr-scope .apr-total-lbl{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#1A5C3A;}
-.apr-scope .apr-total-sub{font-size:11px;color:#5b7a67;margin-top:1px;}
-.apr-scope .apr-total-peso{font-family:'Playfair Display',serif;font-size:24px;font-weight:600;color:#1A5C3A;}
-.apr-scope .apr-total-input{font-family:'Playfair Display',serif;font-size:30px;font-weight:600;color:#1A5C3A;font-variant-numeric:tabular-nums;border:none !important;border-bottom:2px solid #b9d6c6 !important;border-radius:0 !important;background:transparent !important;text-align:right;width:170px;padding:0 0 2px !important;}
-.apr-scope .apr-total-input:focus{border-bottom-color:#1A5C3A !important;box-shadow:none !important;outline:none;}
-.apr-scope .apr-total-input::placeholder{color:#a9c6b6;}
-.apr-scope .apr-drop{display:flex;align-items:center;gap:12px;padding:14px 16px;border:1.6px dashed #B9CFC1;border-radius:11px;background:#FAFCFB;cursor:pointer;}
-.apr-scope .apr-drop:hover{border-color:#1A5C3A;}
-.apr-scope .apr-drop-ic{width:34px;height:34px;border-radius:9px;background:#EAF2EC;display:grid;place-items:center;flex-shrink:0;}
-.apr-scope .apr-drop-t{font-size:13px;font-weight:600;color:#1A5C3A;}
-.apr-scope .apr-drop-s{font-size:11.5px;color:#8a9b90;}
-.apr-scope .apr-ft{display:flex;align-items:center;justify-content:flex-end;gap:12px;padding:16px 26px;border-top:1px solid #EEEEEE;background:#FBFCFB;flex-shrink:0;}
-.apr-scope .apr-btn-cancel{padding:11px 20px;border-radius:10px;border:1.5px solid #E5E5E5;background:#fff;color:#3A3A3C;font-size:14px;font-weight:600;cursor:pointer;font-family:'Barlow',sans-serif;}
-.apr-scope .apr-btn-cancel:hover{background:#F5F5F5;}
-.apr-scope .apr-btn-save{display:inline-flex;align-items:center;gap:8px;padding:11px 24px;border-radius:10px;background:#1A5C3A;color:#fff;font-size:14px;font-weight:600;cursor:pointer;box-shadow:0 2px 8px rgba(26,92,58,.25);border:none;font-family:'Barlow',sans-serif;}
-.apr-scope .apr-btn-save:hover{background:#16482e;}
+.exp-modal.apx .exp-modal-box.apx-box{width:100% !important;max-width:1000px !important;height:min(92vh,900px);max-height:92vh !important;padding:0 !important;border-radius:20px !important;overflow:hidden !important;background:#fff;color:#1B211D;font:400 16px/1.4 'Barlow','Segoe UI',sans-serif;display:flex;flex-direction:column;}
+.exp-modal.apx .apx-box *{box-sizing:border-box;}
+.exp-modal.apx .apx-box form{padding:0 !important;flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 370px;grid-template-rows:auto minmax(0,1fr);grid-template-areas:"hd hd" "form side";}
+.exp-modal.apx .apx-box :is(h2,h3,h4,p,ul,dl,dd){margin:0;padding:0;}
+.exp-modal.apx .apx-box :is(h3,h4){font-family:inherit;letter-spacing:normal;}
+.exp-modal.apx .apx-box button{font-family:inherit;cursor:pointer;}
+.exp-modal.apx .apx-box :is(button,input,textarea):focus-visible{outline:3px solid #7DB396;outline-offset:2px;}
+.exp-modal.apx .apx-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}
+/* header */
+.exp-modal.apx .apx-hd{grid-area:hd;display:flex;align-items:center;gap:16px;padding:18px 24px 16px;border-bottom:1px solid #DDE4DF;}
+.exp-modal.apx .apx-hd-txt{flex:1;min-width:0;}
+.exp-modal.apx .apx-title{font:600 26px/1.2 'Playfair Display',Georgia,serif;color:#1B211D;}
+.exp-modal.apx .apx-hd-sub{margin-top:4px;font-size:15px;color:#56615A;}
+.exp-modal.apx .apx-x{flex:none;width:44px;height:44px;display:grid;place-items:center;border:none;border-radius:12px;background:#EFF3F0;color:#3B4740;}
+.exp-modal.apx .apx-x:hover{background:#DFE7E1;}
+/* left: the questions */
+.exp-modal.apx .apx-form{grid-area:form;overflow:auto;padding:16px 24px 18px;}
+.exp-modal.apx .apx-q-box{position:relative;margin-bottom:16px;}
+.exp-modal.apx .apx-form>.apx-q-box:last-child{margin-bottom:0;}
+.exp-modal.apx .apx-q{display:block;font-size:15px;font-weight:700;line-height:1.3;color:#1B211D;margin-bottom:6px !important;}
+.exp-modal.apx .apx-q2{font-size:14px;font-weight:700;color:#1B211D;margin-bottom:6px !important;}
+.exp-modal.apx .apx-q small,.exp-modal.apx .apx-q2 small{font-size:13px;font-weight:400;color:#56615A;margin-left:3px;}
+.exp-modal.apx .apx-sub{margin-top:12px;}
+.exp-modal.apx .apx-help{font-size:13px;color:#56615A;}
+.exp-modal.apx .apx-q+.apx-help{margin:-5px 0 6px;}
+.exp-modal.apx #editPayPettyNote{margin:-8px 0 16px;}
+.exp-modal.apx .apx-err{margin-top:6px;font-size:13.5px;font-weight:600;color:#A1260D;}
+.exp-modal.apx .apx-warn{margin-top:8px;padding:7px 12px;border-radius:10px;background:#FFF1DC;font-size:13.5px;font-weight:500;color:#6B3B00;}
+.exp-modal.apx .apx-div{height:1px;background:#DDE4DF;margin-bottom:16px;}
+.exp-modal.apx .apx-two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:0 12px;align-items:start;}
+.exp-modal.apx .apx-two-even{grid-template-columns:repeat(auto-fit,minmax(min(270px,100%),1fr));gap:0 20px;}
+.exp-modal.apx .apx-in{display:block;width:100%;height:38px;padding:0 12px;border:1.5px solid #93A198;border-radius:10px;background:#fff;color:#1B211D;font:500 15px 'Barlow','Segoe UI',sans-serif;}
+.exp-modal.apx textarea.apx-in{height:auto;padding:7px 12px;font-size:15px;font-weight:400;line-height:1.4;resize:vertical;margin-top:8px;}
+.exp-modal.apx .apx-in::placeholder{color:#6F7B73;font-weight:400;}
+.exp-modal.apx .apx-in:focus{border-color:#1A5C3A;box-shadow:0 0 0 3px rgba(26,92,58,.16);outline:none;}
+.exp-modal.apx input[type=date].apx-in{margin-top:8px;font-size:15px;}
+/* what is this payment for? */
+.exp-modal.apx .apx-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;}
+.exp-modal.apx .apx-card{position:relative;display:flex;flex-direction:column;padding:8px 11px;border:2px solid #C3CEC6;border-radius:12px;background:#fff;cursor:pointer;margin:0;}
+.exp-modal.apx .apx-card svg{position:absolute;top:8px;right:9px;width:18px;height:18px;color:#1A5C3A;}   /* in the corner: no row of its own */
+.exp-modal.apx .apx-card span{min-width:0;}
+.exp-modal.apx .apx-card b{display:block;padding-right:20px;font-size:14px;font-weight:700;line-height:1.25;}
+.exp-modal.apx .apx-card small{display:block;margin-top:2px;font-size:13px;line-height:1.3;color:#56615A;}
+.exp-modal.apx .apx-card:hover,.exp-modal.apx .apx-pick:hover span,.exp-modal.apx .apx-tap:hover,.exp-modal.apx .apx-chip:hover{border-color:#1A5C3A;}
+.exp-modal.apx .apx-card:has(input:checked){border-color:#1A5C3A;background:#EAF2EC;}
+.exp-modal.apx .apx-card input,.exp-modal.apx .apx-pick input{position:absolute;opacity:0;width:1px;height:1px;margin:0;pointer-events:none;}
+.exp-modal.apx .apx-card:has(input:focus-visible),.exp-modal.apx .apx-pick input:focus-visible+span{outline:3px solid #7DB396;outline-offset:2px;}
+/* tap buttons */
+.exp-modal.apx .apx-taps{display:flex;flex-wrap:wrap;gap:8px;}
+.exp-modal.apx .apx-pick{position:relative;flex:1 1 220px;display:flex;margin:0;cursor:pointer;}
+.exp-modal.apx .apx-pick span,.exp-modal.apx .apx-tap,.exp-modal.apx .apx-taps .apx-chip{flex:1 1 auto;display:flex;align-items:center;justify-content:center;gap:8px;min-height:38px;padding:5px 10px;border:1.5px solid #93A198;border-radius:10px;background:#fff;color:#1B211D;font-size:14px;font-weight:600;line-height:1.2;text-align:center;}
+.exp-modal.apx .apx-taps-own .apx-tap{flex:none;padding:5px 16px;}
+.exp-modal.apx .apx-pick input:checked+span,.exp-modal.apx .apx-tap.is-on,.exp-modal.apx .apx-tap.on,.exp-modal.apx .apx-chip.is-on{border-color:#1A5C3A !important;background:#1A5C3A !important;color:#fff !important;}
+.exp-modal.apx .apx-how{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;}
+.exp-modal.apx .apx-how .apx-tap{padding:5px 4px;gap:7px;}
+.exp-modal.apx .apx-names{display:flex;flex-wrap:wrap;align-items:center;gap:6px;}
+.exp-modal.apx .apx-two+.apx-names,.exp-modal.apx .apx-taps~.apx-names{margin-top:8px;}
+.exp-modal.apx .apx-lead{font-size:13px;color:#56615A;margin-right:4px;}
+.exp-modal.apx .apx-names .apx-chip{min-height:32px;padding:4px 12px;border:1.5px solid #93A198;border-radius:999px;background:#fff;color:#1B211D;font-size:14px;font-weight:600;}
+/* the worker's jobs */
+.exp-modal.apx .apx-jobs{max-height:242px;overflow-y:auto;border:1.5px solid #93A198;border-radius:12px;}
+.exp-modal.apx .apx-job{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:5px 12px;border:none;border-top:1px solid #DDE4DF;background:#fff;color:#1B211D;text-align:left;}
+.exp-modal.apx .apx-job:first-child{border-top:none;}
+.exp-modal.apx .apx-job:hover{background:#F4F8F5;}
+.exp-modal.apx .apx-job.is-on{background:#EAF2EC;}
+.exp-modal.apx .apx-job:focus-visible{outline-offset:-3px;border-radius:12px;}
+.exp-modal.apx .apx-tick{flex:none;width:20px;height:20px;border:2px solid #6F8076;border-radius:7px;background:#fff;}
+.exp-modal.apx .apx-job[role=radio] .apx-tick{border-radius:50%;}
+.exp-modal.apx .apx-job.is-on .apx-tick,.exp-modal.apx .apx-ready li.is-done::before{border-color:#1A5C3A;background:#1A5C3A url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E") center/14px no-repeat;}
+.exp-modal.apx .apx-job-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:1px;}
+.exp-modal.apx .apx-job-t{font-size:14.5px;font-weight:600;line-height:1.25;overflow-wrap:anywhere;}
+.exp-modal.apx .apx-job-s{font-size:13px;line-height:1.3;color:#56615A;}
+.exp-modal.apx .apx-bar{display:block;width:100%;max-width:180px;height:6px;margin-top:3px;border-radius:3px;background:#D5DED8;overflow:hidden;}
+.exp-modal.apx .apx-bar i{display:block;height:6px;background:#1A5C3A;}
+.exp-modal.apx .apx-job-r{flex:none;display:flex;flex-direction:column;align-items:flex-end;line-height:1.25;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.exp-modal.apx .apx-job-r b{font-size:14.5px;font-weight:700;}
+.exp-modal.apx .apx-job-r span{font-size:13px;color:#56615A;}
+.exp-modal.apx .apx-link{min-height:30px;padding:0 4px;border:none;background:transparent;color:#1A5C3A;font-size:13.5px;font-weight:600;text-decoration:underline;text-underline-offset:3px;}
+/* the amount */
+.exp-modal.apx .apx-money{display:flex;align-items:center;gap:6px;height:44px;padding:0 12px;border:2px solid #1A5C3A;border-radius:10px;background:#F4F8F5;color:#1A5C3A;}
+.exp-modal.apx .apx-money:focus-within{box-shadow:0 0 0 3px rgba(26,92,58,.16);}
+.exp-modal.apx .apx-money span{font-size:20px;font-weight:700;}
+.exp-modal.apx .apx-money input{flex:1 1 auto;width:100%;min-width:0;height:38px;padding:0 4px;border:none;border-radius:8px;background:transparent;color:#1A5C3A;font:700 23px 'Barlow','Segoe UI',sans-serif;font-variant-numeric:tabular-nums;outline:none !important;box-shadow:none !important;}
+.exp-modal.apx .apx-money input::placeholder{color:#7FA18D;}
+/* photo and note */
+.exp-modal.apx .apx-keep{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.exp-modal.apx .apx-keep button{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 12px;border:1.5px dashed #6F8076;border-radius:10px;background:#fff;color:#1B211D;text-align:left;}
+.exp-modal.apx .apx-keep button:hover{border-color:#1A5C3A;background:#F4F8F5;}
+.exp-modal.apx .apx-keep svg{flex:none;width:20px;height:20px;color:#1A5C3A;}
+.exp-modal.apx .apx-keep b{display:block;font-size:14px;font-weight:600;line-height:1.25;}
+.exp-modal.apx .apx-keep small{display:block;font-size:13px;line-height:1.25;color:#56615A;}
+.exp-modal.apx .apx-photos{grid-template-columns:repeat(auto-fill,84px);gap:10px;margin-top:12px;}
+.exp-modal.apx .apx-photos .exp-receipt-thumb{width:84px;height:84px;border-radius:12px;}
+.exp-modal.apx .apx-photos .exp-receipt-remove{width:30px;height:30px;font-size:14px;}
+/* right: the pay slip, the checklist and Save */
+.exp-modal.apx .apx-side{grid-area:side;display:flex;flex-direction:column;min-height:0;background:#F1F5F2;border-left:1px solid #DDE4DF;}
+.exp-modal.apx .apx-side-scroll{flex:1;min-height:0;overflow:auto;padding:24px 22px 12px;}
+.exp-modal.apx .apx-slip{border-radius:18px;background:#fff;box-shadow:0 6px 20px rgba(26,60,40,.12);}
+.exp-modal.apx .apx-slip-top{padding:18px 20px 22px;border-radius:18px 18px 0 0;background:#1A5C3A;color:#fff;}
+.exp-modal.apx .apx-slip-lead{font-size:15px;color:#D9E8DF;}
+.exp-modal.apx .apx-slip-name{margin-top:2px !important;font-size:21px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;}
+.exp-modal.apx .apx-slip-amt{margin-top:10px !important;font-size:38px;font-weight:700;line-height:1.05;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.exp-modal.apx .apx-slip-body{position:relative;padding:20px;}
+.exp-modal.apx .apx-slip-body::before{content:'';position:absolute;left:18px;right:18px;top:-1px;border-top:2px dashed #A9C6B6;}
+.exp-modal.apx .apx-slip-body::after{content:'';position:absolute;left:0;right:0;top:-11px;height:22px;pointer-events:none;background:radial-gradient(circle at 0 50%,#F1F5F2 10.5px,#0000 11px) no-repeat,radial-gradient(circle at 100% 50%,#F1F5F2 10.5px,#0000 11px) no-repeat;}
+.exp-modal.apx .apx-line{display:flex;justify-content:space-between;gap:14px;margin-bottom:12px;}
+.exp-modal.apx .apx-line span{min-width:0;}
+.exp-modal.apx .apx-line b{font-size:16px;font-weight:700;line-height:1.3;overflow-wrap:anywhere;}
+.exp-modal.apx .apx-line small{display:block;font-size:14px;color:#56615A;font-variant-numeric:tabular-nums;}
+.exp-modal.apx .apx-line .apx-num{flex:none;font-variant-numeric:tabular-nums;}
+.exp-modal.apx .apx-slip dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;padding-top:14px;border-top:1px solid #DDE4DF;font-size:15px;}
+.exp-modal.apx .apx-slip dt{color:#56615A;font-weight:400;}
+.exp-modal.apx .apx-slip dd{text-align:right;font-weight:600;overflow-wrap:anywhere;}
+.exp-modal.apx .apx-ready{padding:16px 4px 0;}
+.exp-modal.apx .apx-ready h3{font-size:16px;font-weight:700;margin-bottom:8px;}
+.exp-modal.apx .apx-ready ul{list-style:none;}
+.exp-modal.apx .apx-ready li{display:flex;align-items:center;gap:10px;padding:3px 0;font-size:15px;color:#56615A;}
+.exp-modal.apx .apx-ready li::before{content:'';flex:none;width:22px;height:22px;border:2px solid #93A198;border-radius:50%;background:#fff;}
+.exp-modal.apx .apx-ready li.is-done{color:#1B211D;}
+.exp-modal.apx .apx-side-ft{display:flex;flex-direction:column;gap:10px;padding:14px 22px 20px;border-top:1px solid #DDE4DF;}
+.exp-modal.apx .apx-save{min-height:56px;padding:10px 20px;border:none;border-radius:14px;background:#1A5C3A;color:#fff;font-size:18px;font-weight:700;}
+.exp-modal.apx .apx-save:hover{background:#144A2E;}
+.exp-modal.apx .apx-save:disabled{opacity:.6;cursor:not-allowed;}
+.exp-modal.apx .apx-cancel{min-height:46px;padding:8px 20px;border:1.5px solid #93A198;border-radius:14px;background:#fff;color:#1B211D;font-size:16px;font-weight:600;}
+.exp-modal.apx .apx-cancel:hover{background:#EFF3F0;}
+/* short laptop screens: a tighter slip, and Save beside Cancel, so the checklist stays in view */
+@media (min-width:861px) and (max-height:900px){
+.exp-modal.apx .apx-hd{padding:12px 24px;}
+.exp-modal.apx .apx-side-scroll{padding:16px 22px 8px;}
+.exp-modal.apx .apx-slip-top{padding:12px 18px 16px;}
+.exp-modal.apx .apx-slip-amt{margin-top:4px !important;font-size:32px;}
+.exp-modal.apx .apx-slip-body{padding:16px 18px 14px;}
+.exp-modal.apx .apx-line{margin-bottom:8px;}
+.exp-modal.apx .apx-slip dl{gap:4px 16px;padding-top:10px;}
+.exp-modal.apx .apx-ready{padding-top:12px;}
+.exp-modal.apx .apx-ready h3{margin-bottom:4px !important;}
+.exp-modal.apx .apx-ready li{padding:2px 0;}
+.exp-modal.apx .apx-side-ft{flex-direction:row-reverse;padding:12px 22px 14px;}
+.exp-modal.apx .apx-save{flex:1;min-height:52px;}
+.exp-modal.apx .apx-cancel{min-height:52px;}
+}
+/* phones and tablets: one column, the slip and Save after the last question */
+@media (max-width:860px){
+.exp-modal.apx .exp-modal-box.apx-box{height:auto;max-height:94vh !important;}
+.exp-modal.apx .apx-box form{display:block;overflow:auto;}
+.exp-modal.apx .apx-hd{position:sticky;top:0;z-index:3;padding:14px 18px;background:#fff;}
+.exp-modal.apx .apx-form{overflow:visible;padding:20px 18px 26px;}
+.exp-modal.apx :is(.apx-in,input[type=date].apx-in,textarea.apx-in){font-size:16px;}   /* smaller makes an iPhone zoom in */
+/* tapped with a finger, so the boxes keep 44px here */
+.exp-modal.apx .apx-q-box,.exp-modal.apx .apx-div{margin-bottom:20px;}
+.exp-modal.apx input.apx-in{height:44px;}
+.exp-modal.apx :is(.apx-pick span,.apx-tap,.apx-taps .apx-chip,.apx-names .apx-chip,.apx-link){min-height:44px;}
+.exp-modal.apx :is(.apx-job,.apx-keep button){min-height:50px;}
+.exp-modal.apx .apx-money{height:50px;}
+.exp-modal.apx .apx-side{border-left:none;border-top:1px solid #DDE4DF;}
+.exp-modal.apx .apx-side-scroll{overflow:visible;padding:22px 18px 6px;}
+.exp-modal.apx .apx-side-ft{border-top:none;padding:14px 18px 22px;}
+}
+@media (max-width:620px){
+.exp-modal.apx .apx-title{font-size:23px;}
+.exp-modal.apx .apx-cards,.exp-modal.apx .apx-two,.exp-modal.apx .apx-keep{grid-template-columns:minmax(0,1fr);}
+.exp-modal.apx .apx-two>div+div:not(.apx-q-box){margin-top:18px;}
+.exp-modal.apx .apx-card{flex-direction:row;align-items:center;gap:12px;}
+.exp-modal.apx .apx-card svg{position:static;flex:none;width:22px;height:22px;}
+.exp-modal.apx .apx-card b{padding-right:0;}
+.exp-modal.apx .apx-how{grid-template-columns:repeat(2,minmax(0,1fr));}
+.exp-modal.apx .apx-taps-own .apx-tap{flex:1 1 auto;padding:5px 10px;}
+}
 </style>
-<div id="addPayrollModal" class="exp-modal apr-scope">
-    <div class="exp-modal-box apr-box">
+<div id="addPayrollModal" class="exp-modal apx">
+    <div class="exp-modal-box apx-box" role="dialog" aria-modal="true" aria-labelledby="apxTitle">
         <form id="addPayrollForm">
-            <!-- Lump-sum mode: both normal payroll & pakyaw are paid as an agreed amount (no daily rate) -->
+            <!-- Lump sum only: every payroll row is an agreed amount (no daily rate) -->
             <input type="radio" name="payMode" value="lamsam" checked style="display:none" aria-hidden="true">
-            <!-- header -->
-            <div class="apr-hd">
-                <div class="apr-hd-left">
-                    <div class="apr-hd-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 7h-9M14 17H5M17 17a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM7 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg></div>
-                    <div><div class="apr-title">Add Payroll Entry</div><div class="apr-hd-sub">Record a payment to a worker.</div></div>
+            <div class="apx-hd">
+                <div class="apx-hd-txt">
+                    <h2 class="apx-title" id="apxTitle">Add payroll entry</h2>
+                    <p class="apx-hd-sub">Record money you paid to a worker.</p>
                 </div>
-                <button type="button" class="apr-x" aria-label="Close" onclick="closeExpModal('addPayrollModal')">&times;</button>
+                <button type="button" class="apx-x" aria-label="Close" onclick="closeExpModal('addPayrollModal')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
 
-            <!-- body -->
-            <div class="apr-body">
-                <!-- "Charge to billing period" removed: the period is auto-picked
-                     at save time (see handleAddPayroll), same as the expenses modal. -->
-
-                <!-- worker -->
-                <div class="apr-sec"><b>Worker</b><span class="ln"></span></div>
-                <div class="apr-row" style="margin-bottom:14px;">
-                    <div><label class="apr-lbl">Worker name</label><input class="apr-in" type="text" id="payWorkerName" list="payWorkerNames" required placeholder="Full name" autocomplete="off"><datalist id="payWorkerNames"></datalist></div>
-                    <div><label class="apr-lbl">Role / position</label><input class="apr-in" type="text" id="payRole" placeholder="e.g. Mason, Carpenter"></div>
-                </div>
-                <div id="payContractRow" style="margin-bottom:10px;">
-                    <label class="apr-lbl">Pay against contract <small>— pakyaw / capped job, optional · tick more than one to split</small></label>
-                    <div id="payContractList" class="exp-funding-check-list"></div>
-                    <div id="payContractRemaining" class="lc-remaining-hint" style="display:none;"></div>
-                    <div id="payContractSplitPreview" style="display:none;"></div>
-                </div>
-                <div id="payMilestoneRow" style="display:none;margin-bottom:20px;">
-                    <label class="apr-lbl">Milestone <small>— tag this payment, optional</small></label>
-                    <div class="apr-mile-row">
-                        <button type="button" class="apr-mile" onclick="paySetMilestone(this,'advance')">Advance (vale)</button>
-                        <button type="button" class="apr-mile" onclick="paySetMilestone(this,'progress')">Progress</button>
-                        <button type="button" class="apr-mile" onclick="paySetMilestone(this,'final')">Final</button>
+            <!-- left: the questions -->
+            <div class="apx-form">
+                <div class="apx-q-box">
+                    <h3 class="apx-q">What is this payment for?</h3>
+                    <div class="apx-cards">
+                        <label class="apx-card"><input type="radio" name="payLaborType" value="direct" checked onchange="payToggleContractForType('add')"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M14 6a6 6 0 0 1 6 6v3"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/></svg><span><b>Work on site</b><small>Mason, carpenter, painter, laborer</small></span></label>
+                        <label class="apx-card"><input type="radio" name="payLaborType" value="indirect" onchange="payToggleContractForType('add')"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></svg><span><b>Office or supervision</b><small>Coordinator, site supervisor, procurement</small></span></label>
+                        <label class="apx-card"><input type="radio" name="payLaborType" value="liability" onchange="payToggleContractForType('add')"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Government contribution</b><small>SSS, PhilHealth, Pag-IBIG, withholding tax</small></span></label>
                     </div>
-                    <input type="hidden" id="payMilestone" value="">
+                    <div id="payLiabilityForRow" class="apx-sub" style="display:none;">
+                        <h4 class="apx-q2">Whose contribution is it?</h4>
+                        <div class="apx-taps">
+                            <label class="apx-pick"><input type="radio" name="payLiabilityFor" value="direct" checked onchange="payToggleContractForType('add')"><span>Someone who works on site</span></label>
+                            <label class="apx-pick"><input type="radio" name="payLiabilityFor" value="indirect" onchange="payToggleContractForType('add')"><span>Someone in office or supervision</span></label>
+                        </div>
+                    </div>
                 </div>
 
-                <!-- amount -->
-                <div class="apr-sec"><b>Amount</b><span class="ln"></span></div>
-                <div style="margin-bottom:16px;">
-                    <label class="apr-lbl" for="payMethod">Mode of Payment</label>
-                    <div class="apr-selwrap">
-                        <select id="payMethod" required>
+                <div class="apx-q-box">
+                    <div class="apx-two">
+                        <div><label class="apx-q" for="payWorkerName" id="apxNameQ">Who are you paying?</label><input class="apx-in" type="text" id="payWorkerName" required placeholder="Type a name" autocomplete="off"></div>
+                        <div><label class="apx-q" for="payRole">Their work <small>optional</small></label><input class="apx-in" type="text" id="payRole" placeholder="Mason, painter…" autocomplete="off"></div>
+                    </div>
+                    <div class="apx-names" id="apxPeople" style="display:none;"></div>
+                    <p class="apx-err" data-err="name" style="display:none;">Type or tap the worker’s name.</p>
+                </div>
+
+                <!-- Only this worker's contract jobs are drawn (js/add-payroll-ui.js). The full picker stays in the
+                     hidden box: it is what the save reads, and lcUpdateRemainingHint opens the row below it. -->
+                <div class="apx-q-box" id="payContractRow">
+                    <h3 class="apx-q" id="apxJobQ">Which job is it for?</h3>
+                    <p class="apx-help" id="apxJobHelp"></p>
+                    <div hidden>
+                        <div id="payContractList"></div>
+                        <div id="payContractRemaining"></div>
+                        <div id="payContractSplitPreview"></div>
+                    </div>
+                    <div class="apx-jobs" id="apxJobs" role="group" aria-labelledby="apxJobQ" style="display:none;"></div>
+                    <button type="button" class="apx-link" id="apxOthers" data-act="others" style="display:none;">Show other workers’ jobs</button>
+                    <p class="apx-err" data-err="job" style="display:none;">Tick the job, or tick Regular pay.</p>
+                    <div id="payMilestoneRow" class="apx-sub" style="display:none;">
+                        <h4 class="apx-q2">Which part of the job?</h4>
+                        <div class="apx-taps apx-taps-own">
+                            <button type="button" class="apx-tap apr-mile" onclick="paySetMilestone(this,'advance')">Advance (vale)</button>
+                            <button type="button" class="apx-tap apr-mile" onclick="paySetMilestone(this,'progress')">Progress</button>
+                            <button type="button" class="apx-tap apr-mile" onclick="paySetMilestone(this,'final')">Final</button>
+                        </div>
+                        <input type="hidden" id="payMilestone" value="">
+                        <p class="apx-err" data-err="part" style="display:none;">Tap Advance, Progress or Final.</p>
+                    </div>
+                </div>
+
+                <div class="apx-div"></div>
+
+                <div class="apx-q-box">
+                    <label class="apx-q" for="payTotal">How much did you pay?</label>
+                    <div class="apx-money"><span aria-hidden="true">₱</span><input id="payTotal" inputmode="decimal" placeholder="0" autocomplete="off" oninput="fmtBudgetInput(this)"></div>
+                    <p class="apx-err" data-err="amount" style="display:none;">Type the amount you paid.</p>
+                    <p class="apx-warn" id="apxOver" style="display:none;"></p>
+                </div>
+
+                <div class="apx-q-box">
+                    <h3 class="apx-q">How did you pay?</h3>
+                    <div class="apx-how">
+                        <button type="button" class="apx-tap" data-method="cash" aria-pressed="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>Cash</button>
+                        <button type="button" class="apx-tap" data-method="gcash" aria-pressed="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>GCash</button>
+                        <button type="button" class="apx-tap" data-method="bank_transfer" aria-pressed="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M6 17v-6M10 17v-6M14 17v-6M18 17v-6M12 3l8 5H4z"/></svg>Bank transfer</button>
+                        <button type="button" class="apx-tap" data-method="cheque" aria-pressed="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Cheque</button>
+                    </div>
+                    <div class="apx-sr">
+                        <select id="payMethod" required tabindex="-1" aria-label="How did you pay?">
                             <option value="">— Select mode of payment —</option>
                             <option value="cash">Cash</option>
                             <option value="gcash">GCash</option>
                             <option value="bank_transfer">Bank Transfer</option>
                             <option value="cheque">Cheque</option>
                         </select>
-                        <svg class="apr-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <p class="apx-err" data-err="how" style="display:none;">Tap how you paid.</p>
+                </div>
+
+                <div class="apx-two apx-two-even">
+                    <!-- Paid from (0122): a staff buyer's own petty cash, or the main owner picks whose; filled by
+                         _paySetupPettyCash (expenses-module.js) and hidden for everyone else. -->
+                    <div class="apx-q-box" id="payPaidFromRow" style="display:none;">
+                        <h3 class="apx-q">Whose money was used?</h3>
+                        <div class="apx-taps" id="apxFrom"></div>
+                        <div class="apx-sr"><select id="payPaidFrom" onchange="payTogglePettyCash('pay')"></select></div>
+                        <div class="apx-names" id="payPaidPersonRow" style="display:none;">
+                            <span class="apx-lead">Whose?</span>
+                            <span class="apx-names" id="apxWho"></span>
+                            <div class="apx-sr"><select id="payPaidPerson"></select></div>
+                        </div>
+                        <p class="apx-err" data-err="whose" style="display:none;">Tap whose petty cash it was.</p>
+                    </div>
+                    <div class="apx-q-box">
+                        <h3 class="apx-q">When did you pay? <small id="apxDayHint">optional</small></h3>
+                        <div class="apx-taps">
+                            <button type="button" class="apx-tap" data-day="today" aria-pressed="false">Today</button>
+                            <button type="button" class="apx-tap" data-day="yesterday" aria-pressed="false">Yesterday</button>
+                            <button type="button" class="apx-tap" data-day="other" aria-pressed="false">Other day</button>
+                        </div>
+                        <div id="apxDayBox" style="display:none;"><input type="date" class="apx-in" id="payDate" aria-label="Payment date"></div>
+                        <p class="apx-err" data-err="date" style="display:none;">Pick the date.</p>
                     </div>
                 </div>
-                <!-- Paid from (0122): a staff buyer's own petty cash, or the main owner picks whose; filled by
-                     _paySetupPettyCash (expenses-module.js) and hidden for everyone else. -->
-                <div id="payPaidFromRow" style="display:none;margin-bottom:16px;">
-                    <label class="apr-lbl" for="payPaidFrom">Paid from</label>
-                    <div class="apr-selwrap">
-                        <select id="payPaidFrom" onchange="payTogglePettyCash('pay')"></select>
-                        <svg class="apr-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+
+                <div class="apx-q-box">
+                    <h3 class="apx-q">Anything to keep with it? <small>optional</small></h3>
+                    <div class="apx-keep">
+                        <button type="button" data-act="photo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span><b id="apxPhotoT">Add a photo</b><small id="apxPhotoS">Voucher or payslip</small></span></button>
+                        <button type="button" data-act="note" id="apxNote" aria-expanded="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8h8M8 12h5"/></svg><span><b>Add a note</b><small>Anything to remember</small></span></button>
                     </div>
-                    <div id="payPaidPersonRow" style="display:none;margin-top:10px;">
-                        <label class="apr-lbl" for="payPaidPerson">Whose petty cash</label>
-                        <div class="apr-selwrap">
-                            <select id="payPaidPerson"></select>
-                            <svg class="apr-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    <input type="file" id="payReceipt" accept="image/jpeg,image/png,image/jpg" multiple style="display:none;">
+                    <div id="payReceiptGrid" class="exp-receipt-grid apx-photos" style="display:none;"></div>
+                    <div id="apxNoteBox" style="display:none;"><textarea class="apx-in" id="payNotes" rows="3" placeholder="Type your note" aria-label="Note"></textarea></div>
+                </div>
+            </div>
+
+            <!-- right: what will be saved -->
+            <aside class="apx-side" aria-label="What will be saved">
+                <div class="apx-side-scroll">
+                    <div class="apx-slip">
+                        <div class="apx-slip-top">
+                            <p class="apx-slip-lead" id="apxSlipLead">You are paying</p>
+                            <p class="apx-slip-name" id="apxSlipName">No name yet</p>
+                            <p class="apx-slip-amt" id="apxSlipAmt">₱0.00</p>
+                        </div>
+                        <div class="apx-slip-body">
+                            <div id="apxSlipLines"></div>
+                            <dl>
+                                <dt>Paid with</dt><dd id="apxSlipHow">Not picked yet</dd>
+                                <dt>Date</dt><dd id="apxSlipDate">Not set</dd>
+                                <dt>Counted in</dt><dd id="apxSlipCount">Labor</dd>
+                            </dl>
                         </div>
                     </div>
-                </div>
-                <label class="apr-lbl">Labor category <small>— where this cost is counted</small></label>
-                <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
-                    <label class="apr-cat"><input type="radio" name="payLaborType" value="direct" checked onchange="payToggleContractForType('add')"><span class="apr-badge">D</span><div><div class="apr-cat-t">Direct</div><div class="apr-cat-s">On-site workers — mason, carpenter, laborer, painter</div></div></label>
-                    <label class="apr-cat"><input type="radio" name="payLaborType" value="indirect" onchange="payToggleContractForType('add')"><span class="apr-badge">O</span><div><div class="apr-cat-t">Overhead / Indirect Labor</div><div class="apr-cat-s">Coordinator, site supervision, procurement staff, procurement fee — never draws down a pakyaw contract</div></div></label>
-                    <label class="apr-cat"><input type="radio" name="payLaborType" value="liability" onchange="payToggleContractForType('add')"><span class="apr-badge">L</span><div><div class="apr-cat-t">Liability</div><div class="apr-cat-s">Gov't — SSS, PhilHealth, Pag-IBIG, withholding tax</div></div></label>
-                </div>
-                <div id="payLiabilityForRow" style="display:none;margin-bottom:16px;">
-                    <label class="apr-lbl">Whose contribution is this? <small>— burden follows the worker it belongs to</small></label>
-                    <div style="display:flex;flex-direction:column;gap:8px;">
-                        <label class="apr-cat"><input type="radio" name="payLiabilityFor" value="direct" onchange="payToggleContractForType('add')" checked><span class="apr-badge">D</span><div><div class="apr-cat-t">A direct worker</div><div class="apr-cat-s">Counted in Labor Cost, with the worker it belongs to</div></div></label>
-                        <label class="apr-cat"><input type="radio" name="payLiabilityFor" value="indirect" onchange="payToggleContractForType('add')"><span class="apr-badge">O</span><div><div class="apr-cat-t">An overhead / indirect worker</div><div class="apr-cat-s">Coordinator, supervision, procurement — counted in Overhead</div></div></label>
+                    <div class="apx-ready" aria-live="polite">
+                        <h3 id="apxReadyT">Ready to save</h3>
+                        <ul id="apxChecks"></ul>
                     </div>
                 </div>
-                <div class="apr-total" style="margin-bottom:20px;">
-                    <div><div class="apr-total-lbl">Amount paid</div><div class="apr-total-sub">The agreed amount for this payment</div></div>
-                    <div style="display:flex;align-items:baseline;gap:6px;"><span class="apr-total-peso">₱</span><input id="payTotal" inputmode="decimal" class="apr-total-input" placeholder="0" oninput="fmtBudgetInput(this)"></div>
+                <div class="apx-side-ft">
+                    <button type="submit" id="addPayrollBtn" class="apx-save" data-label="Save entry">Save entry</button>
+                    <button type="button" class="apx-cancel" onclick="closeExpModal('addPayrollModal')">Cancel</button>
                 </div>
-
-                <!-- date & proof -->
-                <div class="apr-sec"><b>Date &amp; proof</b><span class="ln"></span></div>
-                <div style="margin-bottom:14px;"><label class="apr-lbl" for="payDate">Payment date <small>— optional</small></label><input class="apr-in" type="datetime-local" id="payDate"></div>
-                <div style="margin-bottom:14px;">
-                    <label class="apr-lbl">Receipts <small>— photo of voucher / payslip, optional</small></label>
-                    <label class="apr-drop" for="payReceipt">
-                        <span class="apr-drop-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>
-                        <div><div class="apr-drop-t">Add photos</div><div class="apr-drop-s">Tap to take a photo or choose from gallery</div></div>
-                    </label>
-                    <input type="file" id="payReceipt" accept="image/jpeg,image/png,image/jpg" multiple style="display:none;">
-                    <div id="payReceiptGrid" class="exp-receipt-grid" style="display:none;margin-top:0.5rem;"></div>
-                </div>
-                <div style="margin-bottom:8px;"><label class="apr-lbl">Notes <small>— optional</small></label><textarea id="payNotes" rows="2" placeholder="Anything worth remembering about this payment…"></textarea></div>
-            </div>
-
-            <!-- footer -->
-            <div class="apr-ft">
-                <button type="button" class="apr-btn-cancel" onclick="closeExpModal('addPayrollModal')">Cancel</button>
-                <button type="submit" id="addPayrollBtn" class="apr-btn-save" data-label="Save Entry"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Save Entry</button>
-            </div>
+            </aside>
         </form>
     </div>
-</div>
+</div><!-- /addPayrollModal -->
 
 <!-- Project Detail Modal -->
 <div id="projectDetailModal" class="exp-modal">
@@ -5419,17 +5243,6 @@
 </div>
 
 <!-- Edit Payroll Modal -->
-<!-- Labor Contract — per-contract payment ledger (wallet view) -->
-<div id="laborLedgerModal" class="exp-modal">
-    <div class="exp-modal-box" style="max-width:680px;">
-        <div class="exp-modal-header"><h2 id="lcLedgerTitle">Contract Ledger</h2><button class="exp-modal-close" aria-label="Close" onclick="closeExpModal('laborLedgerModal')">&times;</button></div>
-        <div id="lcLedgerBody"></div>
-        <div class="exp-modal-footer">
-            <button type="button" class="exp-btn exp-btn-secondary" onclick="closeExpModal('laborLedgerModal')">Close</button>
-        </div>
-    </div>
-</div>
-
 <!-- Labor Contract (pakyaw / in-house capped pay) -->
 <!-- Out Source (migration 0057) — purple accent, matching the PM module's
      Out Source colour so the same idea reads the same way in both systems. -->
@@ -5571,119 +5384,171 @@
     </div>
 </div>
 
-<div id="editPayrollModal" class="exp-modal apr-scope">
-    <div class="exp-modal-box apr-box">
+<div id="editPayrollModal" class="exp-modal apx">
+    <div class="exp-modal-box apx-box" role="dialog" aria-modal="true" aria-labelledby="epxTitle">
         <form id="editPayrollForm">
-            <!-- Lump-sum mode: agreed amount, no daily rate -->
+            <!-- Lump sum only: every payroll row is an agreed amount (no daily rate) -->
             <input type="radio" name="editPayMode" value="lamsam" checked style="display:none" aria-hidden="true">
-            <!-- header -->
-            <div class="apr-hd">
-                <div class="apr-hd-left">
-                    <div class="apr-hd-ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></div>
-                    <div><div class="apr-title">Edit Payroll Entry</div><div class="apr-hd-sub">Update this payment.</div></div>
+            <div class="apx-hd">
+                <div class="apx-hd-txt">
+                    <h2 class="apx-title" id="epxTitle">Edit payroll entry</h2>
+                    <p class="apx-hd-sub">Change what was recorded.</p>
                 </div>
-                <button type="button" class="apr-x" aria-label="Close" onclick="closeExpModal('editPayrollModal')">&times;</button>
+                <button type="button" class="apx-x" aria-label="Close" onclick="closeExpModal('editPayrollModal')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
 
-            <!-- body -->
-            <div class="apr-body">
-                <!-- worker -->
-                <div class="apr-sec"><b>Worker</b><span class="ln"></span></div>
-                <div class="apr-row" style="margin-bottom:14px;">
-                    <div><label class="apr-lbl">Worker name</label><input class="apr-in" type="text" id="editPayWorkerName" list="editPayWorkerNames" required placeholder="Full name" autocomplete="off"><datalist id="editPayWorkerNames"></datalist></div>
-                    <div><label class="apr-lbl">Role / position</label><input class="apr-in" type="text" id="editPayRole" placeholder="e.g. Mason, Carpenter"></div>
-                </div>
-                <div id="editPayContractRow" style="margin-bottom:10px;">
-                    <label class="apr-lbl">Pay against contract <small>— pakyaw / capped job, optional</small></label>
-                    <div class="apr-selwrap">
-                        <select id="editPayContract" onchange="lcUpdateRemainingHint('editPayContract','editPayContractRemaining')"><option value="">— None (normal payroll) —</option></select>
-                        <svg class="apr-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+            <!-- left: the questions -->
+            <div class="apx-form">
+                <div class="apx-q-box">
+                    <h3 class="apx-q">What is this payment for?</h3>
+                    <div class="apx-cards">
+                        <label class="apx-card"><input type="radio" name="editPayLaborType" value="direct" checked onchange="payToggleContractForType('edit')"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 10V5a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v5"/><path d="M14 6a6 6 0 0 1 6 6v3"/><path d="M4 15v-3a6 6 0 0 1 6-6"/><rect x="2" y="15" width="20" height="4" rx="1"/></svg><span><b>Work on site</b><small>Mason, carpenter, painter, laborer</small></span></label>
+                        <label class="apx-card"><input type="radio" name="editPayLaborType" value="indirect" onchange="payToggleContractForType('edit')"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></svg><span><b>Office or supervision</b><small>Coordinator, site supervisor, procurement</small></span></label>
+                        <label class="apx-card"><input type="radio" name="editPayLaborType" value="liability" onchange="payToggleContractForType('edit')"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg><span><b>Government contribution</b><small>SSS, PhilHealth, Pag-IBIG, withholding tax</small></span></label>
                     </div>
-                    <div id="editPayContractRemaining" class="lc-remaining-hint" style="display:none;"></div>
-                </div>
-                <div id="editPayMilestoneRow" style="display:none;margin-bottom:20px;">
-                    <label class="apr-lbl">Milestone <small>— tag this payment, optional</small></label>
-                    <div class="apr-mile-row">
-                        <button type="button" class="apr-mile" data-mile="advance" onclick="editPaySetMilestone(this,'advance')">Advance (vale)</button>
-                        <button type="button" class="apr-mile" data-mile="progress" onclick="editPaySetMilestone(this,'progress')">Progress</button>
-                        <button type="button" class="apr-mile" data-mile="final" onclick="editPaySetMilestone(this,'final')">Final</button>
+                    <div id="editPayLiabilityForRow" class="apx-sub" style="display:none;">
+                        <h4 class="apx-q2">Whose contribution is it?</h4>
+                        <div class="apx-taps">
+                            <label class="apx-pick"><input type="radio" name="editPayLiabilityFor" value="direct" checked onchange="payToggleContractForType('edit')"><span>Someone who works on site</span></label>
+                            <label class="apx-pick"><input type="radio" name="editPayLiabilityFor" value="indirect" onchange="payToggleContractForType('edit')"><span>Someone in office or supervision</span></label>
+                        </div>
                     </div>
-                    <input type="hidden" id="editPayMilestone" value="">
                 </div>
 
-                <!-- amount -->
-                <div class="apr-sec"><b>Amount</b><span class="ln"></span></div>
-                <div style="margin-bottom:16px;">
-                    <label class="apr-lbl" for="editPayMethod">Mode of Payment</label>
-                    <div class="apr-selwrap">
-                        <select id="editPayMethod" required>
+                <div class="apx-q-box">
+                    <div class="apx-two">
+                        <div><label class="apx-q" for="editPayWorkerName" id="epxNameQ">Who did you pay?</label><input class="apx-in" type="text" id="editPayWorkerName" required placeholder="Type a name" autocomplete="off"></div>
+                        <div><label class="apx-q" for="editPayRole">Their work <small>optional</small></label><input class="apx-in" type="text" id="editPayRole" placeholder="Mason, painter…" autocomplete="off"></div>
+                    </div>
+                    <div class="apx-names" id="epxPeople" style="display:none;"></div>
+                    <p class="apx-err" data-err="name" style="display:none;">Type or tap the worker’s name.</p>
+                </div>
+
+                <!-- Only this worker's contract jobs are drawn (js/add-payroll-ui.js). The full picker stays in the
+                     hidden box: it is what the save reads, and lcUpdateRemainingHint opens the row below it. -->
+                <div class="apx-q-box" id="editPayContractRow">
+                    <h3 class="apx-q" id="epxJobQ">Which job is it for?</h3>
+                    <p class="apx-help" id="epxJobHelp"></p>
+                    <div hidden>
+                        <select id="editPayContract" onchange="lcUpdateRemainingHint('editPayContract','editPayContractRemaining')"><option value="">— None (normal payroll) —</option></select>
+                        <div id="editPayContractRemaining"></div>
+                    </div>
+                    <div class="apx-jobs" id="epxJobs" role="radiogroup" aria-labelledby="epxJobQ" style="display:none;"></div>
+                    <button type="button" class="apx-link" id="epxOthers" data-act="others" style="display:none;">Show other workers’ jobs</button>
+                    <p class="apx-err" data-err="job" style="display:none;">Tick the job, or tick Regular pay.</p>
+                    <div id="editPayMilestoneRow" class="apx-sub" style="display:none;">
+                        <h4 class="apx-q2">Which part of the job?</h4>
+                        <div class="apx-taps apx-taps-own">
+                            <button type="button" class="apx-tap apr-mile" data-mile="advance" onclick="editPaySetMilestone(this,'advance')">Advance (vale)</button>
+                            <button type="button" class="apx-tap apr-mile" data-mile="progress" onclick="editPaySetMilestone(this,'progress')">Progress</button>
+                            <button type="button" class="apx-tap apr-mile" data-mile="final" onclick="editPaySetMilestone(this,'final')">Final</button>
+                        </div>
+                        <input type="hidden" id="editPayMilestone" value="">
+                        <p class="apx-err" data-err="part" style="display:none;">Tap Advance, Progress or Final.</p>
+                    </div>
+                </div>
+
+                <div class="apx-div"></div>
+
+                <div class="apx-q-box">
+                    <label class="apx-q" for="editPayTotal">How much did you pay?</label>
+                    <div class="apx-money"><span aria-hidden="true">₱</span><input id="editPayTotal" inputmode="decimal" placeholder="0" autocomplete="off" oninput="fmtBudgetInput(this)"></div>
+                    <p class="apx-err" data-err="amount" style="display:none;">Type the amount you paid.</p>
+                    <p class="apx-warn" id="epxOver" style="display:none;"></p>
+                </div>
+
+                <div class="apx-q-box">
+                    <h3 class="apx-q">How did you pay?</h3>
+                    <div class="apx-how">
+                        <button type="button" class="apx-tap" data-method="cash" aria-pressed="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="20" height="12" x="2" y="6" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>Cash</button>
+                        <button type="button" class="apx-tap" data-method="gcash" aria-pressed="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>GCash</button>
+                        <button type="button" class="apx-tap" data-method="bank_transfer" aria-pressed="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 21h18M6 17v-6M10 17v-6M14 17v-6M18 17v-6M12 3l8 5H4z"/></svg>Bank transfer</button>
+                        <button type="button" class="apx-tap" data-method="cheque" aria-pressed="false"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>Cheque</button>
+                    </div>
+                    <div class="apx-sr">
+                        <select id="editPayMethod" required tabindex="-1" aria-label="How did you pay?">
                             <option value="">— Select mode of payment —</option>
                             <option value="cash">Cash</option>
                             <option value="gcash">GCash</option>
                             <option value="bank_transfer">Bank Transfer</option>
                             <option value="cheque">Cheque</option>
                         </select>
-                        <svg class="apr-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    </div>
+                    <p class="apx-err" data-err="how" style="display:none;">Tap how you paid.</p>
+                </div>
+
+                <div class="apx-two apx-two-even">
+                    <!-- Paid from (0122): a staff buyer's own petty cash, or the main owner picks whose; filled by
+                         _paySetupPettyCash (expenses-module.js) and hidden for everyone else. -->
+                    <div class="apx-q-box" id="editPayPaidFromRow" style="display:none;">
+                        <h3 class="apx-q">Whose money was used?</h3>
+                        <div class="apx-taps" id="epxFrom"></div>
+                        <div class="apx-sr"><select id="editPayPaidFrom" onchange="payTogglePettyCash('editPay')"></select></div>
+                        <div class="apx-names" id="editPayPaidPersonRow" style="display:none;">
+                            <span class="apx-lead">Whose?</span>
+                            <span class="apx-names" id="epxWho"></span>
+                            <div class="apx-sr"><select id="editPayPaidPerson"></select></div>
+                        </div>
+                        <p class="apx-err" data-err="whose" style="display:none;">Tap whose petty cash it was.</p>
+                    </div>
+                    <div class="apx-q-box">
+                        <h3 class="apx-q">When did you pay? <small id="epxDayHint">optional</small></h3>
+                        <div class="apx-taps">
+                            <button type="button" class="apx-tap" data-day="today" aria-pressed="false">Today</button>
+                            <button type="button" class="apx-tap" data-day="yesterday" aria-pressed="false">Yesterday</button>
+                            <button type="button" class="apx-tap" data-day="other" aria-pressed="false">Other day</button>
+                        </div>
+                        <div id="epxDayBox" style="display:none;"><input type="date" class="apx-in" id="epxDay" aria-label="Payment date"></div>
+                        <!-- the saved date as it is: it may carry a time, kept while the day is the same -->
+                        <div class="apx-sr"><input type="text" id="editPayDate" tabindex="-1" aria-hidden="true"></div>
+                        <p class="apx-err" data-err="date" style="display:none;">Pick the date.</p>
                     </div>
                 </div>
-                <!-- Paid from (0122): a staff buyer's own petty cash, or the main owner picks whose; filled by
-                     _paySetupPettyCash (expenses-module.js) and hidden for everyone else. -->
-                <div id="editPayPaidFromRow" style="display:none;margin-bottom:16px;">
-                    <label class="apr-lbl" for="editPayPaidFrom">Paid from</label>
-                    <div class="apr-selwrap">
-                        <select id="editPayPaidFrom" onchange="payTogglePettyCash('editPay')"></select>
-                        <svg class="apr-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                <p id="editPayPettyNote" class="apx-help" style="display:none;"></p>
+
+                <div class="apx-q-box">
+                    <h3 class="apx-q">Anything to keep with it? <small>optional</small></h3>
+                    <div class="apx-keep">
+                        <button type="button" data-act="photo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg><span><b id="epxPhotoT">Add a photo</b><small id="epxPhotoS">Voucher or payslip</small></span></button>
+                        <button type="button" data-act="note" id="epxNote" aria-expanded="false"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8h8M8 12h5"/></svg><span><b>Note</b><small>Anything to remember</small></span></button>
                     </div>
-                    <div id="editPayPaidPersonRow" style="display:none;margin-top:10px;">
-                        <label class="apr-lbl" for="editPayPaidPerson">Whose petty cash</label>
-                        <div class="apr-selwrap">
-                            <select id="editPayPaidPerson"></select>
-                            <svg class="apr-chev" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                    <input type="file" id="editPayReceiptInput" accept="image/jpeg,image/png,image/jpg" multiple style="display:none;">
+                    <div id="editPayReceiptGrid" class="exp-receipt-grid apx-photos" style="display:none;"></div>
+                    <div id="epxNoteBox" style="display:none;"><textarea class="apx-in" id="editPayNotes" rows="3" placeholder="Type your note" aria-label="Note"></textarea></div>
+                </div>
+            </div>
+
+            <!-- right: what will be saved -->
+            <aside class="apx-side" aria-label="What will be saved">
+                <div class="apx-side-scroll">
+                    <div class="apx-slip">
+                        <div class="apx-slip-top">
+                            <p class="apx-slip-lead" id="epxSlipLead">You are paying</p>
+                            <p class="apx-slip-name" id="epxSlipName">No name yet</p>
+                            <p class="apx-slip-amt" id="epxSlipAmt">₱0.00</p>
+                        </div>
+                        <div class="apx-slip-body">
+                            <div id="epxSlipLines"></div>
+                            <dl>
+                                <dt>Paid with</dt><dd id="epxSlipHow">Not picked yet</dd>
+                                <dt>Date</dt><dd id="epxSlipDate">Not set</dd>
+                                <dt>Counted in</dt><dd id="epxSlipCount">Labor</dd>
+                            </dl>
                         </div>
                     </div>
-                </div>
-                <p id="editPayPettyNote" style="display:none;font-size:12px;color:#6b7280;margin:-8px 2px 14px;"></p>
-                <label class="apr-lbl">Labor category <small>— where this cost is counted</small></label>
-                <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:16px;">
-                    <label class="apr-cat"><input type="radio" name="editPayLaborType" value="direct" checked onchange="payToggleContractForType('edit')"><span class="apr-badge">D</span><div><div class="apr-cat-t">Direct</div><div class="apr-cat-s">On-site workers — mason, carpenter, laborer, painter</div></div></label>
-                    <label class="apr-cat"><input type="radio" name="editPayLaborType" value="indirect" onchange="payToggleContractForType('edit')"><span class="apr-badge">O</span><div><div class="apr-cat-t">Overhead / Indirect Labor</div><div class="apr-cat-s">Coordinator, site supervision, procurement staff, procurement fee — never draws down a pakyaw contract</div></div></label>
-                    <label class="apr-cat"><input type="radio" name="editPayLaborType" value="liability" onchange="payToggleContractForType('edit')"><span class="apr-badge">L</span><div><div class="apr-cat-t">Liability</div><div class="apr-cat-s">Gov't — SSS, PhilHealth, Pag-IBIG, withholding tax</div></div></label>
-                </div>
-                <div id="editPayLiabilityForRow" style="display:none;margin-bottom:16px;">
-                    <label class="apr-lbl">Whose contribution is this? <small>— burden follows the worker it belongs to</small></label>
-                    <div style="display:flex;flex-direction:column;gap:8px;">
-                        <label class="apr-cat"><input type="radio" name="editPayLiabilityFor" value="direct" onchange="payToggleContractForType('edit')" checked><span class="apr-badge">D</span><div><div class="apr-cat-t">A direct worker</div><div class="apr-cat-s">Counted in Labor Cost, with the worker it belongs to</div></div></label>
-                        <label class="apr-cat"><input type="radio" name="editPayLiabilityFor" value="indirect" onchange="payToggleContractForType('edit')"><span class="apr-badge">O</span><div><div class="apr-cat-t">An overhead / indirect worker</div><div class="apr-cat-s">Coordinator, supervision, procurement — counted in Overhead</div></div></label>
+                    <div class="apx-ready" aria-live="polite">
+                        <h3 id="epxReadyT">Ready to save</h3>
+                        <ul id="epxChecks"></ul>
                     </div>
                 </div>
-                <div class="apr-total" style="margin-bottom:20px;">
-                    <div><div class="apr-total-lbl">Amount paid</div><div class="apr-total-sub">The agreed amount for this payment</div></div>
-                    <div style="display:flex;align-items:baseline;gap:6px;"><span class="apr-total-peso">₱</span><input id="editPayTotal" inputmode="decimal" class="apr-total-input" placeholder="0" oninput="fmtBudgetInput(this)"></div>
+                <div class="apx-side-ft">
+                    <button type="submit" id="editPayrollBtn" class="apx-save" data-label="Save changes">Save changes</button>
+                    <button type="button" class="apx-cancel" onclick="closeExpModal('editPayrollModal')">Cancel</button>
                 </div>
-
-                <!-- date & proof -->
-                <div class="apr-sec"><b>Date &amp; proof</b><span class="ln"></span></div>
-                <div style="margin-bottom:14px;"><label class="apr-lbl" for="editPayDate">Payment date <small>— optional</small></label><input class="apr-in" type="datetime-local" id="editPayDate"></div>
-                <div style="margin-bottom:14px;">
-                    <label class="apr-lbl">Receipts <small>— remove or add images</small></label>
-                    <div id="editPayReceiptGrid" class="exp-receipt-grid" style="display:none;margin-bottom:0.5rem;"></div>
-                    <label class="apr-drop" for="editPayReceiptInput">
-                        <span class="apr-drop-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg></span>
-                        <div><div class="apr-drop-t">Add photos</div><div class="apr-drop-s">Tap to take a photo or choose from gallery</div></div>
-                    </label>
-                    <input type="file" id="editPayReceiptInput" accept="image/jpeg,image/png,image/jpg" multiple style="display:none;">
-                </div>
-                <div style="margin-bottom:8px;"><label class="apr-lbl">Notes <small>— optional</small></label><textarea id="editPayNotes" rows="2" placeholder="Anything worth remembering about this payment…"></textarea></div>
-            </div>
-
-            <!-- footer -->
-            <div class="apr-ft">
-                <button type="button" class="apr-btn-cancel" onclick="closeExpModal('editPayrollModal')">Cancel</button>
-                <button type="submit" id="editPayrollBtn" class="apr-btn-save" data-label="Save Changes"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg> Save Changes</button>
-            </div>
+            </aside>
         </form>
     </div>
-</div>
+</div><!-- /editPayrollModal -->
 
 <!-- Move To Folder Modal -->
 <div id="moveToFolderModal" class="exp-modal">
@@ -6035,35 +5900,38 @@
 <script src="js/supabase-config.js?v=20261222a"></script>
 <script src="js/inputted-by.js?v=20261222a"></script>
 <script src="js/billing-allocation.js"></script>
-<script src="js/project-finance.js?v=20261220b"></script>
+<script src="js/project-finance.js?v=20261224a"></script>
 <script src="js/booking.js"></script>
 <!-- ?v= is a cache-buster, same convention as expenses-module.js below. Bump
      it whenever a change to this file must reach an already-open browser —
      admin.js carries PRIMARY_NAV, so a stale copy silently hides new tabs. -->
-<script src="js/admin.js?v=20261129a"></script>
-<script src="js/print-utils.js?v=20261114c"></script>
+<script src="js/admin.js?v=20261225a"></script>
+<script src="js/print-utils.js?v=20261224a"></script>
 <script src="js/receipt-storage.js?v=20261220a"></script>
 <script src="js/expense-split-rows.js?v=20261028a"></script>
 <script src="js/expense-pending-save.js?v=20261031a"></script>
 <script src="js/linked-labor.js?v=20261117a"></script>
 <script src="js/petty-cash-pick.js?v=20261126a"></script>
-<script src="js/expenses-module.js?v=20261222a"></script>
+<script src="js/expenses-module.js?v=20261224d"></script>
 <script src="js/add-expense-ui.js?v=20261215e"></script>
-<script src="js/overhead-module.js?v=20261222a"></script>
+<script src="js/add-payroll-ui.js?v=20261224d"></script>
+<script src="js/overhead-module.js?v=20261224a"></script>
 <script src="js/pc-expense-reports.js?v=20261204a"></script>
 <script src="js/reimbursement-module.js?v=20261222a"></script>
-<script src="js/construction-module.js"></script>
-<script src="js/boq-module.js?v=20261222a"></script>
+<script src="js/construction-module.js?v=20261225a"></script>
+<script src="js/boq-module.js?v=20261224a"></script>
 <script src="js/quotation-module.js?v=20261222a"></script>
 <!-- Phone alerts (0147): the only caller of al_*; before every screen that shows a part of it. -->
-<script src="js/phone-alerts.js?v=20261223a"></script>
-<script src="js/attendance-admin.js?v=20261223a"></script>
+<script src="js/phone-alerts.js?v=20261224a"></script>
+<script src="js/attendance-admin.js?v=20261224a"></script>
 <script src="js/app-updates-admin.js?v=20261116c"></script>
 <!-- The shared split-view frame + NavCounts; before every screen that uses it. -->
 <script src="js/split-view.js?v=20261223a"></script>
-<script src="js/weekly-report-data.js?v=20261123b"></script>
-<script src="js/weekly-report-print.js?v=20261123b"></script>
-<script src="js/weekly-report-admin.js?v=20261123b"></script>
+<script src="js/weekly-report-data.js?v=20261224a"></script>
+<script src="js/weekly-report-print.js?v=20261224a"></script>
+<!-- The Morning progress report card (0149): the only caller of mp_*. -->
+<script src="js/morning-report-admin.js?v=20261224a"></script>
+<script src="js/weekly-report-admin.js?v=20261224a"></script>
 <script src="js/requests-admin-core.js?v=20261214a"></script>
 <script src="js/requests-admin-queue.js?v=20261223a"></script>
 <script src="js/requests-admin-detail.js?v=20261214a"></script>
@@ -6090,10 +5958,10 @@
 <script src="js/materials-quotation-core.js?v=20261219a"></script>
 <script src="js/materials-quotation-pdf.js?v=20261219a"></script>
 <script src="js/materials-quotation.js?v=20261219a"></script>
-<script src="js/site-report-core.js?v=20261209c"></script>
+<script src="js/site-report-core.js?v=20261224a"></script>
 <script src="js/site-report-data.js?v=20261208d"></script>
-<script src="js/site-report-phone.js?v=20261209c"></script>
-<script src="js/daily-reports-admin.js?v=20261209b"></script>
+<script src="js/site-report-phone.js?v=20261224a"></script>
+<script src="js/daily-reports-admin.js?v=20261224a"></script>
 <script src="js/workplan-admin-core.js?v=20261116b"></script>
 <script src="js/workplan-admin-form.js?v=20261014a"></script>
 <script src="js/workplan-admin-board.js?v=20261116b"></script>
@@ -6102,15 +5970,15 @@
 <script src="js/quotation-print.js"></script>
 <script src="js/user-navigator.js?v=20261223a"></script>
 <script src="js/client-accounts.js"></script>
-<script src="js/payment-requests.js"></script>
-<script src="js/invoice-module.js?v=20261222a"></script>
-<script src="js/labor-invoice-module.js?v=20261222a"></script>
+<script src="js/payment-qr.js"></script>
+<script src="js/invoice-module.js?v=20261225a"></script>
+<script src="js/labor-invoice-module.js?v=20261224a"></script>
 <script src="js/billing-receipts.js?v=20261220f"></script>
 <!-- PM Billing Request + Acknowledgement Receipts (0116). After billing-receipts.js, whose page and dialogs it reuses. -->
 <script src="js/pm-billing-docs.js?v=20261219b"></script>
 <script src="js/pm-sharing.js?v=20261031a"></script>
 <script src="js/dacs-loader.js?v=20261211a"></script>
-<script src="js/pm-admin.js?v=20261222b"></script>
+<script src="js/pm-admin.js?v=20261224a"></script>
 <script src="js/pm-report-print.js?v=20260915a"></script>
 <script src="js/expense-inbox.js"></script>
 <script src="js/push-notify.js?v=20261223a"></script>
@@ -6976,8 +6844,6 @@
         clientAccounts:   'Client Accounts',
         userNavigator:    'User Navigator',
         sysErrors:        'System Errors',
-        paymentRequests:  'Payment Requests',
-        invoices:         'Invoice Receipt',
         laborInvoices:    'Labor Invoice',
         pmProjects:       'Project Management',
         pmWorkspace:      'Project Workspace',
@@ -7134,9 +7000,6 @@
         if (view === 'userNavigator'  && typeof initUserNavigator      === 'function') initUserNavigator();
         if (view === 'sysErrors'      && typeof initErrorLog           === 'function') initErrorLog();
         if (view === 'clientAccounts' && typeof initClientAccounts     === 'function') initClientAccounts();
-        if (view === 'paymentRequests' && typeof initPaymentRequests === 'function') initPaymentRequests();
-        if (view === 'paymentRequests' && typeof initSOAModule      === 'function') initSOAModule();
-        if (view === 'invoices'        && typeof initInvoiceModule  === 'function') initInvoiceModule();
         if (view === 'laborInvoices'   && typeof initLaborInvoiceModule === 'function') initLaborInvoiceModule();
         if (PM_VIEWS.includes(view)   && typeof initPMModule       === 'function') initPMModule(view);
         if (QUOTE_VIEWS.includes(view) && typeof initQuotationModule === 'function') initQuotationModule(view);

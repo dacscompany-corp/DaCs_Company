@@ -176,7 +176,6 @@ const Ico = {
   search: /* @__PURE__ */ React.createElement("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("circle", { cx: "11", cy: "11", r: "8" }), /* @__PURE__ */ React.createElement("path", { d: "m21 21-4.3-4.3" })),
   bell: /* @__PURE__ */ React.createElement("svg", { width: "18", height: "18", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("path", { d: "M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" }), /* @__PURE__ */ React.createElement("path", { d: "M10.3 21a1.94 1.94 0 0 0 3.4 0" })),
   chevron: /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("polyline", { points: "6 9 12 15 18 9" })),
-  arrowR: /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("line", { x1: "5", y1: "12", x2: "19", y2: "12" }), /* @__PURE__ */ React.createElement("polyline", { points: "12 5 19 12 12 19" })),
   arrowL: /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("line", { x1: "19", y1: "12", x2: "5", y2: "12" }), /* @__PURE__ */ React.createElement("polyline", { points: "12 19 5 12 12 5" })),
   trendUp: /* @__PURE__ */ React.createElement("svg", { width: "11", height: "11", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.5", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("polyline", { points: "22 7 13.5 15.5 8.5 10.5 2 17" }), /* @__PURE__ */ React.createElement("polyline", { points: "16 7 22 7 22 13" })),
   plus: /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2.2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("line", { x1: "12", y1: "5", x2: "12", y2: "19" }), /* @__PURE__ */ React.createElement("line", { x1: "5", y1: "12", x2: "19", y2: "12" })),
@@ -184,12 +183,8 @@ const Ico = {
   calendar: /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("rect", { x: "3", y: "4", width: "18", height: "18", rx: "2", ry: "2" }), /* @__PURE__ */ React.createElement("line", { x1: "16", y1: "2", x2: "16", y2: "6" }), /* @__PURE__ */ React.createElement("line", { x1: "8", y1: "2", x2: "8", y2: "6" }), /* @__PURE__ */ React.createElement("line", { x1: "3", y1: "10", x2: "21", y2: "10" })),
   bldg: /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("rect", { x: "4", y: "2", width: "16", height: "20", rx: "2" }), /* @__PURE__ */ React.createElement("line", { x1: "9", y1: "22", x2: "9", y2: "18" }), /* @__PURE__ */ React.createElement("line", { x1: "15", y1: "22", x2: "15", y2: "18" }), /* @__PURE__ */ React.createElement("line", { x1: "8", y1: "7", x2: "10", y2: "7" }), /* @__PURE__ */ React.createElement("line", { x1: "14", y1: "7", x2: "16", y2: "7" }), /* @__PURE__ */ React.createElement("line", { x1: "8", y1: "11", x2: "10", y2: "11" }), /* @__PURE__ */ React.createElement("line", { x1: "14", y1: "11", x2: "16", y2: "11" })),
   receipt: /* @__PURE__ */ React.createElement("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("path", { d: "M4 2v20l3-2 3 2 3-2 3 2 3-2 3 2V2H4z" }), /* @__PURE__ */ React.createElement("line", { x1: "8", y1: "9", x2: "16", y2: "9" }), /* @__PURE__ */ React.createElement("line", { x1: "8", y1: "13", x2: "14", y2: "13" })),
-  package: /* @__PURE__ */ React.createElement("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("path", { d: "M16.5 9.4 7.55 4.24" }), /* @__PURE__ */ React.createElement("path", { d: "M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" }), /* @__PURE__ */ React.createElement("polyline", { points: "3.27 6.96 12 12.01 20.73 6.96" })),
-  users: /* @__PURE__ */ React.createElement("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("path", { d: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" }), /* @__PURE__ */ React.createElement("circle", { cx: "9", cy: "7", r: "4" }), /* @__PURE__ */ React.createElement("path", { d: "M22 21v-2a4 4 0 0 0-3-3.87" }), /* @__PURE__ */ React.createElement("path", { d: "M16 3.13a4 4 0 0 1 0 7.75" })),
   doc: /* @__PURE__ */ React.createElement("svg", { width: "16", height: "16", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" }), /* @__PURE__ */ React.createElement("polyline", { points: "14 2 14 8 20 8" })),
   chart: /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("line", { x1: "18", y1: "20", x2: "18", y2: "10" }), /* @__PURE__ */ React.createElement("line", { x1: "12", y1: "20", x2: "12", y2: "4" }), /* @__PURE__ */ React.createElement("line", { x1: "6", y1: "20", x2: "6", y2: "14" })),
-  hard: /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("path", { d: "M2 18a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1H3a1 1 0 0 0-1 1v2zM10 10V5a3 3 0 0 1 4 0v5M4 15v-3a8 8 0 0 1 16 0v3" })),
-  briefcase: /* @__PURE__ */ React.createElement("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("rect", { x: "2", y: "7", width: "20", height: "14", rx: "2", ry: "2" }), /* @__PURE__ */ React.createElement("path", { d: "M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16" })),
   pencil: /* @__PURE__ */ React.createElement("svg", { width: "13", height: "13", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("path", { d: "M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" }), /* @__PURE__ */ React.createElement("path", { d: "M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" })),
   trash: /* @__PURE__ */ React.createElement("svg", { width: "13", height: "13", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("polyline", { points: "3 6 5 6 21 6" }), /* @__PURE__ */ React.createElement("path", { d: "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" }), /* @__PURE__ */ React.createElement("path", { d: "M10 11v6" }), /* @__PURE__ */ React.createElement("path", { d: "M14 11v6" }), /* @__PURE__ */ React.createElement("path", { d: "M9 6V4a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" })),
   checkCircle: /* @__PURE__ */ React.createElement("svg", { width: "13", height: "13", viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" }, /* @__PURE__ */ React.createElement("path", { d: "M22 11.08V12a10 10 0 1 1-5.93-9.14" }), /* @__PURE__ */ React.createElement("polyline", { points: "22 4 12 14.01 9 11.01" })),
@@ -260,6 +255,8 @@ function mapPayrollDoc(d) {
     payMilestone: d.payMilestone || "",
     paymentMethod: (d.paymentMethod || "").toString(),
     pettyCashBy: d.pettyCashBy || null,
+    // The list is loaded without its photos; `_lazy` says which rows have one.
+    hasPhoto: !!((d._lazy && d._lazy.receiptImages) || (Array.isArray(d.receiptImages) && d.receiptImages.some(Boolean))),
     ref: shortRef("PAY", d.id)
   };
 }
@@ -1118,24 +1115,16 @@ function _inboxCountBadge(n, extraStyle) {
   return /* @__PURE__ */ React.createElement(ReceiptMark, { n, kind: "count", style: extraStyle });
 }
 // ── Project Control overview ─────────────────────────────────────────
-// Design: "Dashboard redesign for clarity" → 1A "One story, top to bottom".
-// The overview reads as one column, each block answering the next question:
+// The page reads as one column, each block answering the next question:
 //
-//   ProjectLedger  what the job is worth, what it cost, what is left
-//   NeedsAction    the decisions waiting on the owner, in one place
-//   CostBudget     where every peso went, and whether a budget was watching it
-//   BillingBudgets the same money, billing by billing
-//   FlowCards      the two modules you leave the page for
+//   ProjectLedger   what the job is worth, what it cost, what is left (the profit box)
+//   NeedsAction     what waits on the owner, each with its button
+//   CostBudget      where the money went, and whether it still fits the budget
+//   BillingBudgets  the same money, billing by billing: every peso spent is in one row
+//   OtherPages      Recent entries, Additional Works, the BOQ
 //
-// No peso is printed twice. The Gross Profit banner, the four-card project
-// snapshot, the Labor/Material/Overhead cost cards and the allocation rollup
-// used to state the same figures in four places; they are one story now.
-//
-// Staff (currentUserRole === 'staff') must not see peso amounts: the ledger
-// falls back to percentages, the funding line is dropped entirely, and the cost
-// rows print share-of-contract only. Budgets and the Target Margin Reserve are
-// owner-only — _pcAllocationSummary() returns null for everyone else — so an
-// admin still sees the money without the planning envelopes.
+// Nothing below repeats the profit box. Staff (currentUserRole === 'staff') see no peso, no budget and no share of
+// the contract anywhere on the page; budgets and the Target Margin Reserve are owner-only (pfBillingTable is built for no one else).
 function _pcInboxTotal(inboxPending) {
   return Object.values(inboxPending || {}).reduce((sum, v) => sum + (Number(v) || 0), 0);
 }
@@ -1155,13 +1144,13 @@ function ProjectLedger({ project, inboxPending, finance }) {
   const cash = (v) => pfPeso(pfCents(v));
   const contract = Number(project.revenue) || 0;
   const spent = _projSpent(project);
-  const spentPct = contract > 0 ? spent / contract * 100 : null;
   const receipts = _pcInboxTotal(inboxPending);
   // Staff never see a profit figure, so they never see the banner: they keep
-  // the white row, which states the cost as a share of the contract only.
+  // the white row, with the receipts only. No share of the contract (owner,
+  // 24 Dec 2026): with the pesos they enter in Labor and Materials, it would
+  // give them the contract value.
   if (staff) {
     const cells = [
-      { lbl: "Actual Cost", val: spentPct == null ? "—" : spentPct.toFixed(1) + "%", note: "of contract spent", tone: "accent" },
       { lbl: "Needs action", val: receipts + " receipt" + (receipts === 1 ? "" : "s"), note: receipts ? "need encoding" : "No receipts waiting", tone: receipts ? "warn" : "ok" }
     ];
     return h("section", { className: "pc-ledger", "aria-labelledby": "pc-ledger-title" },
@@ -1307,55 +1296,89 @@ function ProjectLedger({ project, inboxPending, finance }) {
           it.badge ? h("span", { className: "pc-over-badge" }, it.badge) : null,
           it.sub ? h("span", { className: "sub" }, "· " + it.sub) : null)))) : null);
 }
-// Both warnings, the receipt queue and the billing link in ONE block you can act
-// on. The count keeps the old "needs action" arithmetic — receipts + months
-// without a budget + unattached overhead + an unlinked BOQ — while the rows
-// group them into the things you can actually do something about.
+// ── Cost and budget: a project's first page below the profit box ─────
+// Spec docs/superpowers/specs/2026-12-24-cost-budget-redesign-design.md. In order: things to do, where the money
+// went, the budget of each billing, other pages. On this page a RING is a share of the contract and a BAR is a
+// budget used, never the other way round.
 //
-// Every row carries its OWN weight (`n`, how many things it stands for) and the
-// headline count is the sum of them. A parallel sum drifted: a project with no
-// billing periods at all listed one row under a "0 items" heading, because the
-// row came from configuredCount while the count came from legacyCount.
-function NeedsAction({ allocationSummary, inboxPending, onOpen }) {
+// `table` is pfBillingTable's model (js/project-finance.js). It is null for everyone but the owner, and that alone
+// hides every budget, the reserve and the billing table. Staff also get no peso and no share of the contract: with
+// the pesos they see in the Materials and Labor lists, the share would give them the contract value.
+const PC_STATUS = {
+  healthy: ["On track", "ok"], advisory: ["Getting close", "warn"], high: ["Almost used up", "warn"], over: ["Over budget", "over"],
+  none: ["No budget set", "quiet"], needs: ["Needs a billing", "warn"], company: ["Company paid", "quiet"]
+};
+const _cbgPeso = (cents) => (cents < 0 ? "−" : "") + "₱\u00a0" + peso(Math.abs(cents) / 100);
+const _cbgN = (n, one, many) => n + " " + (n === 1 ? one : many || one + "s");
+// Never "100% used" while a peso is left, nor "100%" once it is over.
+const _cbgUsed = (pct) => (pct < 100 ? Math.min(99, Math.round(pct)) : pct > 100 ? Math.max(101, Math.round(pct)) : 100) + "%";
+const _cbgLeft = (cents) => _cbgPeso(Math.abs(cents)) + (cents < 0 ? " over" : " left");
+const _cbgTone = (status) => (PC_STATUS[status] || ["", "quiet"])[1];
+function _cbgPill(status) {
+  return PC_STATUS[status] ? React.createElement("span", { className: "cbg-pill cbg-pill--" + _cbgTone(status) }, PC_STATUS[status][0]) : null;
+}
+function _cbgIcon(paths, size) {
+  return React.createElement("svg", { width: size || 18, height: size || 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+    strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, paths.map((d) => React.createElement("path", { key: d, d })));
+}
+const _CBG_ICONS = {
+  labor: ["M12.5 8a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0", "M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6", "M16 4.8a3.5 3.5 0 0 1 0 6.4", "M18 14.4c2.1.8 3.5 2.8 3.5 5.6"],
+  material: ["M12 3l8 4.5v9L12 21l-8-4.5v-9z", "M4 7.5l8 4.5 8-4.5", "M12 12v9"],
+  overhead: ["M5 7.5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z", "M9 7.5V5.5A1.5 1.5 0 0 1 10.5 4h3A1.5 1.5 0 0 1 15 5.5v2", "M3 13h18"],
+  todo: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M12 7v6", "M12 16.5v.01"],
+  done: ["M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0", "M8 12.5l2.7 2.7L16 9.5"],
+  list: ["M8 6h12", "M8 12h12", "M8 18h12", "M4 6v.01", "M4 12v.01", "M4 18v.01"],
+  billings: ["M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z", "M16 2v4", "M8 2v4", "M3 10h18"],
+  extra: ["M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0", "M12 8v8", "M8 12h8"],
+  boq: ["M4 20V10", "M10 20V4", "M16 20v-7", "M3 20h18"],
+  next: ["M9 5l7 7-7 7"],
+  down: ["M5 9l7 7 7-7"]
+};
+// The Expense Inbox sits at the bottom of the page, closed: open it and go to it.
+function _pcOpenInbox() {
+  const box = document.getElementById("eiPanelPortal");
+  if (!box) return;
+  const closed = box.querySelector('[aria-expanded="false"]');
+  if (closed && typeof window._eiToggleCollapse === "function") window._eiToggleCollapse("eiPanelPortal");
+  const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  box.scrollIntoView({ behavior: still ? "auto" : "smooth", block: "start" });
+  const head = box.querySelector("[aria-expanded]");
+  if (head) head.focus({ preventScroll: true });
+}
+// What waits on the owner, each with the button that fixes it. A billing with no money or no split yet is the normal
+// state (work runs ahead of the client's payment), and so is a project with no BOQ: neither is ever listed.
+function NeedsAction({ table, inboxPending, onOpen, isAdditionalWorks }) {
   const h = React.createElement;
   if (_staff()) return null;
-  const s = allocationSummary;
   const receipts = _pcInboxTotal(inboxPending);
-  const unattached = s && s.unallocatedIndirect > 0 ? 1 : 0;
+  // Additional Works have no billing to put overhead into; a project with no billing at all has none either.
+  const loose = table && table.hasBillings && !isAdditionalWorks ? table.overhead : { rows: 0, cents: 0 };
   const items = [];
   if (receipts) items.push({
-    n: receipts,
-    title: receipts + " receipt" + (receipts === 1 ? "" : "s") + " waiting in the Expense Inbox",
-    note: "Encode them below so the cost lands on this project."
+    key: "receipts", task: "enter " + _cbgN(receipts, "waiting receipt"),
+    note: "Each one becomes a cost on this project once it is entered.", cta: "Open the inbox", act: _pcOpenInbox
   });
-  // A billing with no Fund Allocated yet is NOT an action item. The client pays
-  // when a billing is raised and collected, so work routinely runs ahead of the
-  // money: an unfunded billing is the normal state, not a lapse. Billing Budgets
-  // below still reports which ones are unfunded — quietly.
-  if (unattached) items.push({
-    n: 1,
-    title: "₱ " + peso(s.unallocatedIndirect) + " of overhead isn’t attached to any billing",
-    note: "It still counts in Total spent below, but no billing’s budget covers it.",
-    cta: "File it", act: () => onOpen("overhead")
+  if (loose.rows && loose.cents) items.push({
+    key: "overhead", task: "put " + _cbgN(loose.rows, "overhead entry", "overhead entries") + " in a billing",
+    note: loose.rows === 1
+      ? "It is " + _cbgPeso(loose.cents) + ". It is in the total, but not in any billing's budget yet."
+      : "They add up to " + _cbgPeso(loose.cents) + ". They are in the total, but not in any billing's budget yet.",
+    cta: "Show the entries", act: () => onOpen("overhead")
   });
-  // An unlinked Accomplishment Report is NOT an action item: the BOQ is a
-  // report the office raises when it has one, not a connection this project
-  // owes. Profit simply stays a Forecast until one exists, which the ledger
-  // already says in words.
-  const count = items.reduce((sum, it) => sum + it.n, 0);
-  if (!items.length) return h("section", { className: "pc-needs pc-needs--ok" },
-    h("span", { className: "pc-needs-ico", "aria-hidden": "true" }, "✓"),
-    h("p", null, "All caught up — nothing needs you on this project right now."));
-  return h("section", { className: "pc-needs", "aria-labelledby": "pc-needs-title" },
-    h("div", { className: "pc-needs-head" },
-      h("span", { className: "pc-needs-ico", "aria-hidden": "true" }, "!"),
-      h("h3", { id: "pc-needs-title" }, "Needs action"),
-      h("span", { className: "pc-needs-count" }, count + " item" + (count === 1 ? "" : "s"))),
-    items.map((it, i) => h("div", { className: "pc-needs-row", key: i },
-      h("div", { className: "pc-needs-txt" },
-        h("div", { className: "t" }, it.title),
-        h("div", { className: "n" }, it.note)),
-      it.cta ? h("button", { type: "button", className: "pc-needs-cta", onClick: it.act }, it.cta) : null)));
+  if (!items.length) return h("section", { className: "cbg-todo cbg-todo--ok", "aria-label": "Things to do" },
+    _cbgIcon(_CBG_ICONS.done, 24),
+    // The overhead entries follow the dates picked, so a date filter must not say the whole project is caught up.
+    table && !table.allTime ? h("p", null, h("strong", null, "Nothing to do in these dates."), " Choose All Time to check the whole project.")
+      : h("p", null, h("strong", null, "All caught up."), " Nothing needs you on this project right now."));
+  const line = (it, title) => h("div", { key: it.key, className: "cbg-task" },
+    h("div", { className: "cbg-task-text" }, title, h("p", null, it.note)),
+    h("button", { type: "button", className: "cbg-go", onClick: it.act }, it.cta));
+  const count = _cbgN(items.length, "thing") + " to do";
+  return h("section", { className: "cbg-todo", "aria-label": "Things to do" },
+    _cbgIcon(_CBG_ICONS.todo, 24),
+    h("div", { className: "cbg-tasks" }, items.length === 1
+      ? line(items[0], h("h3", null, count + ": " + items[0].task))
+      : [h("h3", { key: "count" }, count), ...items.map((it) => line(it, h("h4", null, it.task[0].toUpperCase() + it.task.slice(1))))]));
 }
 function _pcAllocationSummary(project, periods, payroll, expenses, overhead, allocationMap, folderIds, today) {
   if (window.currentUserRole !== "owner" || !project) return null;
@@ -1398,12 +1421,8 @@ function _pcFinance(project, opts) {
     remaining: pfAllocationRemaining({ periods: o.periods || [], allocationMap: o.allocationMap || null, spentCents: pfCents(spent), allTime })
   };
 }
-// Plain-language rollup (redesign 2026-09-21). Bands and thresholds still come from
-// pcAllocationStatus() — this only renames them for the reader, it never recomputes.
-const PC_ALLOC_TONE = { healthy: "ok", advisory: "warn", high: "over", over: "over", unbudgeted: "none", empty: "none" };
-const PC_ALLOC_SAYS = { healthy: "On track", advisory: "Getting close", high: "Almost used up", over: "Over budget", unbudgeted: "No budget set yet", empty: "No budget set yet" };
 // The billing-period card's status words — plain words since the 14 Dec 2026
-// redesign, the same ones the rollup above uses — but the BANDS behind them come
+// redesign, the same ones PC_STATUS uses — but the BANDS behind them come
 // from pcAllocationStatus() like everywhere else: a second hardcoded threshold
 // table here is exactly how the dashboard drifts from the reports.
 const PC_PERIOD_BANDS = {
@@ -1414,308 +1433,194 @@ const PC_PERIOD_BANDS = {
   unbudgeted: { label: "No budget set",     cls: "pc-fld-health-warning",  color: "#A86B00" },
   empty:      { label: "Nothing spent yet", cls: "pc-fld-health-neutral",  color: "#D5DDD7" }
 };
-// ── Cost and budget ──────────────────────────────────────────────────
-// One card: the three cost rows and the envelopes that watch them. The cost
-// cards and the allocation rollup were merged here so a peso is printed once.
-//
-// Labor and Material share ONE envelope — the direct-cost budget is 70% of the
-// month's fund by default and is never split between the two — so the budget
-// reading for that pair sits on a shared strip beneath them, not repeated on
-// each row. Overhead has its own (indirect) envelope and its own strip.
-//
-// Bands, thresholds and wording still come from pcAllocationStatus() via
-// PC_ALLOC_TONE / PC_ALLOC_SAYS; this only lays them out.
-function CostBudget({ project, summary, childMonths, payrollRaw, expensesRaw, overheadRaw, allocationMap, onOpen, inboxPending, finance }) {
+// ── Where the money went ─────────────────────────────────────────────
+// Labor and Materials share ONE budget (Direct), so one bar sits under the pair; Overhead has its own (Indirect).
+// The page never compares part of the money: a date filter reads "All Time only", and billings with money but no
+// split read "Incomplete" — the profit box's rule.
+function CostBudget({ project, table, finance, materialTx, inboxPending, onOpen, isAdditionalWorks }) {
   const h = React.createElement;
   if (!project) return null;
   const staff = _staff();
-  // Budgets are owner-only planning envelopes: an admin sees the money, no
-  // envelope; staff see neither the money nor the envelope.
-  const owner = window.currentUserRole === "owner" && !!summary;
-  const money = (v) => "₱ " + peso(v);
-  const ib = inboxPending || { labor: 0, material: 0, overhead: 0 };
-  const lb = project.laborBreakdown || {};
-  const ob = project.overheadBreakdown || {};
-  const dc = project.docCounts || { po: 0, dr: 0, si: 0, pay: 0 };
-  const matCount = project.materialCount || 0;
-  const docsAttached = dc.po + dc.dr + dc.si + dc.pay;
-  const contract = Number(project.revenue) || 0;
-  const spent = _projSpent(project);
-  // Share of the contract — the same basis the cost cards used. With no contract
-  // on the folder yet, fall back to share-of-spend so the bars still read as a
-  // mix instead of collapsing to zero.
-  const shareOf = (v) => {
-    const base = contract > 0 ? contract : spent;
-    return base > 0 ? v / base * 100 : 0;
-  };
-  const rows = [
+  const ib = inboxPending || {}, lb = project.laborBreakdown || {}, ob = project.overheadBreakdown || {};
+  // One purchase split across billings is one purchase, as on the Materials screen (expense-split-rows.js).
+  const bought = typeof window.expGroupSplitRows === "function" ? window.expGroupSplitRows(materialTx || [], "name") : materialTx || [];
+  const files = bought.reduce((n, e) => n + ["po", "dr", "si", "pay"].filter((k) => (e.docs || {})[k]).length, 0);
+  const contract = pfCents(project.revenue);
+  const pay = (label, value) => ({ label, value: _cbgPeso(pfCents(value)), none: !pfCents(value) });
+  const cards = [
     {
-      id: "labor", title: "Labor Cost", icon: Ico.users, tone: "", bar: "#1A5C3A",
-      amount: project.labor || 0, inbox: ib.labor,
-      sub: "Wages and payroll for everyone on this site",
-      tip: "Total wages and payroll paid to all workers on site. Includes direct labor, indirect labor, and liability costs.",
-      detail: staff ? null : "Direct " + money(lb.direct || 0) + " · Liability " + money(lb.liability || 0)
+      id: "labor", title: "Labor", sub: "Pay for everyone on this site", see: "See labor", cents: pfCents(project.labor), inbox: ib.labor,
+      // Contributions of support staff are in Overhead, beside their pay, so the two lines add up to Labor.
+      lines: staff ? [] : [pay("Work pay", lb.direct), pay("Government contributions", (Number(lb.liability) || 0) - (Number(lb.liabilityIndirect) || 0))]
     },
     {
-      id: "material", title: "Material Cost", icon: Ico.package, tone: " pc-icon-amber", bar: "#8B6914",
-      amount: project.material || 0, inbox: ib.material,
-      sub: matCount + " purchase" + (matCount === 1 ? "" : "s") + " for this site",
-      tip: "Total cost of all materials purchased for the project. Each transaction has supporting documents like PO, delivery receipt, invoice, and payment slip.",
-      // Counts, not money — safe for staff to see.
-      detail: docsAttached + " of " + matCount * 4 + " files attached — PO · Delivery · Invoice · Payment"
+      id: "material", title: "Materials", sub: "Everything bought for this site", see: "See materials", cents: pfCents(project.material), inbox: ib.material,
+      // Counts, not money: staff see them too.
+      lines: [{ label: "Purchases", value: String(bought.length), none: !bought.length },
+        bought.length ? { label: "Receipt files attached", value: files + " of " + bought.length * 4, none: !files } : null].filter(Boolean)
     },
     {
-      id: "overhead", title: "Overhead Cost", icon: Ico.briefcase, tone: " pc-icon-purple", bar: "#6B3F8F",
-      amount: project.overhead || 0, inbox: ib.overhead,
-      sub: "Supervision, utilities, permits, fuel",
-      tip: "Project overhead — the support people (coordinator, site supervision, procurement) plus site operating costs (utilities, fuel, rent, permits). Counted against the project's profit.",
-      detail: staff ? null : "Indirect labor " + money(ob.indirectLabor || 0) + " · Operating costs " + money(ob.expenses || 0)
+      id: "overhead", title: "Overhead", sub: "Supervision, utilities, permits, fuel", see: "See overhead", cents: pfCents(project.overhead), inbox: ib.overhead,
+      lines: staff ? [] : [pay("Site running costs", ob.expenses), pay("Support staff pay", ob.indirectLabor)]
     }
   ];
-  const row = (r) => h("div", { className: "pc-money-row", key: r.id },
-    h("div", {
-      className: "pc-money-row-head",
-      role: "button",
-      tabIndex: 0,
-      title: "Open the " + r.title.toLowerCase() + " transaction history",
-      onClick: () => onOpen(r.id),
-      onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen(r.id); } }
-    },
-      h("span", { className: "pc-cost-icon" + r.tone }, r.icon),
-      h("span", { className: "pc-money-row-id" },
-        h("span", { className: "t" }, r.title),
-        h("span", { className: "s" }, r.sub)),
-      // Help dot and receipt badge ride together in one cell, so the head can be
-      // laid out as a grid and the dot can never break away to the figures line.
-      h("span", { className: "pc-money-row-meta" },
-        h("span", { className: "pc-help-tip", "data-tip": r.tip, onClick: (e) => e.stopPropagation() }, "?"),
-        _flowInboxBadge(r.inbox)),
-      h("span", { className: "pc-money-figs" },
-        staff ? null : h("span", null,
-          h("span", { className: "lbl" }, "Spent"),
-          h("span", { className: "val" }, money(r.amount))),
-        h("span", { className: "pc-alloc-fig-end" },
-          h("span", { className: "lbl" }, "Share of contract"),
-          h("span", { className: "val" }, contract > 0 ? shareOf(r.amount).toFixed(1) + "%" : "—"))),
-      h("span", { className: "pc-money-open", "aria-hidden": "true" }, Ico.arrowR)),
-    h("div", { className: "pc-money-bar" },
-      h("div", { className: "pc-money-bar-fill", style: { width: Math.min(shareOf(r.amount), 100) + "%", background: r.bar } })),
-    r.detail ? h("div", { className: "pc-money-detail" }, r.detail) : null);
-  // One envelope strip. `spentAmt` is the PROJECT total for the rows it covers,
-  // so the strip, the rows above it and Total spent can never disagree.
-  const envelope = (key, label, note, spentAmt, budget) => {
-    const st = pcAllocationStatus(spentAmt, budget);
-    const tone = PC_ALLOC_TONE[st.key] || "none";
-    // The strip is an ALARM, not a permanent readout (2026-09-24): a budget that
-    // still has room says nothing the rows above it do not already say, so the
-    // strip only appears once the status turns red — tone "over", i.e. the
-    // "high" (>=90%) and "over" (>100%) bands of pcAllocationStatus(). Green and
-    // amber stay hidden. Bands are still read from there, never re-thresholded.
-    if (tone !== "over") return null;
-    const over = budget > 0 && spentAmt > budget;
-    return h("div", { className: "pc-money-budget", key },
-      h("span", { className: "pc-money-budget-id" },
-        h("span", { className: "lbl" }, label),
-        h("span", { className: "note" }, note)),
-      h("span", { className: "pc-alloc-status pc-alloc-status--" + tone }, PC_ALLOC_SAYS[st.key] || ""),
-      h("span", { className: "pc-money-budget-figs" },
-        h("span", null,
-          h("span", { className: "lbl" }, "Budget"),
-          h("span", { className: "val" }, budget > 0 ? money(budget) : "—")),
-        h("span", { className: "pc-alloc-fig-end" },
-          h("span", { className: "lbl" }, over ? "Over by" : "Left"),
-          h("span", { className: "val pc-alloc-val--" + tone }, budget > 0 ? money(Math.abs(budget - spentAmt)) : "—"))),
-      h("span", { className: "pc-alloc-bar" },
-        h("span", { className: "pc-alloc-bar-fill pc-alloc-bar--" + tone, style: { width: st.pct == null ? "0%" : Math.min(st.pct, 100).toFixed(1) + "%" } })),
-      h("span", { className: "pc-alloc-used pc-alloc-val--" + tone }, st.pct == null ? "" : Math.round(st.pct) + "% used"));
+  const ring = (c) => {
+    if (staff || !(contract > 0)) return null;
+    const pct = c.cents / contract * 100, size = 2 * Math.PI * 22.5;
+    const text = Math.abs(pct) >= 100 ? Math.round(pct) + "%" : pct.toFixed(1) + "%";
+    const circle = (cls, more) => h("circle", { key: cls, className: cls, cx: 25, cy: 25, r: 22.5, ...more });
+    return h("div", { className: "cbg-ring", role: "img", "aria-label": text + " of the contract" },
+      h("div", { className: "cbg-ring-face" },
+        h("svg", { width: 50, height: 50, viewBox: "0 0 50 50", fill: "none", strokeWidth: 5, "aria-hidden": "true" },
+          circle("track"), circle("fill", { transform: "rotate(-90 25 25)", strokeDasharray: (Math.max(0, Math.min(pct, 100)) / 100 * size).toFixed(1) + " " + size.toFixed(1) })),
+        h("span", null, text)),
+      h("span", { className: "cbg-ring-of" }, "of contract"));
   };
-  const configured = owner ? Number(summary.configuredCount) || 0 : 0;
-  const missing = owner ? Number(summary.legacyCount) || 0 : 0;
-  const chip = missing === 0 && configured > 0
-    ? (configured === 1 ? "The one billing has a split" : "All " + configured + " billings have a split")
-    : missing ? missing + " billing" + (missing === 1 ? "" : "s") + " with no split yet" : "No billing has a split yet";
-  const reserve = owner ? summary.targetMarginReserve : 0;
-  const variance = owner ? summary.targetMarginVariance : null;
-  // The reserve is compared only with a CURRENT BOQ-based estimate, and only on
-  // All Time (the estimate is cumulative). A draft or stale BOQ shows its
-  // warnings instead of a comparison.
-  const fBoq = finance ? finance.profit.boq : null;
-  const allTimeView = !finance || finance.allTime;
-  const pBasis = owner ? summary.profitBasis || "none" : "none";
-  const compared = owner && allTimeView && pBasis === "current" ? variance : null;
-  const estimateVal = !owner ? ""
-    : !fBoq ? (pBasis === "none" ? PF_LABELS.noBoqProgress : money(summary.actualProfit))
-    : !fBoq.available ? PF_LABELS.noBoqProgress
-    : fBoq.profitCents == null ? PF_LABELS.allTimeOnly : pfPeso(fBoq.profitCents);
-  const estimateBadges = owner && pBasis === "unconfirmed" ? summary.boqBadges || [] : [];
-  const compareText = !allTimeView ? PF_LABELS.allTimeOnly
-    : pBasis === "current" ? (variance == null ? "No target yet" : money(Math.abs(variance)))
-    : pBasis === "unconfirmed" ? "No comparison — BOQ is draft or stale" : "No comparison yet";
-  const stack = [["pc-alloc-seg--green", project.labor || 0], ["pc-alloc-seg--amber", project.material || 0], ["pc-alloc-seg--violet", project.overhead || 0]];
-  // Each group is its OWN block with air around it (design 1A, 2026-09-22): the
-  // gap is what tells the reader that Labor and Material answer to one budget
-  // and Overhead answers to another. The header names the group, so the shared
-  // envelope strip underneath a pair of rows has something to belong to.
-  //
-  // The note is owner-only in substance: an admin sees the grouping (direct vs
-  // indirect is an accounting fact) but never a word about an envelope.
-  const groupHead = (tone, label, note) => h("div", { className: "pc-money-group-head" },
-    h("span", { className: "pc-alloc-dot pc-alloc-dot--" + tone }),
-    h("span", { className: "pc-money-group-name" }, label),
-    h("span", { className: "pc-money-group-note" }, note));
-  return h(React.Fragment, null,
-    h("section", { className: "pc-money-stack" },
-      h("div", { className: "pc-money-stack-head" },
-        h("div", { className: "pc-alloc-headings" },
-          h("div", { className: "pc-alloc-eyebrow" }, "Cost and budget"),
-          h("h3", { className: "pc-alloc-title" }, owner
-            ? "What was spent, and whether it fits the budget"
-            : "What was spent on this project")),
-        owner ? h("span", { className: "pc-alloc-chip " + (missing === 0 && configured > 0 ? "pc-alloc-chip--ok" : "pc-alloc-chip--none") }, chip) : null),
-      // The two envelopes side by side — direct on the left, indirect on the
-      // right — so the pair of budgets reads as one comparison instead of a
-      // scroll. Each card still owns its own rows and its own strip.
-      h("div", { className: "pc-money-pair" },
-        h("div", { className: "pc-money-group-card" },
-          groupHead("green", "Direct costs", owner
-            ? "Labor and materials share one budget"
-            : "Spent straight on the job"),
-          // Labor and Material sit side by side, split by one hairline: the pair
-          // shares a single direct-cost envelope, so showing them as two halves of
-          // one strip says that before the budget strip underneath repeats it.
-          h("div", { className: "pc-money-split" }, row(rows[0]), row(rows[1])),
-          owner ? envelope("direct", "One budget covers Labor and Material",
-            "The direct-cost envelope is never split between the two",
-            (project.labor || 0) + (project.material || 0), summary.directBudget) : null),
-        h("div", { className: "pc-money-group-card" },
-          groupHead("violet", "Indirect costs", owner
-            ? "Running the site — its own separate budget"
-            : "Running the site"),
-          row(rows[2]),
-          owner ? envelope("indirect", "Budget for Overhead Cost",
-            "The indirect-cost envelope for site overhead",
-            project.overhead || 0, summary.indirectBudget) : null)),
-      // The plan and the outcome, one beside the other: the reserve the job is
-      // meant to earn on the left, what it has actually spent on the right, so
-      // the pair reads as one comparison instead of two stacked strips. With no
-      // reserve to show (a non-owner) Total spent keeps the full row.
-      h("div", { className: "pc-money-foot" + (owner ? "" : " pc-money-foot--solo") },
-        // Planning, never revenue: the reserve is what the job is MEANT to earn,
-        // and it is never labelled "Profit" on its own.
-        owner ? h("div", { className: "pc-money-group-card pc-alloc-reserve" },
-          h("div", { className: "pc-alloc-group-head" },
-            h("span", { className: "pc-alloc-dot pc-alloc-dot--violet" }),
-            h("span", { className: "pc-alloc-group-id" },
-              h("span", { className: "pc-alloc-group-name" }, "Target Margin Reserve"),
-              h("span", { className: "pc-alloc-group-note" }, "Never spent — this is what the job is planned to earn")),
-            h("span", { className: "pc-alloc-figs" },
-              h("span", null,
-                h("span", { className: "lbl" }, PF_LABELS.boqEstimate),
-                h("span", { className: "val" }, estimateVal),
-                estimateBadges.length ? h("span", { className: "pc-ledger-badges" }, estimateBadges.map((b) =>
-                  h("span", { key: b, className: "pc-ledger-badge" }, "⚠ " + b))) : null),
-              h("span", null,
-                h("span", { className: "lbl" }, "Target margin reserve"),
-                h("span", { className: "val" }, reserve > 0 ? money(reserve) : "—")),
-              h("span", { className: "pc-alloc-fig-end" },
-                h("span", { className: "lbl" }, compared == null ? "" : compared >= 0 ? "Ahead of plan" : "Short of plan"),
-                h("span", { className: "val pc-alloc-val--" + (compared == null ? "none" : compared >= 0 ? "ok" : "over") },
-                  compareText))))) : null,
-        h("div", { className: "pc-money-group-card" },
-          h("div", { className: "pc-alloc-total" },
-            h("span", { className: "pc-alloc-total-lbl" }, "Total spent"),
-            staff ? null : h("span", { className: "pc-alloc-total-amt" }, money(spent)),
-            h("span", { className: "pc-alloc-stack" }, stack.map(([cls, v], i) =>
-              h("span", { key: i, className: "pc-alloc-seg " + cls, style: { width: Math.min(shareOf(v), 100) + "%" } }))),
-            h("span", { className: "pc-alloc-total-cap" }, contract > 0
-              ? shareOf(spent).toFixed(1) + "% of " + (staff ? "the contract" : money(contract) + " contract")
-              : "No contract value set"))))),
-    owner ? h(BillingBudgets, { childMonths, payrollRaw, expensesRaw, overheadRaw, allocationMap, onOpen }) : null);
+  const card = (c) => h("div", { key: c.id, className: "cbg-card cbg-" + c.id },
+    h("div", { className: "cbg-card-top" },
+      h("div", { className: "cbg-card-main" },
+        h("div", { className: "cbg-card-id" },
+          h("span", { className: "cbg-ico" }, _cbgIcon(_CBG_ICONS[c.id])),
+          h("div", null, h("h4", null, c.title, _flowInboxBadge(c.inbox)), h("p", null, c.sub))),
+        staff ? null : h("div", { className: "cbg-amt" }, _cbgPeso(c.cents))),
+      ring(c)),
+    c.lines.length ? h("dl", null, c.lines.map((l) => h("div", { key: l.label }, h("dt", null, l.label), h("dd", { className: l.none ? "none" : "" }, l.value)))) : null,
+    h("button", { type: "button", className: "cbg-btn cbg-see", onClick: () => onOpen(c.id) }, c.see, _cbgIcon(_CBG_ICONS.next, 16)));
+
+  const spendable = table ? table.directCents + table.indirectCents : 0;
+  // No split on this project's own billings = no budget to show. Additional Works opened by themselves keep their
+  // billing hidden, so a budget shows only if money was really put in it.
+  const budgets = !!table && table.hasSplit && (!isAdditionalWorks || spendable > 0);
+  const missing = table ? _cbgN(table.missing, "billing has", "billings have") + " no split yet" : "";
+  const strip = (title, name, parts, budgetCents) => {
+    if (!budgets) return null;
+    // The whole box opens its page: the "See …" button covers it (expenses-mvp.css). On a phone the button covers only
+    // the part above, so a strip of one cost opens that page itself; the shared strip is of two pages and opens none.
+    const box = parts.length > 1 ? { className: "cbg-strip" } : { className: "cbg-strip cbg-strip--go", onClick: () => onOpen(parts[0].id) };
+    const wait = !table.allTime ? PF_LABELS.allTimeOnly : table.missing ? PF_LABELS.incomplete + ": " + missing : budgetCents <= 0 ? "No budget yet. No billing has money in it." : "";
+    if (wait) return h("div", box, h("h5", null, title), h("p", null, wait));
+    const spentCents = parts.reduce((s, c) => s + c.cents, 0);
+    const st = pcAllocationStatus(spentCents, budgetCents), used = _cbgUsed(st.pct);
+    return h("div", box,
+      h("div", { className: "cbg-strip-top" },
+        h("h5", null, title + ": ", h("strong", { className: st.key === "over" ? "over" : "" }, _cbgLeft(budgetCents - spentCents))),
+        _cbgPill(st.key)),
+      h("div", { className: "cbg-bar", role: "img", "aria-label": used + " of the " + name + " budget is used" },
+        st.key === "over" ? h("i", { className: "over", style: { width: "100%" } })
+          : parts.map((c) => h("i", { key: c.id, className: "cbg-" + c.id, style: { width: Math.max(0, c.cents / budgetCents * 100) + "%" } }))),
+      h("p", null, _cbgPeso(spentCents) + " spent of " + _cbgPeso(budgetCents) + " (" + used + " used)"));
+  };
+
+  // The reserve is what the job is planned to earn: never called Profit, and compared only with a BOQ-based
+  // estimate that is approved and current. The estimate's own amount stays in the profit box.
+  let reserve = null;
+  if (budgets) {
+    const boq = (finance || _pcFinance(project)).profit.boq, b = boq.basis;
+    const doubts = [b.isDraft && "is still a draft", b.isForReview && "is still for review", b.isStale && "was last saved " + b.ageDays + " days ago", b.isUndated && "has no saved date"].filter(Boolean);
+    const ahead = boq.profitCents - table.reserveCents;
+    const say = !table.allTime ? "Choose All Time to see the budgets."
+      : table.missing ? "Some billings have no split yet, so no comparison yet."
+      : table.reserveCents <= 0 ? (spendable > 0 ? "Nothing is set aside from these billings." : "No billing has money in it, so no comparison yet.")
+      : !b.hasProgress ? PF_LABELS.noBoqProgress + ", so no comparison yet."
+      : !b.current ? "The BOQ " + doubts.join(" and ") + ", so no comparison yet."
+      : h(React.Fragment, null, ahead === 0 ? "Right on plan" : h("strong", { className: ahead < 0 ? "over" : "ok" }, _cbgPeso(Math.abs(ahead)) + (ahead < 0 ? " short of plan" : " ahead of plan")), ", by the BOQ-based profit estimate.");
+    reserve = h("div", { className: "cbg-reserve" },
+      h("div", { className: "cbg-reserve-id" }, h("h4", null, "Target Margin Reserve"), h("p", null, "Set aside, not for spending. It is what the job is planned to earn.")),
+      h("p", { className: "cbg-reserve-say" }, say),
+      !table.allTime || table.missing ? h("div", { className: "cbg-reserve-amt wait" }, !table.allTime ? PF_LABELS.allTimeOnly : PF_LABELS.incomplete)
+        : h("div", { className: "cbg-reserve-amt" }, _cbgPeso(table.reserveCents)));
+  }
+  return h("section", { className: "cbg-sec", "aria-labelledby": "cbg-went" },
+    h("h3", { id: "cbg-went" }, "Where the money went"),
+    h("div", { className: "cbg-pair" },
+      h("div", { className: "cbg-box cbg-box--two" }, h("div", { className: "cbg-cards" }, card(cards[0]), card(cards[1])),
+        strip("Labor and materials share one budget", "labor and materials", [cards[0], cards[1]], table ? table.directCents : 0)),
+      h("div", { className: "cbg-box" }, h("div", { className: "cbg-cards" }, card(cards[2])),
+        strip("Its own budget", "overhead", [cards[2]], table ? table.indirectCents : 0))),
+    reserve);
 }
-// The same money, billing by billing — NOT month by month: the client pays on the
-// billing's schedule, so each row is named by the billing it is (Downpayment,
-// Progress Billing #2, Final Payment) with the month it was raised underneath.
-// Owner-only: every column here is a planning envelope. A cover/president period
-// has no allocation and is left out.
-function BillingBudgets({ childMonths, payrollRaw, expensesRaw, overheadRaw, allocationMap, onOpen }) {
+// ── Budget of each billing ───────────────────────────────────────────
+// Owner only (table is null for everyone else). Named by the billing it is, never by a month: the client pays when a
+// billing is raised. Every peso spent is in one row, so Total spent equals Actual Cost in the profit box. Up to 760px
+// the rows become cards; the roles keep it a table for a screen reader then.
+function BillingBudgets({ table, onOpen, isAdditionalWorks }) {
   const h = React.createElement;
-  const money = (v) => "₱ " + peso(v);
-  const months = (childMonths || []).filter((m) => m.fundingType !== "president").map((m) => {
-    const actual = _pcActualsForPeriod(m, payrollRaw || [], expensesRaw || [], overheadRaw || []);
-    const snap = (allocationMap || {})[m.id];
-    const budget = Number(m.monthlyBudget) || 0;
-    const view = pcPeriodAllocationView(budget, snap, actual.directActual, actual.indirectActual);
-    const spent = actual.directActual + actual.indirectActual;
-    const st = pcAllocationStatus(spent, view ? view.spendableBudget : 0);
-    return {
-      id: m.id, name: _pcBillingName(m), when: _pcBillingWhen(m),
-      // A period with no snapshot reads "Not set up" — never back-filled with
-      // the defaults, because nobody chose them.
-      policy: snap ? [snap.directPct, snap.indirectPct, snap.targetMarginPct].map((n) => Number(n)).join(" / ") : "Not set up",
-      // The Target Margin Reserve is NOT spendable, so `st.pct` is measured
-      // against spendableBudget — print that same figure, or the row reads
-      // "₱100,000 budget, ₱90,000 spent, 100% used" and contradicts itself.
-      configured: !!snap, budget: view ? money(view.spendableBudget) : "—", spent: money(spent),
-      tone: PC_ALLOC_TONE[st.key] || "none",
-      barW: st.pct == null ? "100%" : Math.min(st.pct, 100).toFixed(1) + "%",
-      usage: st.pct == null ? "No budget" : Math.round(st.pct) + "%"
-    };
-  });
-  if (!months.length || !months.some((p) => p.configured)) return null;
-  return h("section", { className: "pc-alloc-card pc-months-card" },
-    h("div", { className: "pc-alloc-head" },
-      h("div", { className: "pc-alloc-headings" },
-        h("div", { className: "pc-alloc-eyebrow" }, "Billing by billing"),
-        h("h3", { className: "pc-alloc-title" }, "Billing Budgets")),
-      h("button", { type: "button", className: "pc-months-cta", onClick: () => onOpen("periods") }, "Manage Periods")),
-    h("div", { className: "pc-alloc-periods" },
-      h("table", { className: "pc-alloc-table" },
-        h("caption", { className: "visually-hidden" }, "Budget and spending by billing"),
-        h("thead", null, h("tr", null,
-          h("th", { scope: "col" }, "Billing"),
-          h("th", { scope: "col" }, "Split"),
-          h("th", { scope: "col", className: "num" }, "Budget to spend"),
-          h("th", { scope: "col", className: "num" }, "Spent"),
-          h("th", { scope: "col" }, "Used"))),
-        h("tbody", null, months.map((p) => h("tr", { key: p.id },
-          h("th", { scope: "row", className: "pc-alloc-pname" }, p.name,
-            p.when ? h("span", { className: "pc-alloc-pwhen" }, p.when) : null),
-          h("td", null, h("span", { className: "pc-alloc-policy" + (p.configured ? "" : " is-unset") }, p.policy)),
-          h("td", { className: "num" }, p.budget),
-          h("td", { className: "num strong" }, p.spent),
-          h("td", null, h("span", { className: "pc-alloc-pused" },
-            h("span", { className: "pc-alloc-bar" },
-              h("span", { className: "pc-alloc-bar-fill pc-alloc-bar--" + p.tone, style: { width: p.barW } })),
-            h("span", { className: "pc-alloc-val--" + p.tone }, p.usage)))))))));
+  // A project with no split at all would be a table of blanks; Additional Works keep their billing hidden.
+  if (!table || !table.hasSplit || isAdditionalWorks) return null;
+  const pct = (s) => s.directPct + "% for labor and materials, " + s.indirectPct + "% for overhead, " + s.targetMarginPct + "% set aside.";
+  const intro = !table.split ? "The small line under each name shows its split: labor and materials / overhead / set aside."
+    : table.billings === 1 ? "This billing is split " + pct(table.split)
+    : "All " + table.billings + " billings are split the same way: " + pct(table.split);
+  const names = {
+    overhead: (r) => ["Overhead not in any billing", _cbgN(r.count, "entry", "entries")],
+    cover: (r) => ["Cover billings", _cbgN(r.count, "billing")],
+    coverPurchases: (r) => ["Cover purchases not in any billing", _cbgN(r.count, "purchase")],
+    purchases: (r) => ["Purchases not in any billing", _cbgN(r.count, "purchase")],
+    additionalWorks: (r) => ["Additional Works", r.count + " added"],
+    billing: (r) => [_pcBillingName(r.period), [_pcBillingWhen(r.period),
+      !table.split && r.split ? r.split.directPct + " / " + r.split.indirectPct + " / " + r.split.targetMarginPct : ""].filter(Boolean).join(" · ")]
+  };
+  const phone = (t) => h("span", { className: "cbg-ph" }, t);
+  const line = (r) => {
+    const [name, sub] = names[r.kind](r), tone = _cbgTone(r.status);
+    const budget = r.budgetCents != null ? _cbgPeso(r.budgetCents)
+      : r.kind !== "billing" && r.kind !== "additionalWorks" ? "No budget"
+      : !table.allTime ? PF_LABELS.allTimeOnly : r.kind === "billing" && !r.split ? "Not set up yet" : "No budget";
+    return h("tr", { key: r.key, role: "row", className: r.leftCents == null ? "plain" : "" },
+      h("th", { scope: "row", role: "rowheader" }, name, sub ? h("small", null, sub) : null),
+      h("td", { role: "cell", className: "can" + (r.budgetCents == null ? " words" : "") }, r.budgetCents != null ? phone("of ") : null, budget),
+      h("td", { role: "cell", className: "spent" }, _cbgPeso(r.spentCents), phone(" spent")),
+      h("td", { role: "cell", className: "left " + tone }, r.leftCents == null ? "–" : _cbgLeft(r.leftCents)),
+      h("td", { role: "cell", className: "how" }, h("div", null,
+        r.pct == null ? h("span", { className: "cbg-nobar" })
+          : h("div", { className: "cbg-bar", role: "img", "aria-label": _cbgUsed(r.pct) + " of this budget is used" }, h("i", { className: tone, style: { width: Math.min(100, r.pct) + "%" } })),
+        _cbgPill(r.status))));
+  };
+  const total = table.budgetCents != null ? _cbgPeso(table.budgetCents) : table.allTime ? PF_LABELS.incomplete : PF_LABELS.allTimeOnly;
+  const heads = [["Billing", ""], ["Can spend", "num"], ["Spent", "num"], ["Left or over", "num"], ["How it is going", "how"]];
+  return h("section", { className: "cbg-sec", "aria-labelledby": "cbg-bill" },
+    h("div", { className: "cbg-sec-head" },
+      h("div", null, h("h3", { id: "cbg-bill" }, "Budget of each billing"), h("p", null, intro)),
+      h("button", { type: "button", className: "cbg-btn", onClick: () => onOpen("periods") }, "Manage billings")),
+    h("table", { className: "cbg-table", role: "table", "aria-labelledby": "cbg-bill" },
+      h("thead", { role: "rowgroup" }, h("tr", { role: "row" }, heads.map(([t, cls]) => h("th", { key: t, scope: "col", role: "columnheader", className: cls }, t)))),
+      h("tbody", { role: "rowgroup" }, table.rows.map(line)),
+      h("tfoot", { role: "rowgroup" }, h("tr", { role: "row" },
+        h("th", { scope: "row", role: "rowheader" }, "Total", phone(" spent")),
+        h("td", { role: "cell", className: "can" + (table.budgetCents == null ? " words" : "") }, total),
+        h("td", { role: "cell", className: "spent" }, _cbgPeso(table.spentCents)),
+        h("td", { role: "cell", className: "left" }), h("td", { role: "cell", className: "how" })))));
 }
-// ── Module rows ──────────────────────────────────────────────────────
-// The two modules you leave the overview for. The Labor / Material / Overhead
-// cost cards that used to sit above these moved into CostBudget, so the same
-// pesos are no longer printed in two places.
-function FlowCards({ onOpen, periodCount, additionalWorksTotal, additionalWorksCount, isAdditionalWorks }) {
+// ── Other pages for this project ─────────────────────────────────────
+// Counts for everyone; the one peso (Additional Works) is hidden from staff. The Billings box is there only when the
+// billing table, which has its own button, is not. Recent entries has no page: its box opens the list underneath.
+function OtherPages({ table, billing, periodCount, additionalWorksCount, additionalWorksTotal, isAdditionalWorks, laborTx, materialTx, onOpen }) {
+  const h = React.createElement;
+  const [listOpen, setListOpen] = React.useState(false);
   const staff = _staff();
-  return /* @__PURE__ */ React.createElement(
-    "section",
-    { className: "pc-wide-row" },
-    isAdditionalWorks ? null : /* @__PURE__ */ React.createElement(
-      "div",
-      { className: "pc-wide-card" },
-      /* @__PURE__ */ React.createElement("div", { className: "pc-cost-icon pc-icon-blue" }, Ico.calendar),
-      /* @__PURE__ */ React.createElement("span", { className: "pc-wide-title" }, "Billing Periods"),
-      /* @__PURE__ */ React.createElement("span", { className: "pc-help-tip", "data-tip": "A billing period is one billing to the client — Mobilization, Downpayment, a numbered Progress Billing, or the Final Payment. It is raised and collected on the billing’s own schedule, not monthly. Each one holds the fund actually received and tracks what was spent against it." }, "?"),
-      /* @__PURE__ */ React.createElement("span", { className: "pc-wide-val" }, periodCount, " period", periodCount === 1 ? "" : "s"),
-      /* @__PURE__ */ React.createElement("button", { type: "button", className: "pc-wide-cta pc-wide-cta--soft", onClick: () => onOpen("periods") }, "Manage Periods", Ico.arrowR)
-    ),
-    /* @__PURE__ */ React.createElement(
-      "div",
-      { className: "pc-wide-card" },
-      /* @__PURE__ */ React.createElement("div", { className: "pc-cost-icon pc-icon-teal" }, Ico.hard),
-      /* @__PURE__ */ React.createElement("span", { className: "pc-wide-title" }, "Additional Works"),
-      /* @__PURE__ */ React.createElement("span", { className: "pc-help-tip", "data-tip": "Extra scope added to this project after the original contract (contract extensions / change orders). Record each Additional Works BOQ here." }, "?"),
-      /* @__PURE__ */ React.createElement("span", { className: "pc-wide-val" }, staff ? (additionalWorksCount || 0) + " entr" + ((additionalWorksCount || 0) === 1 ? "y" : "ies") : "₱ " + peso(additionalWorksTotal || 0)),
-      /* @__PURE__ */ React.createElement("button", { type: "button", className: "pc-wide-cta", onClick: () => onOpen("additionalWorks") }, "Manage", Ico.arrowR)
-    )
-  );
+  const bought = typeof window.expGroupSplitRows === "function" ? window.expGroupSplitRows(materialTx, "name") : materialTx;
+  const extra = additionalWorksCount || 0;
+  const linked = !!(billing && billing.linked);
+  const openBoq = () => {
+    if (typeof window.switchView !== "function") return;
+    window.switchView("boqBuilder");
+    // With no BOQ yet the page opens on its own list: choosing the project there starts a new one.
+    if (linked) setTimeout(() => { if (typeof window.boqSelectFolder === "function") window.boqSelectFolder(billing.folderId); }, 80);
+  };
+  const tiles = [
+    { key: "recent", icon: "list", title: "Recent entries", sub: laborTx.length + " labor, " + bought.length + " materials", act: () => setListOpen((o) => !o), list: true },
+    !isAdditionalWorks && !(table && table.hasSplit) ? { key: "periods", icon: "billings", title: "Billings", sub: periodCount ? _cbgN(periodCount, "billing") : "None yet", act: () => onOpen("periods") } : null,
+    { key: "extra", icon: "extra", title: "Additional Works", sub: (extra ? extra + " added" : "None yet") + (staff ? "" : " (" + _cbgPeso(pfCents(additionalWorksTotal)) + ")"), act: () => onOpen("additionalWorks") },
+    { key: "boq", icon: "boq", title: "Accomplishment (BOQ)", sub: linked ? billing.accPct.toFixed(0) + "% of the work billed" : "None yet", act: openBoq }
+  ].filter(Boolean);
+  return h("section", { className: "cbg-sec", "aria-labelledby": "cbg-more" },
+    h("h3", { id: "cbg-more" }, "Other pages for this project"),
+    h("div", { className: "cbg-tiles" }, tiles.map((t) => h("button", { key: t.key, type: "button", className: "cbg-tile" + (t.list && listOpen ? " on" : ""), onClick: t.act,
+      ...(t.list ? { "aria-expanded": listOpen, "aria-controls": "cbg-recent" } : {}) },
+      _cbgIcon(_CBG_ICONS[t.icon], 20),
+      h("span", { className: "cbg-tile-text" }, h("strong", null, t.title), h("span", null, t.sub)),
+      _cbgIcon(t.list ? _CBG_ICONS.down : _CBG_ICONS.next, 16)))),
+    h("div", { id: "cbg-recent", hidden: !listOpen }, listOpen ? h(RecentEntries, { onOpen, laborTx, materialTx }) : null));
 }
 function AllocationBands({ view }) {
   if (window.currentUserRole !== "owner" || !view) return null;
@@ -2238,49 +2143,29 @@ function BillingPeriodsDrill({ project, childMonths, payrollRaw, expensesRaw, ov
       : h("div", { className: "pc-period-grid" }, shown.map(card)),
     historyPeriod && h(AllocationHistory, { key: historyPeriod.id, periodId: historyPeriod.id, periodLabel: historyPeriod.label, adjustments: allocationAdjustments, onClose: () => setHistoryId(null) }));
 }
+// The newest 10 labor and material entries. OtherPages opens it under its own box.
 function RecentEntries({ onOpen, laborTx, materialTx }) {
+  const h = React.createElement;
   const [tab, setTab] = React.useState("all");
-  const [feedOpen, setFeedOpen] = React.useState(false);
   // A material split across billing periods is one entry (expense-split-rows.js).
   const materialRows = typeof window.expGroupSplitRows === "function" ? window.expGroupSplitRows(materialTx, "name") : materialTx;
   const items = [
     ...laborTx.map((t) => ({ ...t, kind: "labor" })),
     ...materialRows.map((t) => ({ ...t, kind: "material" }))
   ].sort((a, b) => (b.date || "").localeCompare(a.date || ""));
-  const filtered = (tab === "all" ? items : items.filter((i) => i.kind === tab)).slice(0, 10);
-  const tabs = [
-    ["all", "All", items.length],
-    ["labor", "Labor", laborTx.length],
-    ["material", "Material", materialRows.length]
-  ];
-  return /* @__PURE__ */ React.createElement("section", { className: "pc-card", style: feedOpen ? void 0 : { paddingTop: 14, paddingBottom: 14 } }, /* @__PURE__ */ React.createElement("div", { className: "pc-card-head", style: feedOpen ? void 0 : { marginBottom: 0 } }, /* @__PURE__ */ React.createElement("div", { style: { display: "flex", alignItems: "center", gap: 8 } }, React.createElement("h3", null, "Recent Entries"), React.createElement("span", { className: "pc-help-tip", "data-tip": "A live feed of the latest labor and material transactions recorded in this project. Use the tabs to filter by All, Labor, or Material entries.", onClick: (e) => e.stopPropagation() }, "?"), React.createElement("span", { className: "pc-flow-expand", role: "button", "aria-label": feedOpen ? "Collapse recent entries" : "Expand recent entries", onClick: (e) => { e.stopPropagation(); setFeedOpen((o) => !o); }, style: { cursor: "pointer", display: "inline-flex", alignItems: "center", color: "var(--brand-green)", transition: "transform .15s ease", transform: feedOpen ? "rotate(180deg)" : "rotate(0deg)" } }, React.createElement("svg", { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.5, strokeLinecap: "round", strokeLinejoin: "round" }, React.createElement("polyline", { points: "6 9 12 15 18 9" })))), /* @__PURE__ */ React.createElement("div", { className: "panel-tabs", style: { padding: 3, background: "var(--brand-surface-2)", borderRadius: 8, display: "flex", gap: 2 } }, tabs.map(([k, l, count]) => /* @__PURE__ */ React.createElement(
-    "button",
-    {
-      key: k,
-      onClick: () => setTab(k),
-      style: {
-        padding: "5px 12px",
-        fontSize: 11.5,
-        fontWeight: 600,
-        borderRadius: 6,
-        border: 0,
-        cursor: "pointer",
-        background: tab === k ? "#fff" : "transparent",
-        color: tab === k ? "var(--text-primary)" : "var(--text-light)",
-        boxShadow: tab === k ? "var(--shadow-sm)" : "none",
-        letterSpacing: "0.04em"
-      }
-    },
-    l,
-    " \xB7 ",
-    count
-  )))), feedOpen && /* @__PURE__ */ React.createElement("div", { className: "pc-feed" }, filtered.length === 0 && /* @__PURE__ */ React.createElement("div", { className: "pc-feed-empty" }, "No entries in this period."), filtered.map((t, i) => {
-    const tagClass = t.kind === "labor" ? "pc-tag-labor" : "pc-tag-material";
-    const tagLabel = t.kind === "labor" ? "Labor" : "Material";
-    const name = t.name;
-    const sub = t.kind === "labor" ? t.role : t.supplier;
-    return /* @__PURE__ */ React.createElement("div", { key: t.kind + "-" + (t.id || i), className: "pc-feed-row", onClick: () => onOpen(t.kind) }, /* @__PURE__ */ React.createElement("div", { className: "pc-feed-date" }, fmtDate(t.date)), /* @__PURE__ */ React.createElement("span", { className: "pc-feed-tag " + tagClass }, /* @__PURE__ */ React.createElement("span", { className: "pc-feed-tag-dot" }), tagLabel), /* @__PURE__ */ React.createElement("div", null, /* @__PURE__ */ React.createElement("div", { className: "pc-feed-desc-name" }, name || "\u2014"), sub && /* @__PURE__ */ React.createElement("div", { className: "pc-feed-desc-sub" }, sub)), !_staff() && /* @__PURE__ */ React.createElement("div", { className: "pc-feed-amt" }, "\u20B1 ", peso(t.amount)));
-  })));
+  const shown = (tab === "all" ? items : items.filter((i) => i.kind === tab)).slice(0, 10);
+  const tabs = [["all", "All", items.length], ["labor", "Labor", laborTx.length], ["material", "Materials", materialRows.length]];
+  return h("div", { className: "cbg-recent", role: "group", "aria-label": "Recent entries" },
+    h("div", { className: "cbg-seg" }, tabs.map(([k, label, n]) =>
+      h("button", { key: k, type: "button", className: tab === k ? "on" : "", "aria-pressed": tab === k, onClick: () => setTab(k) }, label + " · " + n))),
+    shown.length ? h("ul", null, shown.map((t, i) => {
+      const sub = t.kind === "labor" ? t.role : t.supplier;
+      return h("li", { key: t.kind + "-" + (t.id || i) }, h("button", { type: "button", onClick: () => onOpen(t.kind) },
+        h("span", { className: "date" }, fmtDate(t.date)),
+        h("span", { className: "cbg-kind cbg-" + t.kind }, t.kind === "labor" ? "Labor" : "Materials"),
+        h("span", { className: "what" }, h("strong", null, t.name || "—"), sub ? h("small", null, sub) : null),
+        _staff() ? null : h("span", { className: "amt" }, "₱ ", peso(t.amount))));
+    })) : h("p", { className: "cbg-empty" }, "No entries in these dates."));
 }
 function pickLatestMonth(childMonths) {
   const sorted = childMonths.slice().sort((a, b) => {
@@ -2342,7 +2227,7 @@ function ensureAdditionalWorksPeriodOnce(folderId) {
   }
   return pending;
 }
-async function openAddEntry(kind, childMonths, folder) {
+async function openAddEntry(kind, childMonths, folder, who = null) {
   // Staff record materials and payroll too (owner decision 2026-10-15); the
   // forms hide budgets from them and Project Control's totals stay hidden.
   let latest = pickLatestMonth(childMonths);
@@ -2363,6 +2248,8 @@ async function openAddEntry(kind, childMonths, folder) {
   }
   window.expCurrentProject = { id: latest.id, folderId: latest.folderId, month: latest.month, year: latest.year, monthlyBudget: latest.monthlyBudget };
   const modalId = kind === "labor" ? "addPayrollModal" : "addExpenseModal";
+  // Pay on a worker's row: the form opens for that worker (js/add-payroll-ui.js).
+  if (kind === "labor" && window.AddPayrollUI && window.AddPayrollUI.startWith) window.AddPayrollUI.startWith(who);
   if (typeof window.openExpModal === "function") window.openExpModal(modalId);
 }
 function ContractRollup({ contracts, folderPayroll, onOpen }) {
@@ -2671,8 +2558,8 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
     h("div", { className: "val" + (accent ? " total" : "") }, value));
 
   const share = (amount) => total > 0 ? (amount / total * 100).toFixed(1) + "%" : "—";
+  // Staff get no share of the contract here: with the pesos of the Materials and Labor lists it would give the contract value.
   const kpis = _staff() ? h("div", { className: "drill-stats" },
-    card("Overhead · of contract", contractAmount > 0 ? (total / contractAmount * 100).toFixed(1) + "%" : "—", true),
     card("Indirect Labor · share", share(indirectTotal)),
     card("Operating Costs · share", share(expenseTotal)),
     card("Total Entries", count)) : h("div", { className: "drill-stats" },
@@ -3234,178 +3121,146 @@ function AdditionalWorksDrill({ project, onBack, childFolders, additionalWorksRa
     head, kpis, recordsPanel, modal, createModal);
 }
 function _esc2(s) { return String(s == null ? "" : s); }
+// Project Control › Labor. One list in plain words, a worker opens in place.
+// Spec: docs/superpowers/specs/2026-12-24-labor-screen-redesign-design.md
 function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPayroll, activeFolder, folderId, pmPaidByContractId }) {
-// Icons for the contract action toolbar, so each action reads at a glance
-// instead of being one of eight identical words. Every glyph is expressed as
-// plain paths (circles/rects/polylines converted) so one helper renders them
-// all. Design: "Labor Drill.dc.html" → 1a.
-const _LC_ICON_PATHS = {
-  ledger:    ["M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z", "M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"],
-  statement: ["M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z", "M14 2v6h6", "M16 13H8", "M16 17H8"],
-  raise:     ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M8 12l4-4 4 4", "M12 16V8"],
-  edit:      ["M12 20h9", "M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"],
-  print:     ["M6 9V2h12v7", "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2", "M6 14h12v8H6z"],
-  attach:    ["M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"],
-  eye:       ["M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z", "M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0z"],
-  trash:     ["M3 6h18", "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"],
-  // Linked Labor (migration 0113)
-  link:      ["M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71", "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"],
-  end:       ["M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z", "M9 9h6v6H9z"],
-  history:   ["M3 3v5h5", "M3.05 13A9 9 0 1 0 6 5.3L3 8", "M12 7v5l4 2"]
-};
-function _lcIcon(name) {
-  return /* @__PURE__ */ React.createElement(
-    "svg",
-    { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" },
-    (_LC_ICON_PATHS[name] || []).map((d, i) => /* @__PURE__ */ React.createElement("path", { key: i, d }))
-  );
-}
-// Per-JOB status badge. Same vocabulary as the worker-level badge one level up,
-// because each job carries its own cap and can finish (or blow past it) while
-// the worker as a whole is still running.
-function _lcJobState(agreed, paid) {
-  const pct = agreed > 0 ? Math.min(100, Math.max(0, paid / agreed * 100)) : 0;
-  if (agreed <= 0) return { label: "No cap", cls: "lc2-badge-none", pct: 0 };
-  if (paid > agreed) return { label: "Over cap", cls: "lc2-badge-over", pct };
-  if (paid >= agreed) return { label: "Completed", cls: "lc2-badge-done", pct };
-  // Percent first: it's the number the eye is hunting for, and leading with it
-  // lines the figures up down the column instead of burying each one behind a
-  // word of a different length.
-  return { label: pct.toFixed(0) + "% · In progress", cls: "lc2-badge-ongoing", pct };
-}
-// "Jul 27, 2026" — date only. fmtDateTime appends the clock time, which is
-// noise on a "latest payment" caption.
-function _lcDayLabel(v) {
-  if (!v) return "";
-  const s = String(v);
-  const d = new Date(s.includes("T") && s.length > 10 ? s : s.slice(0, 10) + "T00:00:00");
-  if (isNaN(d.getTime())) return s;
-  return d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
-}
-// "Jobs agreed with Mark". Worker names fall back to "—" when unknown, which
-// would read as "Jobs agreed with —", so only use a real word.
-function _lcFirstName(n) {
-  const first = String(n || "").trim().split(/\s+/)[0] || "";
-  return /[A-Za-zÀ-ɏ]/.test(first) ? first : "this worker";
-}
   const rc = React.createElement;
-  const [tab, setTab] = React.useState("all");
+  const [tab, setTab] = React.useState("all");               // which payments are listed: all | direct | liability
   const [searchQuery, setSearchQuery] = React.useState("");
-  const [soaOpen, setSoaOpen] = React.useState(false);
+  const [soaOpen, setSoaOpen] = React.useState(false);       // "Print a statement": the list of names
   const [openW, setOpenW] = React.useState({});
-  // Which job is open inside each worker — one at a time, so the body is never
-  // four payment tables stacked on top of each other. Keyed by worker name;
-  // an absent key means "untouched" and the first job opens by default.
+  // Which job is open inside each worker — one at a time. An absent key means
+  // "untouched", so the first job starts open; "" means all shut.
   const [openJob, setOpenJob] = React.useState({});
-  // Labor ⇄ Out Source segment (migration 0057). `labor_contracts` holds both
-  // kinds; this picks which one the tracker is showing. Out Source contracts are
-  // VENDOR subcontracts — they are drawn down by the same payroll rows, so their
-  // pesos stay in the Labor bucket and the money model is untouched. The split
-  // below is DERIVED from each payment's contract, never stamped on the payroll row.
+  // Workers ⇄ Out Source (migration 0057). `labor_contracts` holds both kinds.
+  // Out Source contracts are VENDOR subcontracts drawn down by the same payroll
+  // rows, so their pesos stay in the Labor bucket and the money model is
+  // untouched. The split is DERIVED from each payment's contract, never stamped
+  // on the payroll row.
   const [lcSeg, setLcSeg] = React.useState("labor");
   // Linked Labor (migration 0113): a LINKED contract's card is its ACCOUNT, so
   // two linked people who share a typed name never share a card or a statement.
-  // Unlinked contracts keep today's key, the trimmed name. Linked accounts'
-  // names and worker numbers load once (js/linked-labor.js); no peso is involved.
+  // Unlinked contracts use the trimmed name. Linked accounts' names and worker
+  // numbers load once (js/linked-labor.js); no peso is involved.
   const _LL = window.LinkedLabor || null;
   const _cardKey = (c) => (_LL ? _LL.cardKey(c) : (((c && c.workerName) || "—").trim() || "—"));
-  const [_llTick, _setLlTick] = React.useState(0);
+  const [, _setLlTick] = React.useState(0);
   React.useEffect(() => {
     if (!_LL) return;
     const ids = (contracts || []).filter((c) => c && c.workerId).map((c) => c.workerId);
     if (ids.length) _LL.people(ids).then(() => _setLlTick((n) => n + 1));
     _LL.me().then(() => _setLlTick((n) => n + 1));
   }, [contracts]);
+  const [optJob, setOptJob] = React.useState("");            // the job whose Job options are open
+  const [showAll, setShowAll] = React.useState({});
+  const [moreOpen, setMoreOpen] = React.useState(false);     // Print and settings
+
   const _isOutsourceC = (c) => (typeof window.lcIsOutsource === "function" ? window.lcIsOutsource(c) : !!c && c.category === "outsource");
+  const _isDailyC = (c) => (typeof window.lcIsDaily === "function" ? window.lcIsDaily(c) : !!c && c.payBasis === "daily");
   // Lumpsum works (migration 0062): ONE capped contract listing several works,
-  // paid by a single payment stream. Deliberately NOT a third segment — a
-  // lumpsum is still a labor (or Out Source) contract, so the filters above are
-  // untouched and it simply renders as one job card carrying its works.
-  // Falls back to the same rule expenses-module.js uses, so a missing helper (or
-  // an unapplied migration) reads as an empty list and the old card comes back.
+  // paid by a single payment stream. No amount per work, deliberately: it would
+  // invent a balance nobody agreed to.
   const _lcWorks = (c) => (typeof window.lcWorksList === "function"
     ? window.lcWorksList(c)
     : (Array.isArray(c && c.works) ? c.works.map((w) => String(w || "").trim()).filter(Boolean) : []));
-  const _osIds = React.useMemo(() => {
-    const set = /* @__PURE__ */ new Set();
-    (contracts || []).forEach((c) => { if (_isOutsourceC(c)) set.add(c.id); });
-    return set;
-  }, [contracts]);
-  const _segContracts = React.useMemo(
-    () => (contracts || []).filter((c) => _isOutsourceC(c) === (lcSeg === "outsource")),
-    [contracts, lcSeg]
-  );
-  const _lcCounts = React.useMemo(() => {
-    let os = 0, lab = 0;
-    (contracts || []).forEach((c) => { _isOutsourceC(c) ? os++ : lab++; });
-    return { labor: lab, outsource: os };
-  }, [contracts]);
-  // In-house vs outsourced, across the WHOLE labor bucket — a reading aid on the
-  // header, not a new bucket. Labor itself is still one number everywhere else.
-  const _laborSplit = React.useMemo(() => {
-    let os = 0, inh = 0;
-    (laborTx || []).forEach((t) => {
-      const a = Number(t.amount) || 0;
-      if (t.contractId && _osIds.has(t.contractId)) os += a; else inh += a;
-    });
-    return { outsource: os, inhouse: inh };
-  }, [laborTx, _osIds]);
-  const soaRef = React.useRef(null);
-  React.useEffect(() => {
-    if (!soaOpen) return;
-    const onDoc = (e) => { if (soaRef.current && !soaRef.current.contains(e.target)) setSoaOpen(false); };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, [soaOpen]);
-  // The Worker Statement list. A payment against a LINKED contract belongs to
-  // that account (Linked Labor, 0113), not to whoever shares its typed name;
-  // every other payment groups by typed name, as before.
-  const workers = React.useMemo(() => {
-    const m = {};
-    const byId = {};
-    (contracts || []).forEach((c) => { byId[c.id] = c; });
-    laborTx.forEach((t) => {
-      const lc = t.contractId ? byId[t.contractId] : null;
-      const linked = !!(lc && lc.workerId);
-      const n = linked ? _cardKey(lc) : (t.name || "\u2014");
-      if (!m[n]) m[n] = { key: n, name: linked && _LL ? _LL.labelOf(lc) : n, role: t.role || "", total: 0, count: 0 };
-      m[n].total += t.amount || 0; m[n].count++;
-    });
-    return Object.values(m).sort((a, b) => b.total - a.total);
-  }, [laborTx, contracts, _llTick]);
-  const billingByProjectId = React.useMemo(() => {
-    const monthNum = (m) => {
-      const map2 = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
-      const s = String(m || "").toLowerCase().slice(0, 3);
-      return map2[s] || 99;
-    };
-    const sorted = [...childMonths || []].sort((a, b) => {
-      const ya = +a.year || 0, yb = +b.year || 0;
-      if (ya !== yb) return ya - yb;
-      return monthNum(a.month) - monthNum(b.month);
-    });
-    const map = new Map();
-    sorted.forEach((m, i) => map.set(m.id, i + 1));
-    return map;
-  }, [childMonths]);
-  const filtered = React.useMemo(() => {
-    let result = tab === "all" ? laborTx : laborTx.filter((x) => x.type === tab);
-    // Out Source shows only payments tagged to a vendor contract; Labor shows
-    // everything else, untagged payroll included — so no payment ever vanishes.
-    result = result.filter((x) => (!!(x.contractId && _osIds.has(x.contractId))) === (lcSeg === "outsource"));
-    if (searchQuery.trim()) {
-      const q2 = searchQuery.trim().toLowerCase();
-      result = result.filter(
-        (x) => (x.name || "").toLowerCase().includes(q2) || (x.role || "").toLowerCase().includes(q2)
-      );
-    }
-    return result;
-  }, [laborTx, tab, searchQuery, lcSeg, _osIds]);
+
+  // ---- words and pesos ----
+  const cents = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  // Whole pesos stay short; centavos show only when there are any, so a balance
+  // of ₱0.50 never reads as "₱0 left".
+  const money = (n) => {
+    const v = cents(n), d = v % 1 ? 2 : 0;
+    return "₱" + v.toLocaleString("en-PH", { minimumFractionDigits: d, maximumFractionDigits: d });
+  };
+  const many = (n, one, more) => n + " " + (n === 1 ? one : more);
+  const nPays = (n) => many(n, "payment", "payments");
+  const vendors = lcSeg === "outsource";
+  const nPeople = (n) => vendors ? many(n, "company", "companies") : many(n, "worker", "workers");
+  const listed = (a) => a.length > 1 ? a.slice(0, -1).join(", ") + " and " + a[a.length - 1] : a[0];
+  const sum = (list, k) => cents(list.reduce((s, x) => s + (Number(x[k]) || 0), 0));
+  const when = (p) => String(p.dateTime || p.date || "");
+  const oldestFirst = (list) => [...list].sort((a, b) => when(a) < when(b) ? -1 : when(a) > when(b) ? 1 : 0);
+  const dayLabel = (p) => {
+    const s = when(p);
+    if (!s) return "No date";
+    const d = new Date(s.includes("T") && s.length > 10 ? s : s.slice(0, 10) + "T00:00:00");
+    return isNaN(d.getTime()) ? s : d.toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
+  };
+  const forWhat = (p) => {
+    if (p.type === "liability") return "Government contribution";
+    const m = String(p.payMilestone || "");
+    return m === "advance" ? "Advance (vale)" : m ? m.charAt(0).toUpperCase() + m.slice(1) : "Payment";
+  };
+
+  // ---- contract math ----
+  // "paid" combines this folder's own payroll entries with any payments logged
+  // against the same contract id through a linked Project Management project's
+  // Daily Expenses (weeklyBills) — otherwise a contract paid off in PM still
+  // reads as unpaid here, since the two systems keep separate payment ledgers.
+  // DAILY (migration 0063) is UNCAPPED: it has no price to be left of, over, or
+  // fully paid against, so it never enters the balance — its payments would be
+  // subtracted from a ceiling they were never drawn against.
+  const _osIds = new Set((contracts || []).filter(_isOutsourceC).map((c) => c.id));
+  const _inSeg = (p) => !!(p.contractId && _osIds.has(p.contractId)) === vendors;
+  const _allPays = (folderPayroll || []).filter(_inSeg);     // every date
+  const _lcRows = (contracts || []).filter((c) => _isOutsourceC(c) === vendors).map((c) => {
+    const all = _allPays.filter((p) => p.contractId === c.id);
+    const daily = _isDailyC(c);
+    const agreed = daily ? 0 : (Number(c.agreedAmount) || 0);
+    const pmPaid = (pmPaidByContractId && pmPaidByContractId[c.id]) || 0;
+    const paid = cents(sum(all, "amount") + pmPaid);
+    const capped = agreed > 0;
+    const balance = capped ? cents(agreed - paid) : 0;
+    return { c, all, agreed, pmPaid, paid, daily, capped, left: Math.max(0, balance), over: Math.max(0, -balance) };
+  });
+
+  // ---- one card per person ----
+  // A payment LINKED to a contract groups under that CONTRACT's worker, so a
+  // mismatched typed name ("Mark Frias" on the payment, "Mark Frias (Demolition)"
+  // on the contract) doesn't split it into a second card. `all` is every
+  // payment; `pays` is the ones the date and payment filters let through.
+  const _people = {};
+  const _person = (key) => _people[key] || (_people[key] = { key, jobs: [], all: [], pays: [] });
+  const _keyByContract = {};
+  _lcRows.forEach((r) => { const k = _cardKey(r.c); _keyByContract[r.c.id] = k; _person(k).jobs.push(r); });
+  const _keyOfPay = (p) => (p.contractId && _keyByContract[p.contractId]) || (p.name || "—").trim() || "—";
+  _allPays.forEach((p) => _person(_keyOfPay(p)).all.push(p));
+  (laborTx || []).filter((p) => _inSeg(p) && (tab === "all" || p.type === tab)).forEach((p) => _person(_keyOfPay(p)).pays.push(p));
+  const people = Object.values(_people).map((p) => {
+    const own = new Set(p.jobs.map((r) => r.c.id));
+    const capped = p.jobs.filter((r) => r.capped);
+    // Not on one of this person's contracts: untagged pay, and pay whose
+    // contract was deleted — both stay visible under "Other payments".
+    const isOther = (x) => !own.has(x.contractId);
+    const left = sum(capped, "left"), over = sum(capped, "over");
+    const loose = cents(sum(p.jobs.filter((r) => !r.capped), "paid") + sum(p.all.filter(isOther), "amount"));
+    return { ...p, isOther, capped, agreed: sum(capped, "agreed"), paidCap: sum(capped, "paid"), left, over, loose,
+      kind: left > 0 ? "left" : over > 0 ? "over" : capped.length ? "done" : "loose",
+      // A linked account is called by its recorded name and worker number ("Juan Cruz · W-0013").
+      label: (_LL && _LL.isAccountKey(p.key) && p.jobs[0]) ? _LL.labelOf(p.jobs[0].c) : p.key,
+      role: (p.jobs[0] && p.jobs[0].c.role) || (p.all[0] && p.all[0].role) || (p.jobs[0] && p.jobs[0].c.trade) || "" };
+  }).sort((a, b) => a.label.localeCompare(b.label));
+
+  // ---- totals: every date, whatever is searched or filtered ----
+  // Still to pay adds only what is left. Money paid OVER a price is its own line:
+  // taking one from the other would hide what is still owed.
+  const totAgreed = sum(people, "agreed"), totLeft = sum(people, "left"), totOver = sum(people, "over"), totLoose = sum(people, "loose");
+  const totInside = cents(sum(people, "paidCap") - totOver);
+  const nJobs = _lcRows.filter((r) => r.capped).length;
+  const nOwed = people.filter((p) => p.left > 0).length;
+
+  // ---- what is on screen ----
+  const govOnly = tab === "liability";
+  const q = searchQuery.trim().toLowerCase();
+  const shown = people.filter((p) => (p.pays.length || (p.jobs.length && !govOnly))
+    && (!q || [p.label, p.role].concat(p.jobs.map((r) => r.c.scope), p.pays.map((x) => x.name + " " + x.role)).join(" ").toLowerCase().includes(q)));
+
   const exportCsv = () => {
     if (_staff()) return;
     const headers = ["Date", "Worker", "Role", "Category", "Hours", "Amount (PHP)"];
     const csvEsc = (v) => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
-    const rows = filtered.map((row) => [
+    const onScreen = new Set(shown.flatMap((p) => p.pays));
+    const rows = laborTx.filter((x) => onScreen.has(x)).map((row) => [
       row.date || "",
       row.name || "",
       row.role || "",
@@ -3425,492 +3280,240 @@ function _lcFirstName(n) {
     setTimeout(() => URL.revokeObjectURL(url), 1e3);
   };
 
-  // ---- contract math (per worker) ----
-  // "paid" combines this folder's own payroll entries with any payments logged
-  // against the same contract id through a linked Project Management project's
-  // Daily Expenses (weeklyBills) — otherwise a contract paid off in PM still
-  // reads as unpaid here, since the two systems keep separate payment ledgers.
-  const _isDailyC = (c) => (typeof window.lcIsDaily === "function" ? window.lcIsDaily(c) : !!c && c.payBasis === "daily");
-  const _lcRows = (_segContracts || []).map((c) => {
-    // DAILY (migration 0063) is UNCAPPED: there is no ceiling to be remaining of
-    // and none to be a percentage of. Both stay 0 as inert placeholders and
-    // `daily` tells every reader below to ignore them — reporting 0 remaining
-    // would be a claim ("nothing left to pay"), not an absence.
-    const daily = _isDailyC(c);
-    const agreed = daily ? 0 : (Number(c.agreedAmount) || 0);
-    const folderPaid = (folderPayroll || []).filter((p) => p.contractId === c.id).reduce((s, p) => s + (Number(p.amount) || 0), 0);
-    const pmPaid = (pmPaidByContractId && pmPaidByContractId[c.id]) || 0;
-    const paid = folderPaid + pmPaid;
-    const remaining = daily ? 0 : agreed - paid;
-    const pct = (!daily && agreed > 0) ? Math.min(100, Math.max(0, paid / agreed * 100)) : 0;
-    return { c, agreed, paid, remaining, pct, daily };
-  });
-  const _lcByWorker = {};
-  _lcRows.forEach((r) => {
-    const w = _cardKey(r.c);
-    (_lcByWorker[w] = _lcByWorker[w] || []).push(r);
-  });
-  // What a card is called: the typed name, or for a linked account the recorded
-  // name and its worker number ("Juan Cruz \u00b7 W-0013").
-  const _wLabel = (w) => {
-    if (!(_LL && _LL.isAccountKey(w))) return w;
-    const r0 = (_lcByWorker[w] || [])[0];
-    return r0 ? _LL.labelOf(r0.c) : w;
+  const icon = (d, size) => rc("svg", { width: size || 16, height: size || 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+    strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, rc("path", { d }));
+  const RIGHT = "m9 6 6 6-6 6", DOWN = "m6 9 6 6 6-6";
+  // A button that says what it does on a second line.
+  const tile = (title, sub, onClick, cls) => rc("button", { key: title, type: "button", className: "lbr-tile" + (cls ? " " + cls : ""), onClick },
+    rc("span", { className: "lbr-tile-t" }, title), rc("span", { className: "lbr-tile-s" }, sub));
+
+  // ---- one payment ----
+  // Staff see the pesos they enter, so NOTHING on this screen may measure those
+  // pesos against an agreed price: no price, balance, bar, group or "fully paid".
+  // Any of them, beside the pesos paid, states the total (owner decision 2026-11-09).
+  const payRow = (p, left) => {
+    const act = (label, onClick, cls) => rc("button", { key: label, type: "button", className: "lbr-act" + (cls || ""),
+      "aria-label": label + " payment, " + dayLabel(p) + ", " + money(p.amount), onClick }, label);
+    return rc("li", { key: p.id, className: "lbr-pay lbr-grid" },
+      rc("span", { className: "lbr-date" }, dayLabel(p)),
+      rc("span", { className: "lbr-for" }, forWhat(p),
+        p.pettyCashBy ? rc("span", { className: "lc2-mile lc2-petty", title: "Paid from a staff buyer's petty cash" }, _pcTag(p.pettyCashBy)) : null),
+      rc("span", { className: "lbr-paid" }, money(p.amount)),
+      rc("span", { className: "lbr-left" + (left < 0 ? " neg" : "") },
+        left === undefined ? "" : left < 0 ? money(-left) + " over" : money(left),
+        left >= 0 ? rc("span", { className: "lbr-ph" }, " left") : null),
+      rc("span", { className: "lbr-acts" },
+        !_staff() && p.hasPhoto && act("Photo", _pcMoneyAction(() => window.lcLedgerViewReceipt && window.lcLedgerViewReceipt(p.id))),
+        !_staff() && act("Receipt", _pcMoneyAction(() => window.printSinglePayrollInvoice && window.printSinglePayrollInvoice(p.id))),
+        act("Edit", () => window.openEditPayrollModal && window.openEditPayrollModal(p.id)),
+        act("Delete", () => window.deletePayroll && window.deletePayroll(p.id), " quiet")));
   };
-  const _lcWorkers = Object.keys(_lcByWorker);
-  // Daily rows contribute a real `paid` but no cap, so folding them into one
-  // total would subtract their payments from a ceiling they were never drawn
-  // against — the header would read "Over by" against an untouched cap. The
-  // balance is the CAPPED balance; daily spend is reported beside it.
-  const _lcTotAgreed = _lcRows.reduce((s, r) => s + (r.daily ? 0 : r.agreed), 0);
-  const _lcTotPaidCap = _lcRows.reduce((s, r) => s + (r.daily ? 0 : r.paid), 0);
-  const _lcTotPaidDay = _lcRows.reduce((s, r) => s + (r.daily ? r.paid : 0), 0);
-  const _lcTotPaid = _lcTotPaidCap + _lcTotPaidDay;
-  const _lcTotRem = _lcTotAgreed - _lcTotPaidCap;
-
-  // ---- payments grouped by worker (respects category tab + search) ----
-  // A payment LINKED to a contract groups under that CONTRACT's worker name, so a
-  // mismatched typed name (e.g. "Mark Frias" on the payment vs "Mark Frias
-  // (Demolition)" on the contract) doesn't split it into a phantom "No contract"
-  // row \u2014 the contract link wins over the free-typed name.
-  const _cWorkerById = {};
-  _lcRows.forEach((r) => { _cWorkerById[r.c.id] = _cardKey(r.c); });
-  const _payByWorker = {};
-  filtered.forEach((p) => {
-    const w = (p.contractId && _cWorkerById[p.contractId]) || (p.name || "\u2014").trim() || "\u2014";
-    (_payByWorker[w] = _payByWorker[w] || []).push(p);
-  });
-  const q = searchQuery.trim().toLowerCase();
-  const _union = Array.from(new Set([..._lcWorkers, ...Object.keys(_payByWorker)]));
-  const _allWorkers = _union.filter((w) => {
-    if (!q) return true;
-    if (_wLabel(w).toLowerCase().includes(q)) return true;
-    if ((_payByWorker[w] || []).length) return true;
-    if ((_lcByWorker[w] || []).some((r) => (String(r.c.scope || "") + String(r.c.role || "")).toLowerCase().includes(q))) return true;
-    return false;
-  }).sort((a, b) => _wLabel(a).localeCompare(_wLabel(b)));
-
-  const toggle = (w) => setOpenW((s) => ({ ...s, [w]: !s[w] }));
-
-  // Contract action toolbar, footer of an open job card. Grouped by purpose —
-  // records · modify · documents — with Delete isolated at the far end so it
-  // can't be mistaken for a peer action.
-  const _lcJobActions = (w, r) => _staff() ? null : rc("div", { className: "lc2-cactions" },
-    rc("div", { className: "lc2-cgrp" },
-      rc("button", { className: "primary", onClick: () => window.lcOpenLedger && window.lcOpenLedger(r.c.id) }, _lcIcon("ledger"), "Ledger"),
-      rc("button", { onClick: () => window.printWorkerLaborSOA && window.printWorkerLaborSOA(w, project.id, lcSeg) }, _lcIcon("statement"), lcSeg === "outsource" ? "Vendor statement" : "Worker statement")
-    ),
-    rc("span", { className: "lc2-cdiv" }),
-    rc("div", { className: "lc2-cgrp" },
-      rc("button", { onClick: () => window.lcOpenRaiseCap && window.lcOpenRaiseCap(r.c.id) }, _lcIcon("raise"), "Raise cap"),
-      rc("button", { onClick: () => window.lcOpenEdit && window.lcOpenEdit(r.c.id) }, _lcIcon("edit"), "Edit contract")
-    ),
-    rc("span", { className: "lc2-cdiv" }),
-    rc("div", { className: "lc2-cgrp" },
-      // Prints the WORKER's one agreement (every job of theirs, at their combined
-      // amount) — not this job alone. Same sheet from whichever job it is opened.
-      rc("button", { onClick: () => window.lcOpenAgreement && window.lcOpenAgreement(r.c.id) }, _lcIcon("print"), lcSeg === "outsource" ? "Print agreement" : "Worker agreement"),
-      // e.currentTarget (not e.target) — the click can land on the icon, and
-      // lcAddFile anchors its picker to the button itself.
-      rc("button", { onClick: (e) => window.lcAddFile && window.lcAddFile(r.c.id, e.currentTarget) }, _lcIcon("attach"), "Add file"),
-      rc("button", { onClick: () => window.lcViewFiles && window.lcViewFiles(r.c.id) }, _lcIcon("eye"), "View")
-    ),
-    // Linked Labor (0113): the WorkMate account (main owner only), End /
-    // Reopen and the contract's history (owner accounts; it holds amounts).
-    _LL ? rc("span", { className: "lc2-cdiv" }) : null,
-    _LL ? rc("div", { className: "lc2-cgrp" },
-      (_LL.isMainOwnerNow() && !_isOutsourceC(r.c))
-        ? rc("button", { onClick: () => _LL.openLinkDialog(r.c, project && project.name) }, _lcIcon("link"), r.c.workerId ? "Account" : "Link account")
-        : null,
-      rc("button", { onClick: () => (r.c.endedAt ? _LL.confirmReopen(r.c) : _LL.confirmEnd(r.c)) }, _lcIcon("end"), r.c.endedAt ? "Reopen" : "End"),
-      rc("button", { onClick: () => _LL.openHistory(r.c) }, _lcIcon("history"), "History")
-    ) : null,
-    rc("button", { className: "danger", title: "Delete contract", onClick: () => window.lcDelete && window.lcDelete(r.c.id) }, _lcIcon("trash"), "Delete")
-  );
-
-  // Staff see the pesos they enter, so NOTHING here may measure those pesos
-  // against a contract's agreed total: no percentage, bar, balance or
-  // Ongoing / Completed / Over cap word. Any of them, beside the pesos paid,
-  // states the total (owner decision 2026-11-09). A daily job has no total.
-
-  // `agreed` is 0 for uncapped payments, which get no footer. `paidTotal` is
-  // the job's true paid figure (folder + linked PM payments), which is why it
-  // is passed in rather than summed off the visible \u2014 tab- and
-  // search-filtered \u2014 rows.
-  const payRows = (list, agreed, paidTotal, daily) => {
-    const sorted = [...list].sort((a, b) => new Date(b.dateTime || b.date || 0) - new Date(a.dateTime || a.date || 0));
-    return rc("table", { className: "lc2-tx" },
-      rc("thead", null, rc("tr", null,
-        rc("th", null, "When it was paid"),
-        rc("th", null, "For"),
-        rc("th", { className: "r" }, "Amount"),
-        rc("th", { className: "r" }, "")
-      )),
-      rc("tbody", null, sorted.map((p, i) => rc("tr", { key: p.id || i },
-        rc("td", null, fmtDateTime(p.dateTime || p.date)),
-        rc("td", null, rc("span", { className: "lc2-mile" }, p.payMilestone ? (p.payMilestone.charAt(0).toUpperCase() + p.payMilestone.slice(1)) : "Payment"),
-          p.pettyCashBy ? rc("span", { className: "lc2-mile lc2-petty", title: "Paid from a staff buyer's petty cash" }, _pcTag(p.pettyCashBy)) : null),
-        rc("td", { className: "r amt" }, "\u20B1 " + peso(Number(p.amount) || 0)),
-        rc("td", { className: "r" },
-          !_staff() && rc("button", { className: "lc2-rowbtn", title: "Receipt / Invoice", onClick: _pcMoneyAction(() => window.printSinglePayrollInvoice && window.printSinglePayrollInvoice(p.id)) }, Ico.receipt || "\u{1F9FE}"),
-          rc("button", { className: "lc2-rowbtn", title: "Edit", onClick: () => window.openEditPayrollModal && window.openEditPayrollModal(p.id) }, Ico.pencil || "\u270E"),
-          rc("button", { className: "lc2-rowbtn", title: "Delete", onClick: () => window.deletePayroll && window.deletePayroll(p.id) }, Ico.trash || "\u{1F5D1}")
-        )
-      ))),
-      // DAILY (migration 0063) has no cap, so the footer states the running
-      // total on its own \u2014 omitting it (the old `agreed > 0` gate) would drop
-      // the ONE figure that matters on an uncapped hire. Staff still see no
-      // peso: without a cap there is no percentage either, so they get "\u2014".
-      (daily || agreed > 0) ? rc("tfoot", null, rc("tr", null,
-        rc("td", null, daily
-          ? "Paid so far \u00B7 no agreed total"
-          : (_staff() ? "Paid so far \u00B7 of the agreed job" : "Paid so far \u00B7 of \u20B1 " + peso(agreed) + " agreed")),
-        rc("td", null, ""),
-        rc("td", { className: "r amt" }, "\u20B1 " + peso(paidTotal)),
-        rc("td", null, "")
-      )) : null
-    );
+  // What was left of the agreed price after each payment, over EVERY date, so a
+  // filtered list still reads right. Payments made in Project Management have no
+  // row and no date here, so they come off the price first.
+  const leftAfter = (r) => {
+    let run = cents(r.agreed - r.pmPaid);
+    const at = {};
+    oldestFirst(r.all).forEach((p) => { run = cents(run - (Number(p.amount) || 0)); at[p.id] = run; });
+    return at;
+  };
+  const payList = (id, list, r) => {
+    const at = r && r.capped && !_staff() ? leftAfter(r) : null;
+    const rows = oldestFirst(list).reverse();
+    const cut = rows.length > 6 && !showAll[id];
+    return rc("div", null,
+      rc("div", { className: "lbr-phead lbr-grid", "aria-hidden": "true" }, rc("span", null, "Date paid"), rc("span", null, "For"),
+        rc("span", { className: "r" }, "Paid"), rc("span", { className: "r" }, at ? "Left after" : ""), rc("span", null, "")),
+      rc("ul", { className: "lbr-pays" }, (cut ? rows.slice(0, 5) : rows).map((p) => payRow(p, at ? at[p.id] : undefined))),
+      cut ? rc("button", { type: "button", className: "lbr-link", onClick: () => setShowAll((s) => ({ ...s, [id]: true })) }, "Show all " + rows.length + " payments") : null);
   };
 
-  // Every contract under a worker is its own numbered card carrying its own
-  // balance. One card is open at a time; the rest collapse to a single
-  // scannable line, so a worker with four jobs never renders as four stacked
-  // payment tables. Design: "Labor Contract Block - 2a.dc.html" → 2a.
-  const workerBody = (w, crows, pays) => {
-    const blocks = [];
-    // Absent key = untouched, so job 1 starts open. An explicit null means the
-    // user closed the last open job and wants them all shut.
-    const openId = Object.prototype.hasOwnProperty.call(openJob, w)
-      ? openJob[w]
-      : (crows[0] && crows[0].c.id);
-    const toggleJob = (id, isOpen) => setOpenJob((s) => ({ ...s, [w]: isOpen ? null : id }));
-    if (crows.length) {
-      blocks.push(rc("div", { key: "_jobshead", className: "lc2-jobs-head" },
-        rc("div", { className: "lc2-jobs-lbl" }, "Jobs agreed with " + _lcFirstName(_wLabel(w)) + " — " + crows.length),
-        crows.length > 1 ? rc("div", { className: "lc2-jobs-hint" }, "Tap a job to open it") : null
-      ));
-    }
-    crows.forEach((r, i) => {
-      const isOpen = r.c.id === openId;
-      const cpays = pays.filter((p) => p.contractId === r.c.id);
-      const st = _lcJobState(r.agreed, r.paid);
-      const nPay = cpays.length + " payment" + (cpays.length === 1 ? "" : "s");
-      // Latest payment date, compared as raw strings — they are ISO, so they
-      // sort correctly, and Math.max over Date objects would give NaN.
-      const latest = cpays.reduce((best, p) => {
-        const v = String(p.dateTime || p.date || "");
-        return v > best ? v : best;
-      }, "");
-      // Open, the money is spelled out in the table below, so the caption
-      // carries recency instead. Closed, this line IS the balance.
-      // Lumpsum contracts (migration 0062) carry a list of works inside ONE cap.
-      // The count leads the caption because it is what makes this card different
-      // from the four beside it — one row standing for five works, not one job.
-      const works = _lcWorks(r.c);
-      const wLead = works.length ? works.length + " work" + (works.length === 1 ? "" : "s") + " · " : "";
-      const sub = (isOpen || (_staff() && !r.daily))
-        ? wLead + nPay + (latest ? " · latest " + _lcDayLabel(latest) : "")
-        : wLead + nPay + " · " + (_staff()
-            ? "daily basis"
-            : (r.daily
-                ? "₱ " + peso(r.paid) + " paid · no agreed total"
-                : "₱ " + peso(r.paid) + " paid of ₱ " + peso(r.agreed)));
-      blocks.push(rc("div", { key: r.c.id, className: "lc2-job" + (isOpen ? " open" : "") },
-        rc("div", {
-          className: "lc2-job-head",
-          role: "button",
-          tabIndex: 0,
-          "aria-expanded": isOpen,
-          onClick: () => toggleJob(r.c.id, isOpen),
-          onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleJob(r.c.id, isOpen); } }
-        },
-          rc("span", { className: "lc2-num" }, String(i + 1)),
-          rc("div", { className: "lc2-job-id" },
-            rc("div", { className: "lc2-job-name" }, r.c.scope || "Untitled job",
-              works.length ? rc("span", { className: "lc2-lump", title: "One capped agreement covering " + works.length + " works — paid as a single stream" }, "Lumpsum") : null,
-              r.daily ? rc("span", { className: "lc2-lump lc2-daily", title: "No agreed total — paid per day, tagged on its own" }, "Daily") : null,
-              // Linked Labor (0113): ended — it keeps its payments and balance.
-              r.c.endedAt ? rc("span", { className: "lc2-lump lc2-ended", title: "Ended — it keeps its payments and its balance, and can still be paid to settle it" }, "Ended") : null
-            ),
-            rc("div", { className: "lc2-job-sub" }, sub)
-          ),
-          // Peso balance — dropped outright for staff, the same way the worker
-          // header's Remaining column is, and so is the badge of a capped job.
-          _staff() ? null : rc("div", { className: "lc2-job-rem" },
-            rc("div", { className: "lc2-job-rem-lbl" }, r.daily ? "Paid so far" : (r.remaining < 0 ? "Over by" : "Still to pay")),
-            rc("div", { className: "lc2-job-rem-val" + (!r.daily && r.remaining < 0 ? " neg" : "") }, "₱ " + peso(r.daily ? r.paid : Math.abs(r.remaining)))
-          ),
-          (_staff() && r.agreed > 0) ? null : rc("span", { className: "lc2-badge " + st.cls }, st.label),
-          rc("svg", { className: "lc2-job-chev", width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" }, rc("polyline", { points: "6 9 12 15 18 9" }))
-        ),
-        isOpen ? rc("div", { className: "lc2-job-body" },
-          // Linked Labor (0113), owner accounts: who sees this agreement on the phone.
-          (!_staff() && _LL && !_isOutsourceC(r.c)) ? rc("div", { className: "lc2-link" + (r.c.workerId ? " on" : "") },
-            r.c.workerId
-              ? "WorkMate: " + (_LL.personOf(r.c.workerId)
-                  ? _LL.personOf(r.c.workerId).name + " · " + _LL.workerNo(_LL.personOf(r.c.workerId).no)
-                  : "a linked account") + " sees this agreement on their phone"
-              : "Not linked to a WorkMate account"
-          ) : null,
-          // The works this ONE cap covers. No amount per line, deliberately:
-          // a lumpsum has a single agreed total and a single payment stream, so
-          // a per-work peso figure would invent a balance nobody agreed to.
-          works.length ? rc("div", { className: "lc2-works" },
-            rc("div", { className: "lc2-works-lbl" }, "Works covered by this one contract — " + works.length),
-            rc("div", { className: "lc2-works-list" }, works.map((wk, wi) => rc("div", { key: wi, className: "lc2-work" },
-              rc("span", { className: "lc2-work-n" }, String(wi + 1)), wk)))
-          ) : null,
-          cpays.length ? payRows(cpays, r.agreed, r.paid, r.daily) : rc("div", { className: "lc2-none" }, "No payments recorded against this contract yet."),
-          _lcJobActions(w, r)
-        ) : null
-      ));
-    });
-    const uncapPays = pays.filter((p) => !p.contractId);
-    if (uncapPays.length) {
-      const uncapTot = uncapPays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-      blocks.push(rc("div", { key: "_uncap", className: "lc2-cblock" },
-        rc("div", { className: "lc2-cblock-head" },
-          rc("div", { className: "lc2-cscope" }, "Other (uncapped) payments"),
-          // No contract behind these, so there is nothing to take a percentage
-          // OF \u2014 staff get the payment count instead of an invented ratio.
-          rc("div", { className: "lc2-cmeta" }, _staff()
-            ? uncapPays.length + " payment" + (uncapPays.length === 1 ? "" : "s")
-            : "Total \u20B1 " + peso(uncapTot))
-        ),
-        payRows(uncapPays, 0, uncapTot)
-      ));
-    }
-    if (!blocks.length) blocks.push(rc("div", { key: "_empty", className: "lc2-none" }, "No payments yet."));
-    return blocks;
+  // ---- one job ----
+  // Linked Labor (0113), owner accounts: who sees this job on the phone.
+  const accountLine = (r) => (!_staff() && _LL && !_isOutsourceC(r.c))
+    ? (r.c.workerId
+        ? (_LL.personOf(r.c.workerId) ? _LL.personOf(r.c.workerId).name + " · " + _LL.workerNo(_LL.personOf(r.c.workerId).no) : "The connected worker") + " sees this job on their phone."
+        : "Not connected yet. Connect it so the worker sees this job on their phone.")
+    : "";
+  const jobOptions = (r) => _staff() ? [] : [
+    !r.daily && { title: "Raise the agreed price", sub: "Extra work was added to this job.", go: () => window.lcOpenRaiseCap && window.lcOpenRaiseCap(r.c.id) },
+    { title: "Edit the contract", sub: "Fix the job name, worker or price.", go: () => window.lcOpenEdit && window.lcOpenEdit(r.c.id) },
+    // e.currentTarget (not e.target): lcAddFile anchors its picker to the button itself.
+    { title: "Add a file", sub: "The signed agreement or a photo of it.", go: (e) => window.lcAddFile && window.lcAddFile(r.c.id, e.currentTarget) },
+    { title: "See files", sub: "Open what was added before.", go: () => window.lcViewFiles && window.lcViewFiles(r.c.id) },
+    // Main owner only (0113). End / Reopen and the history are for owner accounts.
+    _LL && _LL.isMainOwnerNow() && !_isOutsourceC(r.c) && { title: "WorkMate account", sub: accountLine(r), go: () => _LL.openLinkDialog(r.c, project && project.name) },
+    _LL && { title: "See changes", sub: "Who changed this contract, and when.", go: () => _LL.openHistory(r.c) },
+    _LL && (r.c.endedAt
+      ? { title: "Reopen this job", sub: "The work is going on again.", go: () => _LL.confirmReopen(r.c) }
+      : { title: "End this job", sub: "No more work. It can still be paid.", go: () => _LL.confirmEnd(r.c) }),
+    { title: "Delete the contract", sub: "Only if it was added by mistake.", cls: "neg", go: () => window.lcDelete && window.lcDelete(r.c.id) }
+  ].filter(Boolean);
+  const endedTag = rc("span", { className: "lbr-tag", title: "No more work on this job. It keeps its payments and can still be paid." }, "Ended");
+  const balanceOf = (x) => x.over > 0 && !(x.left > 0) ? money(x.over) + " over" : x.left > 0 ? money(x.left) + " left" : "Fully paid";
+  const inkOf = (x) => x.left > 0 ? " due" : x.over > 0 ? " neg" : "";
+
+  // `alone`: the worker's only block, so it needs no heading of its own and the
+  // worker's prints sit beside its options.
+  const jobBlock = (p, b, alone, prints) => {
+    const r = b.r, open = alone || b.open;
+    const balance = r && r.capped && !_staff();
+    const nAll = b.all.length, nShown = b.pays.length;
+    const count = nShown < nAll ? "Showing " + nShown + " of " + nPays(nAll) : nPays(nAll);
+    const works = r ? _lcWorks(r.c) : [];
+    const facts = !r ? (govOnly ? count : count + ", not part of a contract job")
+      : count + (r.daily ? ", paid by the day" + (_staff() ? "" : " with no agreed price")
+          : vendors ? ", one contract" : r.c.payType === "inhouse" ? ", in-house contract" : ", pakyaw contract")
+        + (works.length ? ". One price for " + listed(works) : "")
+        + (r.pmPaid > 0 ? ". " + money(r.pmPaid) + " more was paid in Project Management" : "");
+    const options = r ? jobOptions(r) : [];
+    const optOpen = !!r && optJob === r.c.id;
+    return rc("div", { key: b.id, className: "lbr-job" + (alone ? " alone" : "") },
+      alone ? null : rc("button", { type: "button", className: "lbr-jhead", "aria-expanded": open,
+          onClick: () => setOpenJob((s) => ({ ...s, [p.key]: open ? "" : b.id })) },
+        rc("span", { className: "lbr-turn" + (open ? " on" : "") }, icon(RIGHT)),
+        rc("span", { className: "lbr-jtitle" }, b.title, r && r.c.endedAt ? endedTag : null),
+        rc("span", { className: "lbr-jmid" }, balance ? money(r.paid) + " paid of " + money(r.agreed) : nPays(nAll)),
+        rc("span", { className: "lbr-jright" + (balance ? inkOf(r) : "") }, balance ? balanceOf(r) : money(b.paid) + " paid")),
+      open ? rc("div", { className: "lbr-jbody" },
+        balance && r.over > 0 ? rc("div", { className: "lbr-over" },
+          rc("p", null, rc("strong", null, money(r.over) + " more than the agreed price was paid."), " If extra work was added, raise the agreed price to match."),
+          rc("button", { type: "button", onClick: () => window.lcOpenRaiseCap && window.lcOpenRaiseCap(r.c.id) }, "Raise the agreed price")) : null,
+        rc("p", { className: "lbr-facts" }, facts),
+        nShown ? payList(b.id, b.pays, r) : null,
+        options.length ? rc("div", { className: "lbr-foot" }, prints,
+          rc("button", { type: "button", className: "lbr-btn" + (optOpen ? " on" : ""), "aria-expanded": optOpen, onClick: () => setOptJob(optOpen ? "" : r.c.id) },
+            "Job options", rc("span", { className: "lbr-turn" + (optOpen ? " up" : "") }, icon(DOWN, 15)))) : null,
+        options.length && optOpen ? rc("div", { className: "lbr-tiles" },
+          options.map((o) => tile(o.title, o.sub, o.go, o.cls)),
+          _LL && !_LL.isMainOwnerNow() && accountLine(r) && r.c.workerId ? rc("p", { key: "_acct", className: "lbr-facts" }, accountLine(r)) : null) : null
+      ) : null);
   };
 
-  const workerRow = (w) => {
-    const crows = _lcByWorker[w] || [];
-    const pays = _payByWorker[w] || [];
-    const hasContract = crows.length > 0;
-    // CAPPED and DAILY jobs are summed APART (migration 0063). A daily job
-    // contributes a real `paid` but no cap, so one combined total would
-    // subtract its payments from a ceiling they were never drawn against — a
-    // worker on one 50,000 pakyaw job plus a daily hire paid 20,000 would read
-    // "Over cap by 20,000" against a cap they had not touched. The balance is
-    // the CAPPED jobs' balance; daily spend is stated beside it, never inside it.
-    const cappedRows = crows.filter((r) => !r.daily);
-    const dailyRows = crows.filter((r) => r.daily);
-    const allDaily = hasContract && cappedRows.length === 0;
-    const agreed = cappedRows.reduce((s, r) => s + r.agreed, 0);
-    const paidCap = cappedRows.reduce((s, r) => s + r.paid, 0);
-    const paidDay = dailyRows.reduce((s, r) => s + r.paid, 0);
-    const paid = paidCap + paidDay;                 // what the worker got, all in
-    const remaining = agreed - paidCap;
-    const pct = agreed > 0 ? Math.min(100, Math.max(0, paidCap / agreed * 100)) : 0;
-    const totalPaidAll = pays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
-    let status = "Ongoing", scls = "lc2-badge-ongoing", barcls = "lc2-bar-ok";
-    if (!hasContract) { status = "No contract"; scls = "lc2-badge-none"; }
-    else if (allDaily) { status = "Daily basis"; scls = "lc2-badge-ongoing"; }
-    else if (paidCap >= agreed) {
-      if (paidCap > agreed) { status = "Over cap"; scls = "lc2-badge-over"; barcls = "lc2-bar-over"; }
-      else { status = "Completed"; scls = "lc2-badge-done"; barcls = "lc2-bar-done"; }
+  // ---- one worker ----
+  const card = (p) => {
+    const jobs = govOnly ? [] : p.jobs;
+    const other = govOnly ? p.pays : p.pays.filter(p.isOther);
+    const blocks = jobs.map((r) => ({ id: r.c.id, title: r.c.scope || "Job with no name", r, all: r.all, pays: p.pays.filter((x) => x.contractId === r.c.id), paid: r.paid }));
+    if (other.length) {
+      const all = p.all.filter(govOnly ? (x) => x.type === "liability" : p.isOther);
+      blocks.push({ id: p.key + "|other", title: "Other payments", all, pays: other, paid: sum(all, "amount") });
     }
-    const open = !!openW[w];
-    const role = (crows[0] && crows[0].c.role) || (pays[0] && pays[0].role) || "";
-    const payType = crows[0] && crows[0].c.payType;
-    const wl = _wLabel(w);                          // the card's name (Linked Labor: + worker number)
-    const initial = (wl || "?").trim().charAt(0).toUpperCase() || "?";
-    // A daily hire is never "Completed" by arithmetic — only by the owner
-    // closing it — so an all-daily card never collapses to the done state.
-    const isDone = hasContract && !allDaily && paidCap >= agreed && paidCap <= agreed;
+    const openId = Object.prototype.hasOwnProperty.call(openJob, p.key) ? openJob[p.key] : blocks[0].id;
+    blocks.forEach((b) => { b.open = b.id === openId; });
+    const alone = blocks.length === 1;
+    const open = !!openW[p.key];
+    const kind = _staff() || govOnly ? "loose" : p.kind;
+    const count = nPays(blocks.reduce((s, b) => s + b.all.length, 0));
+    const full = Math.max(p.agreed, p.paidCap);
+    const work = govOnly ? "" : p.jobs.length === 1 ? (p.jobs[0].c.scope || "1 job") : p.jobs.length ? p.jobs.length + " jobs" : p.role ? "no contract job" : "No contract job";
+    const pct = (n) => (full > 0 ? n / full * 100 : 0).toFixed(1) + "%";
+    // Who Pay is for. The typed name, not the card's label or key: a linked
+    // account's card is keyed by the account and labelled with a worker number.
+    const payName = p.jobs.length ? p.jobs[0].c.workerName : p.key;
+    const payFor = { name: payName && payName !== "—" ? payName : "", jobs: p.jobs.map((r) => r.c.id) };
     // Which jobs ONE agreement covers, asked of the module that builds the sheet
-    // (lcWorkerContracts) rather than guessed from this card — nameless
-    // contracts share a "—" card but never share an agreement. BOTH kinds get a
-    // sheet (owner's call, 2026-09-05): a vendor's is the Out Source agreement,
-    // a worker's is the employee manual, and lcWorkerContracts already keeps the
-    // two on separate sheets. Staff never see it: the sheet states the agreed
-    // amount in pesos, and staff see no peso figure anywhere on this screen.
-    const agrJobs = (hasContract && !_staff() && window.lcWorkerContracts)
-      ? window.lcWorkerContracts(crows[0].c) : [];
-    // Match Project Management's Contracts card: once a contract is fully paid,
-    // show just the word "Completed" \u2014 no bar, no "paid of agreed" caption, no
-    // "Remaining \u20B10.00" \u2014 instead of the same info repeated three ways.
-    return rc("div", { key: w, className: "lc2-acc" + (open ? " open" : "") },
-      rc("div", { className: "lc2-acc-head", onClick: () => toggle(w) },
-        rc("div", { className: "lc2-av" }, initial),
-        rc("div", { className: "lc2-id" },
-          rc("div", { className: "lc2-name" }, wl),
-          rc("div", { className: "lc2-role" }, role || "\u2014",
-            payType ? rc("span", { className: "lc2-type lc2-type-" + (payType === "inhouse" ? "in" : "pk") }, payType === "inhouse" ? "In-house" : "Pakyaw") : null
-          )
-        ),
-        rc("div", { className: "lc2-mid" },
-          !hasContract
-            ? rc("div", { className: "lc2-mid-cap" }, pays.length + " payment" + (pays.length === 1 ? "" : "s") + " \u00B7 no capped contract")
-            : (isDone && !_staff())
-            ? null
-            : rc(React.Fragment, null,
-                // Staff get the job's name alone: a bar is a share of the contract,
-                // and collapsing once fully paid would say so by its absence.
-                _staff() ? null : rc("div", { className: "lc2-bar" }, rc("div", { className: "lc2-bar-fill " + barcls, style: { width: (allDaily ? 0 : pct).toFixed(1) + "%" } })),
-                rc("div", { className: "lc2-mid-cap" },
-                  [allDaily
-                    ? (_staff() ? "daily basis" : "\u20B1 " + peso(paid) + " paid \u00B7 no agreed total")
-                    : (_staff() ? ""
-                        : "\u20B1 " + peso(paidCap) + " paid of \u20B1 " + peso(agreed)
-                          + (paidDay > 0 ? " \u00B7 +\u20B1 " + peso(paidDay) + " daily" : "")),
-                   crows.length === 1 && crows[0].c.scope ? crows[0].c.scope : crows.length + (crows.length === 1 ? " job" : " jobs")
-                  ].filter(Boolean).join(" \u00B7 "))
-              )
-        ),
-        // The Remaining column says what is left of the agreed total, so staff
-        // never get it, in pesos or any other form.
-        (isDone || _staff())
-          ? null
-          : rc("div", { className: "lc2-rem" },
-              rc("div", { className: "lc2-rem-lbl" }, allDaily ? "Paid so far" : (hasContract ? (remaining < 0 ? "Over by" : "Still to pay") : "Total paid")),
-              rc("div", { className: "lc2-rem-val" + (!allDaily && remaining < 0 ? " neg" : ((hasContract && !allDaily) ? "" : " muted")) },
-                allDaily ? "\u20B1 " + peso(paid)
-                  : (remaining < 0 ? "\u2212 \u20B1 " + peso(Math.abs(remaining)) : "\u20B1 " + peso(hasContract ? remaining : totalPaidAll)))
-            ),
-        // Staff: Ongoing, Completed and Over cap all compare the pesos paid with
-        // the total. "No contract" and "Daily basis" don't.
-        (_staff() && hasContract && !allDaily) ? null : rc("span", { className: "lc2-badge " + scls }, (status === "Ongoing" && !allDaily ? pct.toFixed(0) + "% \u00B7 " : "") + status),
-        // ONE work agreement per worker (lcViewAgreement in expenses-module.js):
-        // the sheet lists every job in this card and its agreed amount is their
-        // total, so the button belongs on the worker header rather than on each
-        // job. A vendor's sheet is the Out Source agreement, not the employee
-        // manual — lcViewAgreement picks the template off the contract.
-        agrJobs.length
-          ? rc("button", {
-              className: "lc2-agr",
-              title: "Open " + wl + "’s " + (lcSeg === "outsource" ? "Out Source agreement" : "work agreement")
-                + " — all " + agrJobs.length + " job" + (agrJobs.length === 1 ? "" : "s")
-                + ", ₱ " + peso(agrJobs.reduce((s, j) => s + (Number(j.agreedAmount) || 0), 0)) + " total",
-              onClick: (e) => { e.stopPropagation(); window.lcOpenAgreement && window.lcOpenAgreement(agrJobs[0].id); }
-            }, _lcIcon("print"), " Agreement")
-          : null,
-        // Collapse a worker's separate jobs into ONE lumpsum contract (migration
-        // 0062). Only offered where it means something: two or more jobs to
-        // merge, and never to staff — it rewrites caps and payment tags, which
-        // is a money action like the peso figures hidden from them elsewhere.
-        (crows.length > 1 && !_staff())
-          ? rc("button", {
-              className: "lc2-merge",
-              title: "Combine " + wl + "’s " + crows.length + " jobs into one lumpsum contract — "
-                + "₱ " + peso(agreed) + " under a single cap, paid once instead of split "
-                + crows.length + " ways",
-              // The first job's id, not the name: a linked account's card is that
-              // account, and lcOpenMerge takes the same person's contracts only.
-              onClick: (e) => { e.stopPropagation(); window.lcOpenMerge && window.lcOpenMerge(crows[0].c.id); }
-            }, "Merge")
-          : null,
-        rc("button", { className: "lc2-pay", onClick: (e) => { e.stopPropagation(); openAddEntry("labor", childMonths, activeFolder); } }, Ico.plus, " Pay"),
-        rc("svg", { className: "lc2-chev", width: 16, height: 16, viewBox: "0 0 24 24", fill: "none", stroke: "#A1A1A6", strokeWidth: 2.2, strokeLinecap: "round", strokeLinejoin: "round" }, rc("polyline", { points: "6 9 12 15 18 9" }))
-      ),
-      open ? rc("div", { className: "lc2-acc-body" }, workerBody(w, crows, pays)) : null
-    );
+    // (lcWorkerContracts) rather than guessed from this card — nameless contracts
+    // share a "—" card but never share an agreement. A vendor's sheet is the Out
+    // Source agreement, a worker's the employee manual; both state the agreed
+    // amount in pesos, so staff never get either.
+    const agrJobs = (!_staff() && jobs.length && window.lcWorkerContracts) ? window.lcWorkerContracts(p.jobs[0].c) : [];
+    const print = (label, onClick) => rc("button", { key: label, type: "button", className: "lbr-btn", onClick }, label);
+    const prints = _staff() || !jobs.length ? null : [
+      print("Print statement", () => window.printWorkerLaborSOA && window.printWorkerLaborSOA(p.key, project.id, lcSeg)),
+      agrJobs.length ? print("Print agreement", () => window.lcOpenAgreement && window.lcOpenAgreement(agrJobs[0].id)) : null,
+      // Several jobs into ONE lumpsum contract (migration 0062). The first job's
+      // id, not the name: lcOpenMerge takes the same person's contracts only.
+      jobs.length > 1 ? print("Combine " + jobs.length + " jobs into one", () => window.lcOpenMerge && window.lcOpenMerge(p.jobs[0].c.id)) : null
+    ];
+    return rc("li", { key: p.key, className: "lbr-card" + (open ? " open" : "") },
+      rc("div", { className: "lbr-who" },
+        rc("button", { type: "button", className: "lbr-open", "aria-expanded": open, onClick: () => setOpenW((s) => ({ ...s, [p.key]: !s[p.key] })) },
+          rc("span", { className: "lbr-dot" }, rc("span", { className: "lbr-turn" + (open ? " on" : "") }, icon(RIGHT))),
+          rc("span", { className: "lbr-id" },
+            rc("span", { className: "lbr-name" }, p.label),
+            rc("span", { className: "lbr-sub" }, [p.role, work].filter(Boolean).join(", "),
+              jobs.length && jobs.every((r) => r.c.endedAt) ? endedTag : null)),
+          rc("span", { className: "lbr-mid" },
+            kind === "left" || kind === "over" ? rc("span", { className: "lbr-bar", "aria-hidden": "true" },
+              rc("i", { style: { width: pct(p.paidCap - p.over) } }), rc("i", { className: "neg", style: { width: pct(p.over) } })) : null,
+            kind === "loose" ? count
+              : kind === "done" ? "Agreed price " + money(p.agreed)
+              : money(p.paidCap) + " paid of " + money(p.agreed) + (kind === "left" && p.over > 0 ? ", one job is " + money(p.over) + " over" : "")),
+          rc("span", { className: "lbr-right" + (kind === "loose" ? "" : inkOf(p)) },
+            kind === "loose" ? money(govOnly ? blocks[0].paid : p.paidCap + p.loose) + " paid" : balanceOf(p))),
+        rc("button", { type: "button", className: "lbr-paybtn" + (_staff() || kind === "left" ? " go" : ""), "aria-label": "Pay " + p.label,
+          onClick: () => openAddEntry("labor", childMonths, activeFolder, payFor) }, "Pay")),
+      open ? rc("div", { className: "lbr-body" },
+        blocks.map((b) => jobBlock(p, b, alone, alone ? prints : null)),
+        !alone && prints ? rc("div", { className: "lbr-foot" }, prints) : null) : null);
   };
 
-  // Staff see labor in pesos, so never the share of contract (it would reveal
-  // the contract value).
-  const pctChip = project.revenue > 0 && !_staff() ? (project.labor / project.revenue * 100).toFixed(1) + "%" : "\u2014";
+  const groups = (_staff() ? [["", ""]] : govOnly ? [["", "Government contributions"]]
+    : [["left", "Still to pay"], ["over", "Paid more than the agreed price"], ["loose", "No agreed price"], ["done", "Fully paid"]])
+    .map(([kind, title]) => ({ kind, title, list: shown.filter((p) => !kind || p.kind === kind) })).filter((g) => g.list.length);
 
-  return rc("section", { className: "drill lc2-drill" },
-    rc("button", { className: "back-btn", onClick: onBack, title: "Go back to Project Control" }, Ico.arrowL, " Back to Project Control"),
+  // Staff see labor in pesos, so never the agreed prices nor the share of the
+  // contract (it would reveal the contract value).
+  const lead = [project.name,
+    _staff() ? (vendors ? "Every payment made to the outside companies here" : "Every payment made to the workers here") : "",
+    !_staff() && nJobs ? "The agreed price for " + many(nJobs, "job", "jobs") + " is " + money(totAgreed) : "",
+    !_staff() && project.revenue > 0 ? "Labor is " + (project.labor / project.revenue * 100).toFixed(1) + "% of the contract price" : ""
+  ].filter(Boolean).join(". ");
+  const figure = (label, value, cls) => rc("div", { key: label, className: cls || "" }, rc("dt", null, label), rc("dd", null, money(value)));
+
+  return rc("section", { className: "drill lbr" },
+    rc("button", { type: "button", className: "lbr-back", onClick: onBack }, icon("M19 12H5M12 19l-7-7 7-7"), "Back to Project Control"),
     rc(ExpenseInboxMount, { folderId, label: project && project.name || "", kind: "labor" }),
-    rc("div", { className: "drill-head" },
-      rc("div", null,
-        rc("div", { className: "eyebrow", style: { marginBottom: 8 } }, lcSeg === "outsource" ? "Labor Cost \u00B7 Out Source" : "Labor Cost \u00B7 Worker Tracker"),
-        rc("h2", null, "Labor", rc("span", { style: { fontFamily: "var(--sans)", color: "var(--brand-green)", fontWeight: 700, fontSize: "22px", letterSpacing: "0.02em", marginLeft: 18, background: "rgba(26,90,58,0.12)", padding: "8px 20px", borderRadius: "999px", whiteSpace: "nowrap", verticalAlign: "middle", fontVariantNumeric: "tabular-nums" } }, pctChip)),
-        rc("div", { className: "sub" }, project.name, " \u00B7 ", project.code),
-        // Reading aid only. Out Source pesos ARE Labor \u2014 this splits the one
-        // bucket for the eye, it does not create a second one.
-        _laborSplit.outsource > 0 ? rc("div", { className: "sub", style: { marginTop: 4, fontSize: 12.5 } },
-          "In-house ", rc("b", null, "\u20B1 " + peso(_laborSplit.inhouse)),
-          "  \u00B7  ",
-          rc("span", { style: { color: "#5b3f96" } }, "Out Source ", rc("b", null, "\u20B1 " + peso(_laborSplit.outsource)))
-        ) : null
-      ),
-      rc("div", { style: { display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" } },
-        !_staff() && rc("div", { ref: soaRef, style: { position: "relative" } },
-          rc("button", { type: "button", className: "lc2-ghost" + (soaOpen ? " open" : ""), onClick: () => setSoaOpen((o) => !o), title: "Generate a worker's Statement of Account" },
-            rc("svg", { width: 14, height: 14, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }, rc("path", { d: "M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" }), rc("polyline", { points: "14 2 14 8 20 8" }), rc("line", { x1: 16, y1: 13, x2: 8, y2: 13 }), rc("line", { x1: 16, y1: 17, x2: 8, y2: 17 })),
-            " Worker Statement"),
-          soaOpen && rc("div", { className: "pcf-soa-pop" },
-            rc("div", { className: "pcf-soa-head" }, rc("div", { className: "t" }, "Worker Statement"), rc("div", { className: "s" }, "Select a worker to generate their SOA")),
-            rc("div", { className: "pcf-soa-list" }, workers.length === 0 ? rc("div", { className: "pcf-soa-empty" }, "No workers yet.") : workers.map((wk) => rc("button", { key: wk.key || wk.name, type: "button", className: "pcf-soa-item", onClick: () => { setSoaOpen(false); if (!_staff()) window.printWorkerLaborSOA && window.printWorkerLaborSOA(wk.key || wk.name, project.id, lcSeg); } },
-              rc("span", { className: "pcf-soa-av" }, (wk.name || "?").trim().charAt(0).toUpperCase() || "?"),
-              rc("span", { className: "pcf-soa-info" }, rc("span", { className: "pcf-soa-name" }, wk.name), rc("span", { className: "pcf-soa-sub" }, (wk.role || "\u2014") + " \u00B7 " + wk.count + " " + (wk.count === 1 ? "entry" : "entries"))),
-              rc("span", { className: "pcf-soa-amt" }, "\u20B1 ", peso(wk.total)))))
-          )
-        ),
-        // The blank agreement each printed sheet is stamped onto. There are TWO
-        // (settings/workerAgreement and settings/outsourceAgreement) and this
-        // edits whichever the open tab is about — the editor had no button at
-        // all before, so the vendor template would have been unreachable.
-        // Owner-only: it rewrites a document every printed contract inherits.
-        !_staff()
-          ? rc("button", { className: "lc2-ghost", onClick: () => window.lcOpenAgrTemplate && window.lcOpenAgrTemplate(lcSeg),
-              title: lcSeg === "outsource"
-                ? "Upload or edit the blank Out Source agreement every vendor sheet is stamped onto"
-                : "Upload or edit the blank Worker Agreement every worker sheet is stamped onto" },
-              _lcIcon("print"), lcSeg === "outsource" ? " Out Source template" : " Worker template")
-          : null,
-        !_staff() && rc("button", { className: "lc2-ghost", onClick: _pcMoneyAction(() => window.lcOpenNew && window.lcOpenNew(lcSeg)) }, Ico.plus, lcSeg === "outsource" ? " New Out Source contract" : " New Contract"),
-        rc("button", { className: "btn-primary", onClick: () => openAddEntry("labor", childMonths, activeFolder) }, Ico.plus, " Add Payment")
-      )
-    ),
-    // Labor \u21c4 Out Source (migration 0057). Green = in-house workers,
-    // purple = outside vendors \u2014 the same colour language the PM module uses for
-    // the same idea, so the two systems read alike. Always rendered, even when a
-    // side is empty, or there would be no way back to it.
-    rc("div", { className: "lc2-seg", style: { display: "flex", gap: 8, background: "#f6f5f2", border: "1px solid #ecebe6", borderRadius: 13, padding: 5, margin: "0 0 14px", maxWidth: 480 } },
-      [["labor", "Labor", _lcCounts.labor, "#157a52", "#0f6342", "#eaf4ef"], ["outsource", "Out Source", _lcCounts.outsource, "#7a5bb5", "#5b3f96", "#efeaf8"]].map(
-        ([key, label, count, accent, accentDark, soft]) => {
-          const on = lcSeg === key;
-          return rc("button", {
-            key,
-            type: "button",
-            onClick: () => setLcSeg(key),
-            "aria-pressed": on,
-            style: {
-              flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 8,
-              borderRadius: 10, padding: 11, cursor: "pointer", fontSize: 13.5, fontWeight: 700,
-              fontFamily: "inherit", transition: "all .15s",
-              background: on ? soft : "transparent",
-              border: "1.5px solid " + (on ? accent : "transparent"),
-              color: on ? accentDark : "#7c7b75"
-            }
-          }, label, rc("span", { style: { fontSize: 11, fontWeight: 700, opacity: .85, background: "rgba(0,0,0,.06)", borderRadius: 20, padding: "1px 7px" } }, String(count)));
-        }
-      )
-    ),
-    !_lcRows.length ? rc("div", { style: { padding: "26px 6px", textAlign: "center", color: "#9b9a94", fontSize: 13.5 } },
-      lcSeg === "outsource"
-        ? "No Out Source contracts yet. Click \u201c+ New Out Source contract\u201d to cap a vendor\u2019s job \u2014 then tag a payroll entry to it."
-        : "No labor contracts yet."
-    ) : null,
-    _lcRows.length ? rc("div", { className: "lc2-totals" },
-      // Total Agreed, and Remaining to Pay beside Paid So Far, are the contract
-      // total by another name \u2014 staff see a dash for both.
-      rc("div", { className: "lc2-tcell" }, rc("div", { className: "lc2-tlbl" }, "Total Agreed"), rc("div", { className: "lc2-tval" }, _staff() ? rc("span", { style: { color: "#908A81" } }, "\u2014") : "\u20B1 " + peso(_lcTotAgreed))),
-      rc("div", { className: "lc2-tcell" }, rc("div", { className: "lc2-tlbl" }, "Paid So Far"), rc("div", { className: "lc2-tval" }, "\u20B1 " + peso(_lcTotPaid))),
-      rc("div", { className: "lc2-tcell" }, rc("div", { className: "lc2-tlbl" }, "Remaining to Pay"), rc("div", { className: "lc2-tval" + (_staff() ? "" : (_lcTotRem < 0 ? " neg" : " accent")) }, _staff() ? rc("span", { style: { color: "#908A81" } }, "\u2014") : (_lcTotRem < 0 ? "\u2212 \u20B1 " + peso(Math.abs(_lcTotRem)) : "\u20B1 " + peso(_lcTotRem)))),
-      rc("div", { className: "lc2-tcell lc2-tcell-last" }, rc("div", { className: "lc2-tlbl" }, "Contracts"), rc("div", { className: "lc2-tval" }, String(_lcRows.length), rc("span", { style: { fontSize: 13, color: "var(--ink-4)", fontFamily: "var(--sans)", fontWeight: 400 } }, " \u00B7 " + _lcWorkers.length + " workers")))
-    ) : null,
-    rc("div", { className: "lc2-toolbar" },
-      rc("div", { style: { position: "relative", flex: "1 1 240px", minWidth: 200, maxWidth: 340 } },
-        rc("input", { type: "text", placeholder: "Search worker or job\u2026", value: searchQuery, onChange: (e) => setSearchQuery(e.target.value), "aria-label": "Search labor entries", style: { width: "100%", padding: "9px 12px 9px 34px", border: "1.5px solid #e5e7eb", borderRadius: 10, fontSize: 13, outline: "none", boxSizing: "border-box", fontFamily: "inherit" } }),
-        rc("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "#9ca3af", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", style: { position: "absolute", left: 11, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" } }, rc("circle", { cx: "11", cy: "11", r: "8" }), rc("path", { d: "m21 21-4.3-4.3" }))
-      ),
-      rc("div", { className: "panel-tabs" }, [["all", "All"], ["direct", "Direct"], ["liability", "Liability"]].map(
-        ([k, l]) => rc("button", { key: k, className: tab === k ? "active" : "", onClick: () => setTab(k) }, l)
-      )),
-      !_staff() && rc("button", { className: "lc2-export", type: "button", onClick: exportCsv, title: "Export the currently visible payments as CSV" }, Ico.download, " Export CSV")
-    ),
-    rc("div", { className: "lc2-list" },
-      _allWorkers.length === 0
-        ? rc("div", { className: "lc2-empty" }, searchQuery ? "No workers match your search." : "No labor recorded yet. Click \u201CAdd Payment\u201D to record a payroll payment, or \u201CNew Contract\u201D to cap a worker\u2019s job.")
-        : _allWorkers.map(workerRow)
-    )
-  );
+    rc("div", { className: "lbr-head" },
+      rc("div", { className: "lbr-title" }, rc("h2", null, "Labor"), rc("p", null, lead + ".")),
+      rc("div", { className: "lbr-top" },
+        !_staff() && rc("button", { type: "button", className: "lbr-btn" + (moreOpen ? " on" : ""), "aria-expanded": moreOpen, onClick: () => { setMoreOpen(!moreOpen); setSoaOpen(false); } },
+          "Print and settings", rc("span", { className: "lbr-turn" + (moreOpen ? " up" : "") }, icon(DOWN, 15))),
+        !_staff() && rc("button", { type: "button", className: "lbr-btn", onClick: _pcMoneyAction(() => window.lcOpenNew && window.lcOpenNew(lcSeg)) }, "New contract"),
+        rc("button", { type: "button", className: "lbr-btn go", onClick: () => openAddEntry("labor", childMonths, activeFolder) }, icon("M12 5v14M5 12h14"), "Add payment"))),
+    !_staff() && moreOpen ? rc("div", { className: "lbr-more" },
+      rc("div", { className: "lbr-tiles" },
+        tile("Print a statement", vendors ? "Pick a company. Shows every payment it got." : "Pick a worker. Shows every payment they got.", () => setSoaOpen(!soaOpen), soaOpen ? "on" : ""),
+        // TWO blank forms (settings/workerAgreement and settings/outsourceAgreement);
+        // this edits the one the open tab prints on.
+        tile("Blank agreement form", vendors ? "Change the form that every Out Source agreement is printed on." : "Change the form that every worker agreement is printed on.",
+          () => window.lcOpenAgrTemplate && window.lcOpenAgrTemplate(lcSeg)),
+        tile("Download the list", "All payments shown here, for Excel.", exportCsv),
+        tile("Business settings", "Company name, logos and bank details on printed receipts.", () => window.invOpenSettings && window.invOpenSettings())),
+      soaOpen ? rc("div", { className: "lbr-pick" },
+        rc("h3", null, "Whose statement do you want to print?"),
+        people.some((p) => p.all.length) ? rc("div", { className: "lbr-tiles" }, people.filter((p) => p.all.length).map((p) => rc("button", {
+            key: p.key, type: "button", className: "lbr-tile", onClick: () => { setSoaOpen(false); if (!_staff()) window.printWorkerLaborSOA && window.printWorkerLaborSOA(p.key, project.id, lcSeg); } },
+          rc("span", { className: "lbr-tile-t" }, p.label),
+          rc("span", { className: "lbr-tile-s" }, nPays(p.all.length) + ", " + money(sum(p.all, "amount"))))))
+          : rc("p", { className: "lbr-facts" }, "No payments yet, so there is nothing to print.")) : null) : null,
+    rc("div", { className: "lbr-find" },
+      rc("div", { className: "lbr-seg", role: "group", "aria-label": "Workers or Out Source" },
+        [["labor", "Workers"], ["outsource", "Out Source"]].map(([key, label]) => rc("button", { key, type: "button", "aria-pressed": lcSeg === key,
+          className: lcSeg === key ? "on" : "", onClick: () => setLcSeg(key) }, label))),
+      rc("label", { className: "lbr-search" }, icon("M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"),
+        rc("input", { type: "search", placeholder: "Find a worker or job", "aria-label": "Find a worker or job", value: searchQuery, onChange: (e) => setSearchQuery(e.target.value) })),
+      rc("select", { className: "lbr-kind", "aria-label": "Which payments to show", value: tab, onChange: (e) => setTab(e.target.value) },
+        rc("option", { value: "all" }, "All payments"), rc("option", { value: "direct" }, "Work pay only"), rc("option", { value: "liability" }, "Government contributions only"))),
+    people.length ? rc("div", { className: "lbr-sum" },
+      !_staff() && nJobs ? rc("div", { className: "lbr-due" },
+        rc("h3", null, "Still to pay"),
+        rc("p", { className: "lbr-big" }, rc("b", null, money(totLeft)), rc("span", null, nOwed ? "to " + nPeople(nOwed) : "Everyone is fully paid")),
+        rc("div", { className: "lbr-track", "aria-hidden": "true" }, rc("i", { style: { width: (totInside / totAgreed * 100).toFixed(1) + "%" } })),
+        rc("p", { className: "lbr-note" }, money(totInside) + " of " + money(totAgreed) + " agreed price is paid, for " + many(nJobs, "job", "jobs"))) : null,
+      rc("div", { className: "lbr-got" },
+        rc("h3", null, "Paid so far"),
+        rc("p", { className: "lbr-big" }, rc("b", null, money(totInside + totOver + totLoose)), rc("span", null, "to " + nPeople(people.filter((p) => p.paidCap + p.loose > 0).length))),
+        !_staff() && nJobs ? rc("dl", null, figure("Within the agreed price", totInside),
+          totOver > 0 ? figure("Over the agreed price", totOver, "neg") : null,
+          totLoose > 0 ? figure("Pay with no agreed price", totLoose) : null) : null)) : null,
+    groups.map((g) => rc("section", { key: g.title, className: "lbr-group" },
+      g.title ? rc("h3", { className: "lbr-gtitle" + (g.kind === "over" ? " neg" : "") }, g.title, rc("span", null, " " + nPeople(g.list.length))) : null,
+      rc("ul", { className: "lbr-list" }, g.list.map(card)))),
+    shown.length ? null : rc("p", { className: "lbr-empty" }, people.length ? "Nobody here matches. Check the spelling, or choose “All payments”."
+      : vendors ? "No one is here yet. " + (_staff() ? "Press “Add payment” to record a payment." : "Press “New contract” to add a company and the price you agreed on.")
+      : "No one is here yet. Press “Add payment” to record a payment" + (_staff() ? "." : ", or “New contract” to agree on a price for a job.")));
 }
 // Receipt thumbnail for a photo-free list row: fetches that row's photo only
 // once the cell scrolls into view, so a long table never loads them all at once.
@@ -4407,73 +4010,6 @@ function filterByPeriod(rows, period) {
     return !isNaN(d) && d >= cutoff;
   });
 }
-// ── Billing & Reports ────────────────────────────────────────────────
-// Three compact jump-off cards. Every figure here is a count or a percentage,
-// never a peso amount — the money lives one click away in each module, so this
-// row renders identically for staff and owner.
-function BillingSummary({ billing }) {
-  const b = billing;
-  if (!b || !b.linked) {
-    return /* @__PURE__ */ React.createElement("section", { className: "pc-summarize", style: { display: "block" } }, /* @__PURE__ */ React.createElement("div", { className: "pc-section-label" }, "Billing & Reports"), /* @__PURE__ */ React.createElement("div", { style: { fontSize: 13, color: "var(--ink-3)", lineHeight: 1.6 } }, "No linked billing yet. Create an ", /* @__PURE__ */ React.createElement("b", null, "Accomplishment Report (BOQ)"), " for this project under ", /* @__PURE__ */ React.createElement("b", null, "Billing & Reports"), " to connect Payment Requests and Invoices here."));
-  }
-  const jump = (view) => {
-    if (typeof window.switchView !== "function") return;
-    window.switchView(view);
-    setTimeout(() => {
-      try {
-        if (view === "boqBuilder" && b.folderId && typeof window.boqSelectFolder === "function") {
-          window.boqSelectFolder(b.folderId);
-        } else if (view === "paymentRequests" && b.clientEmail) {
-          const input = document.getElementById("prSearchInput");
-          if (input) {
-            input.value = b.clientEmail;
-            if (typeof window.prFilterRequests === "function") window.prFilterRequests();
-          }
-        }
-      } catch (e) {
-      }
-    }, 80);
-  };
-  const plural = (n, one, many) => n + " " + (n === 1 ? one : many);
-  const cards = [
-    {
-      id: "boq", view: "boqBuilder", icon: Ico.doc, tone: " pc-icon-blue",
-      title: "Accomplishment (BOQ)", sub: b.accPct.toFixed(0) + "% of scope billed",
-      tip: "The Accomplishment Report (Bill of Quantities) — the priced breakdown of every work item and how much of each has been completed to date.",
-      hint: "Open the Accomplishment Report (BOQ) for this project"
-    },
-    {
-      id: "pr", view: "paymentRequests", icon: Ico.briefcase, tone: "",
-      title: "Payment Requests",
-      sub: b.prPending > 0 ? b.prPending + " awaiting approval" : plural(b.prCount, "request", "requests") + " · none pending",
-      tip: "Requests for client payment tied to this project's billing. Track what has been requested, collected, and is still pending.",
-      hint: "Open Payment Requests" + (b.clientEmail ? " (filtered to " + b.clientEmail + ")" : "")
-    },
-    {
-      id: "inv", view: "invoices", icon: Ico.receipt, tone: " pc-icon-amber",
-      title: "Invoices", sub: plural(b.invCount, "invoice", "invoices") + " · " + b.invIssued + " issued",
-      tip: "Official invoices issued to the client for this project. Click to view, create, or send invoices.",
-      hint: "Open Invoices"
-    }
-  ];
-  return /* @__PURE__ */ React.createElement(
-    React.Fragment,
-    null,
-    /* @__PURE__ */ React.createElement("div", { className: "pc-section-label" }, "Billing & Reports", b.clientEmail ? " \xB7 " + b.clientEmail : ""),
-    /* @__PURE__ */ React.createElement("section", { className: "pc-rpt-row" }, cards.map((c) => /* @__PURE__ */ React.createElement(
-      "button",
-      { key: c.id, type: "button", className: "pc-rpt-card", onClick: () => jump(c.view), title: c.hint },
-      /* @__PURE__ */ React.createElement("div", { className: "pc-cost-icon" + c.tone }, c.icon),
-      /* @__PURE__ */ React.createElement(
-        "span",
-        { className: "pc-rpt-text" },
-        /* @__PURE__ */ React.createElement("span", { className: "t" }, c.title, /* @__PURE__ */ React.createElement("span", { className: "pc-help-tip", "data-tip": c.tip, onClick: (e) => e.stopPropagation() }, "?")),
-        /* @__PURE__ */ React.createElement("span", { className: "s" }, c.sub)
-      ),
-      /* @__PURE__ */ React.createElement("span", { className: "pc-rpt-arrow" }, Ico.arrowR)
-    )))
-  );
-}
 // OJT office accounts (0129): inside a Project Control workspace they see only
 // Materials, Overhead and Additional Works. Every other view — the dashboard,
 // Labor, billing periods — maps to Materials. Owners and plain staff are untouched.
@@ -4524,8 +4060,6 @@ function PortalApp() {
   const [isStaff, setIsStaff] = React.useState(false);
   const [isOwner, setIsOwner] = React.useState(false);
   const [boqRaw, setBoqRaw] = React.useState([]);
-  const [payReqRaw, setPayReqRaw] = React.useState([]);
-  const [invoicesRaw, setInvoicesRaw] = React.useState([]);
   const [laborContractsRaw, setLaborContractsRaw] = React.useState([]);
   const [inboxRaw, setInboxRaw] = React.useState([]);
   // Project Management projects linked to a Project Control folder (folderId set
@@ -4719,14 +4253,6 @@ function PortalApp() {
         (s) => setBoqRaw(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
         skip
       ),
-      db.collection("invoices").where("userId", "==", ownerId).onSnapshot(
-        (s) => setInvoicesRaw(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
-        skip
-      ),
-      db.collection("paymentRequests").where("ownerUid", "==", ownerId).onSnapshot(
-        (s) => setPayReqRaw(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
-        skip
-      ),
       db.collection("laborContracts").where("userId", "==", ownerId).onSnapshot(
         (s) => setLaborContractsRaw(s.docs.map((d) => ({ id: d.id, ...d.data() }))),
         skip
@@ -4877,6 +4403,11 @@ function PortalApp() {
   }, [monthsRaw, projectId, childFolders]);
   const finance = project ? _pcFinance(project, { period, today: new Date(), periods: financeMonths,
     allocationMap: isOwner ? visibleAllocationMap : null }) : null;
+  // The first page's budgets, owner only: one model for the to-do, the budget bars, the reserve and the billing table.
+  const isAdditionalWorks = !!(activeFolder && activeFolder.parentFolderId);
+  const billingTable = isOwner && project ? pfBillingTable({ periods: financeMonths, payroll: allocationCosts.payrollRaw,
+    expenses: allocationCosts.expensesRaw, overhead: allocationCosts.overheadRaw, allocationMap: visibleAllocationMap,
+    folderId: projectId, childFolderIds: childFolders.map((f) => f.id), allTime: period === "All Time" }) : null;
   const folderContracts = React.useMemo(
     () => laborContractsRaw.filter((c) => c.folderId === projectId),
     [laborContractsRaw, projectId]
@@ -4959,33 +4490,8 @@ function PortalApp() {
     const boqDoc = boqMatches.slice().sort((a, b) => (b.costItems && b.costItems.length || 0) - (a.costItems && a.costItems.length || 0))[0] || null;
     const boqContract = boqDoc ? boqGrandTotal(boqDoc.costItems) : 0;
     const boqAcc = boqDoc ? boqAccTotal(boqDoc.costItems) : 0;
-    const clientEmail = boqDoc && boqDoc.clientEmail || "";
-    const projectName = boqDoc && boqDoc.projectName || "";
-    const prMatches = clientEmail ? payReqRaw.filter((r) => r.clientEmail === clientEmail && (!projectName || !r.projectName || r.projectName === projectName)) : [];
-    const prRequested = prMatches.reduce((s, r) => s + (Number(r.amount) || 0), 0);
-    const prCollected = prMatches.filter((r) => r.status === "verified").reduce((s, r) => s + (r.paidAmount != null ? Number(r.paidAmount) : Number(r.amount) || 0), 0);
-    const prPending = prMatches.filter((r) => r.status !== "verified" && r.status !== "rejected").length;
-    const clientNames = new Set(prMatches.map((r) => (r.clientName || "").trim()).filter(Boolean));
-    const invMatches = invoicesRaw.filter((inv) => clientNames.has((inv.clientName || "").trim()));
-    const invTotal = invMatches.reduce((s, i) => s + (Number(i.totalAmount) || 0), 0);
-    const invIssued = invMatches.filter((i) => i.status === "issued").length;
-    return {
-      linked: !!boqDoc,
-      folderId: activeFolder.id,
-      clientEmail,
-      projectName,
-      boqContract,
-      boqAcc,
-      accPct: boqContract > 0 ? boqAcc / boqContract * 100 : 0,
-      prRequested,
-      prCollected,
-      prPending,
-      prCount: prMatches.length,
-      invTotal,
-      invIssued,
-      invCount: invMatches.length
-    };
-  }, [activeFolder, boqRaw, payReqRaw, invoicesRaw]);
+    return { linked: !!boqDoc, folderId: activeFolder.id, accPct: boqContract > 0 ? boqAcc / boqContract * 100 : 0 };
+  }, [activeFolder, boqRaw]);
   if (!authUid) {
     return /* @__PURE__ */ React.createElement("div", { className: "app" }, /* @__PURE__ */ React.createElement("main", { className: "main" }, /* @__PURE__ */ React.createElement("div", { style: { padding: "80px 0", textAlign: "center", color: "var(--ink-3)" } }, "Sign in to view Project Control.")));
   }
@@ -5030,7 +4536,14 @@ function PortalApp() {
       finance,
       ...(isOwner ? { allocationSummary } : {})
     }
-  ), _ojt() && React.createElement(OjtStrip, { view: shownView, onOpen: setView, hasAdditionalWorks: childFolderStats.length > 0 }), shownView === "dashboard" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ProjectLedger, { project, inboxPending, finance }), /* @__PURE__ */ React.createElement(CostBudget, { project, summary: isOwner ? allocationSummary : null, childMonths, ...allocationCosts, allocationMap: isOwner ? visibleAllocationMap : {}, onOpen: setView, inboxPending, finance }), /* @__PURE__ */ React.createElement(KPIStrip, { project }), /* @__PURE__ */ React.createElement(FlowCards, { onOpen: setView, periodCount: childMonths.length, additionalWorksTotal, additionalWorksCount: childFolderStats.length, isAdditionalWorks: !!(activeFolder && activeFolder.parentFolderId) }), /* @__PURE__ */ React.createElement(BillingSummary, { billing }), /* @__PURE__ */ React.createElement(RecentEntries, { onOpen: setView, laborTx: laborOnlyTx, materialTx }), React.createElement(ExpenseInboxMount, { folderId: projectId, label: project && project.name || "" }), /* @__PURE__ */ React.createElement(NeedsAction, { allocationSummary: isOwner ? allocationSummary : null, inboxPending, onOpen: setView })), shownView === "labor" && /* @__PURE__ */ React.createElement(LaborDrill, { project, childMonths, onBack: () => setView("dashboard"), laborTx: laborOnlyTx, contracts: folderContracts, folderPayroll: contractPayroll, activeFolder, folderId: projectId, pmPaidByContractId }), shownView === "overhead" && /* @__PURE__ */ React.createElement(OverheadDrill, { key: projectId, project, childMonths, onBack: () => setView("dashboard"), overheadTx, indirectTx: overheadLaborTx, folderId: projectId, ocmPct: activeFolder ? Number(activeFolder.ocmPct) || 0 : 0, contractAmount: activeFolder ? Number(activeFolder.totalBudget) || 0 : 0, allTimeOverhead: allTimeOverheadSpent }), shownView === "additionalWorks" && /* @__PURE__ */ React.createElement(AdditionalWorksDrill, { project, onBack: () => setView("dashboard"), childFolders: childFolderStats, additionalWorksRaw, onOpenChild: (id) => { setProjectId(id); if (_ojt()) setRawView("material"); }, folderId: projectId, period }), shownView === "material" && /* @__PURE__ */ React.createElement(MaterialDrill, { project, childMonths, onBack: () => setView("dashboard"), materialTx, activeFolder, folderId: projectId }), shownView === "periods" && /* @__PURE__ */ React.createElement(BillingPeriodsDrill, { project, childMonths, ...allocationCosts, allocationMap: isOwner ? visibleAllocationMap : {}, allocationAdjustments: isOwner ? allocationAdjustments : [], period, finance, onBack: () => setView("dashboard") })));
+  ), _ojt() && React.createElement(OjtStrip, { view: shownView, onOpen: setView, hasAdditionalWorks: childFolderStats.length > 0 }), shownView === "dashboard" && /* @__PURE__ */ React.createElement(React.Fragment, null, /* @__PURE__ */ React.createElement(ProjectLedger, { project, inboxPending, finance }), React.createElement("div", { className: "cbg" },
+    React.createElement("header", { className: "cbg-head" }, React.createElement("h2", null, "Cost and budget"), React.createElement("p", null, billingTable && billingTable.hasSplit ? "What was spent, and whether it fits the budget." : "What was spent on this project.")),
+    React.createElement(NeedsAction, { table: isOwner ? billingTable : null, inboxPending, onOpen: setView, isAdditionalWorks }),
+    React.createElement(CostBudget, { project, table: isOwner ? billingTable : null, finance, materialTx, inboxPending, onOpen: setView, isAdditionalWorks }),
+    React.createElement(BillingBudgets, { table: isOwner ? billingTable : null, onOpen: setView, isAdditionalWorks }),
+    React.createElement(KPIStrip, { project }),
+    React.createElement(OtherPages, { key: projectId, table: isOwner ? billingTable : null, billing, periodCount: childMonths.length, additionalWorksCount: childFolderStats.length, additionalWorksTotal, isAdditionalWorks, laborTx: laborOnlyTx, materialTx, onOpen: setView })
+  ), React.createElement(ExpenseInboxMount, { folderId: projectId, label: project && project.name || "" })), shownView === "labor" && /* @__PURE__ */ React.createElement(LaborDrill, { project, childMonths, onBack: () => setView("dashboard"), laborTx: laborOnlyTx, contracts: folderContracts, folderPayroll: contractPayroll, activeFolder, folderId: projectId, pmPaidByContractId }), shownView === "overhead" && /* @__PURE__ */ React.createElement(OverheadDrill, { key: projectId, project, childMonths, onBack: () => setView("dashboard"), overheadTx, indirectTx: overheadLaborTx, folderId: projectId, ocmPct: activeFolder ? Number(activeFolder.ocmPct) || 0 : 0, contractAmount: activeFolder ? Number(activeFolder.totalBudget) || 0 : 0, allTimeOverhead: allTimeOverheadSpent }), shownView === "additionalWorks" && /* @__PURE__ */ React.createElement(AdditionalWorksDrill, { project, onBack: () => setView("dashboard"), childFolders: childFolderStats, additionalWorksRaw, onOpenChild: (id) => { setProjectId(id); if (_ojt()) setRawView("material"); }, folderId: projectId, period }), shownView === "material" && /* @__PURE__ */ React.createElement(MaterialDrill, { project, childMonths, onBack: () => setView("dashboard"), materialTx, activeFolder, folderId: projectId }), shownView === "periods" && /* @__PURE__ */ React.createElement(BillingPeriodsDrill, { project, childMonths, ...allocationCosts, allocationMap: isOwner ? visibleAllocationMap : {}, allocationAdjustments: isOwner ? allocationAdjustments : [], period, finance, onBack: () => setView("dashboard") })));
 }
 (function() {
   const mount = document.getElementById("dacsPortalRoot");

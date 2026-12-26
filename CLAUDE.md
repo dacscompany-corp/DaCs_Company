@@ -317,11 +317,9 @@ Profit   = Earned − Spent
   Since 0118 the owner may **type the receipt's line** (Description box, pre-filled with the automatic line, up to 200
   characters) on Project Control and Project Management receipts (`bar_*_described` / `pmar_*_described`). The printed
   page has on-screen switches to hide the company details and the signature (never printed, remembered per browser), and
-  a bank prints as "Payment Via: <bank> · Bank Transfer No. · Account Name" (owner's sample, 20 Nov 2026). Since **0138**
-  (owner, 19 Dec 2026) the owner picks **Paid via** (BDO / GCash / Cash) on every receipt and on Proof of Payments, from a
-  fixed list held on the server (`ar_paid_via`, shown through `ar_paid_via_options`); Settings' payment details no longer
-  reach receipts, and nothing is picked by default. Only `js/billing-receipts.js` calls `ar_*`. Spec:
-  `docs/superpowers/specs/2026-12-19-receipt-paid-via-design.md`.
+  a bank prints as "Payment Via: <bank> · Bank Transfer No. · Account Name" (owner's sample, 20 Nov 2026). The
+  **Paid via** pick of 0138 is gone from Project Control (its `bar_*_paid_via` stay on the server, unused): how a billing was
+  paid is recorded on the billing period (0142 / 0146, below). Only `js/billing-receipts.js` calls `ar_*`.
 
 - **Payment details on billing periods (0142) are labels, outside the money model.** Payment method (Bank
   Transfer, which also names its bank (0143) / GCash / Cash / Cheque), reference number and a receipt photo, optional, in Project Control's Add and Edit billing period and on the
@@ -351,13 +349,27 @@ Profit   = Earned − Spent
   Friday payment request no longer exists in the office screens (owner, 18 Nov 2026). A payment's photo
   (`payment_requests.proof_url`, `paymentReceipts/`) is office-only. Owner accounts only for both documents. Only
   `js/pm-billing-docs.js` calls the `pmar_*` functions. Spec: `docs/superpowers/specs/2026-11-18-pm-billing-documents-design.md`.
-  Since 0138 the receipt's Paid via is picked from the same fixed server list (`pmar_issue_paid_via` / `pmar_reissue_paid_via`).
+  **Payment method (0141):** how the client paid (BDO / GCash / Cash / Cheque, the server's list `ar_paid_via`) is chosen, required, on
+  **Add payment** and saved as `payment_requests.payment_method`; the receipt prints it (`pmar_issue_method` /
+  `pmar_reissue_method`). A payment without one is asked once in the receipt window, nothing pre-picked, and the pick is saved.
+  A saved method never changes (`PAYMENT_METHOD_LOCKED`); only office accounts set one. Never an amount. Spec:
+  `docs/superpowers/specs/2026-12-19-payment-method-on-add-payment-design.md`.
 
 - **Weekly employee reports (0120) read attendance — they move no money and write no attendance.** Hours are saved
   `total_minutes` only; work entries group by the Time Out project's system + id; photos are paths signed on open. Roster
   history (`att_report_eligibility`) is written only by the `profiles` trigger; duties only through `att_duty_save`. Owner
   and active staff with Attendance access; workers never. Only `js/weekly-report-*.js` call the `att_week_report` /
   `att_duty_*` functions. Spec: `docs/superpowers/specs/2026-11-22-weekly-employee-report-mvp-terms.md`.
+
+- **The morning progress report (0149) is a copy of Time Out work — it moves no money and names no amount and no location.**
+  Monday to Saturday from 7:00 AM Manila the Edge Function `progress-report-email` (service role; woken by
+  `dacs-notify`) emails the main owner's list one PDF per site: photos, notes and people under their trade. A work
+  day is picked by `timeout_received_at`, so a late phone lands in the next report, never twice. A helper's trade is
+  `attendance_records.timeout_work_type`, picked in WorkMate; it never changes `worker_position`, General duties or
+  pay, and **an unknown or missing one never refuses a Time Out**. "Finished (BOQ)" is only read, through
+  `ll_folder_progress` (0113), for Project Control sites; photos never change it. **Off, or an empty list, sends
+  nothing**; one run per company per day (`mp_runs`). Main owner only: just `js/morning-report-admin.js` calls `mp_setup` / `mp_save`.
+  Spec: `docs/superpowers/specs/2026-12-24-morning-progress-report-design.md`.
 
 - **OJT and the Office (0129) move no money.** The OJT switch (`ojt_set`, `ojt_accounts`, `ojt_events`) is turned on or
   off only by the main owner (role owner, `owner_id` null, active; **never** `allowed_modules`), for a worker, team
@@ -384,10 +396,14 @@ Profit   = Earned − Spent
   the function's secrets. The email is a copy, never the record of truth. **0134:** the Today card's target
   completion bar counts **calendar days** from a site's start to its target date (`folders.start_date` /
   `target_end_date`, set on Project Control's project form; Project Management's Start / Planned End) — **never the
-  BOQ %**, and a missing date shows "Not set", never a guess (`SiteReportCore.targetBar`). Spec:
+  BOQ %**, and a missing date shows "Not set", never a guess (`SiteReportCore.targetBar`). **0148:** work marked
+  Ongoing / Not yet goes into Tomorrow's plan on the phone (a line the supervisor changed by hand is theirs), and a new
+  report starts with the last crew. New needs alert the office's devices and the office's answers alert whoever has the
+  site now, through 0147's one queue (`al_*`): no site or client name, no peso, never an OJT office account. Spec:
   `docs/superpowers/specs/2026-12-06-site-supervisor-daily-report-design.md` (0131:
   `docs/superpowers/specs/2026-12-08-site-report-email-design.md`; 0132:
-  `docs/superpowers/specs/2026-12-08-site-report-email-recipients-design.md`).
+  `docs/superpowers/specs/2026-12-08-site-report-email-recipients-design.md`; 0148:
+  `docs/superpowers/specs/2026-12-24-quick-report-need-alerts-design.md`).
 
 Full reasoning: [docs/OVERHEAD_MODULE.md](docs/OVERHEAD_MODULE.md).
 
@@ -462,7 +478,7 @@ rule under *Money invariants*, and **data entry in Project
 Control** (owner decision 2026-10-15): staff add and edit material expenses and payroll there, so
 the Add/Edit Expense and Payroll forms, and the Materials and Labor lists (rows, category
 subtotals, paid so far), show staff the peso amounts. **Never a share of the contract** in those
-screens — with the pesos it would reveal the contract value — and no balance, progress bar or payment-calculated Ongoing / Completed / Over cap badge of a capped contract, in the tracker or the payment forms; the over-cap stop names no figure (owner decision 2026-11-09). A project's real completion and a contract's Ended stay. Everything else in Project Control
+screens, on the project page or in Overhead (owner decision 2026-12-24) — with the pesos it would reveal the contract value — and no balance, progress bar or payment-calculated Ongoing / Completed / Over cap badge of a capped contract, in the tracker or the payment forms; the over-cap stop names no figure (owner decision 2026-11-09). A project's real completion and a contract's Ended stay. Everything else in Project Control
 stays amount-free for staff — profit, contract, actual cost, fund allocated, budget remaining,
 cover, agreed contract totals, CSV, prints, receipts and contract management (caps, ledgers,
 statements). Staff never see billing budgets, so their payroll goes to

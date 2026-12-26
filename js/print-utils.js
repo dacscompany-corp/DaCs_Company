@@ -425,7 +425,7 @@ window.dacsAgreementHtml = function(opts) {
       + '</style></head><body' + (o.noPrint ? '' : ' class="has-bar"') + '>'
       + (o.noPrint ? '' :
           '<div class="dl-bar">'
-        + (o.docLinkUrl ? '<button class="dl-btn alt" onclick="window.open(\'' + esc(o.docLinkUrl) + '\',\'_blank\')">&#128196; Open Agreement PDF</button>' : '')
+        + (o.docLinkUrl ? '<button class="dl-btn alt" data-url="' + esc(o.docLinkUrl) + '" onclick="window.open(this.dataset.url,\'_blank\')">&#128196; Open Agreement PDF</button>' : '')
         + '<button class="dl-btn" onclick="try{window.opener._dacsAgrDl();}catch(e){window.print();}">&#11015;&#65039; Download PDF</button>'
         + '<button class="dl-btn alt" onclick="window.print()">&#128424; Print</button>'
         + '</div>')

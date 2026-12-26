@@ -33,14 +33,13 @@ PortalApp  (root)
                               │
                               ├─ view = 'dashboard'  (default)
                               │     ├─ ProjectLedger      contract · cost · profit · funding
-                              │     ├─ NeedsAction        every warning, in one block   (owner/admin)
-                              │     ├─ CostBudget    ──►  click a row opens a drill view
-                              │     │    └─ BillingBudgets  budget per billing table    (owner)
-                              │     ├─ ExpenseInboxMount
-                              │     ├─ KPIStrip           cover-expense banner          (staff only)
-                              │     ├─ FlowCards     ──►  Billing Periods · Additional Works
-                              │     ├─ BillingSummary
-                              │     └─ RecentEntries
+                              │     ├─ "Cost and budget" (.cbg)
+                              │     │    ├─ NeedsAction      things to do, with their buttons    (owner/admin)
+                              │     │    ├─ CostBudget  ──►  Labor · Materials · Overhead, their budgets, the reserve
+                              │     │    ├─ BillingBudgets   the budget of each billing, a table (owner)
+                              │     │    ├─ KPIStrip         cover-expense banner                (staff only)
+                              │     │    └─ OtherPages  ──►  Recent entries · Billings · Additional Works · BOQ
+                              │     └─ ExpenseInboxMount
                               │
                               ├─ view = 'labor'     ──►  LaborDrill           (payroll table)
                               ├─ view = 'material'  ──►  MaterialDrill        (expenses table)
@@ -63,15 +62,15 @@ flowchart TD
     D -->|periods| H[BillingPeriodsDrill<br/>months table]
 
     E --> E1[ProjectLedger<br/>contract · cost · profit]
-    E --> E2[NeedsAction<br/>one warning block]
-    E --> E3[CostBudget<br/>cost rows + envelopes]
-    E3 --> E5[BillingBudgets<br/>per-billing table · owner]
-    E --> E4[FlowCards<br/>module rows]
-    E --> E6[RecentEntries]
+    E --> E2[NeedsAction<br/>things to do]
+    E --> E3[CostBudget<br/>three costs + budgets]
+    E --> E5[BillingBudgets<br/>per-billing table · owner]
+    E --> E4[OtherPages<br/>boxes to the other pages]
+    E4 --> E6[RecentEntries]
 
-    E3 -->|Labor Cost row| F
-    E3 -->|Material Cost row| G
-    E4 -->|Billing Periods| H
+    E3 -->|See labor| F
+    E3 -->|See materials| G
+    E5 -->|Manage billings| H
 ```
 
 ---
@@ -81,6 +80,9 @@ flowchart TD
 Redesigned 2026-09-22 (design 1A, "one story, top to bottom"). The Gross Profit
 banner, the four-card project snapshot, the three cost cards and the allocation
 rollup all stated the same pesos; they were merged so each figure is printed once.
+Everything below the ledger was redrawn on 2026-12-24 as **Cost and budget** (spec
+`superpowers/specs/2026-12-24-cost-budget-redesign-design.md`, styles `.cbg-*` in
+`css/expenses-mvp.css`): plain words, one budget table, nothing that repeats the ledger.
 
 ### ProjectLedger — `js/portal-app.compiled.js`
 Three numbers, then the line that qualifies them:
@@ -95,7 +97,8 @@ Three numbers, then the line that qualifies them:
 ```
 
 `Net Profit` reads **· Forecast** until the accomplishment report signs work off,
-and **· Earned** after. Staff get percentages only: no peso, no funding line.
+and **· Earned** after. Staff get only the receipts waiting: no peso, no funding
+line and, since 24 Dec 2026, no share of the contract.
 
 **The ledger reports no billing progress at all** (removed 2026-09-22): no
 "Billed to date" bar, no "Left to bill", no "Not linked" prompt, and the
@@ -105,47 +108,48 @@ and an unlinked BOQ is never presented as something this project owes. Accomplis
 data still drives the banner's **Earned vs Forecast** label; that is a money rule,
 not a billing progress bar.
 
+### The model — `pfBillingTable` in `js/project-finance.js`
+One model feeds the to-do, the budget bars, the reserve and the table, so they cannot
+disagree. **Every peso spent is in exactly one row**, so its total equals Actual Cost in the
+ledger. `PortalApp` passes it to the owner only; `null` is what hides every budget from
+everyone else.
+
 ### NeedsAction — `js/portal-app.compiled.js`
-Every warning in one block, each row with the button that fixes it: receipts
-waiting in the Expense Inbox and overhead filed under no billing (→ Overhead).
-Owner/admin only; nothing pending reads "All caught up". An unfunded billing and
-an unlinked BOQ are both the **normal** state and are never listed here.
+Things to do, each with the button that fixes it: receipts waiting in the Expense Inbox
+(opens it) and overhead entries in no billing (→ Overhead). Owner/admin only; nothing
+pending reads "All caught up", or "Nothing to do in these dates" while a date filter is on.
+An unfunded billing and an unlinked BOQ are both the **normal** state and are never listed here.
 
 ### CostBudget — `js/portal-app.compiled.js`
-Four blocks with air between them, each opening its transaction history. The
-`16px` gap is load-bearing: it is what says Labor and Material answer to the
-envelope inside **their** block and not to the one below it.
+On this page a **ring** is a share of the contract and a **bar** is a budget used.
 
 ```
-COST AND BUDGET  ·  What was spent, and whether it fits the budget    [chip]
-
-┌─ ● DIRECT COSTS · Labor and materials share one budget ──────────────┐
-│ Labor Cost      Spent ₱ …   Share of contract  8.0%  ▓░░░░░░░░░   →  │
-│ Material Cost   Spent ₱ …   Share of contract 23.7%  ▓▓▓░░░░░░░   →  │
-│ One budget covers Labor and Material   Budget ₱ …  Left ₱ …  (owner)  │
-└──────────────────────────────────────────────────────────────────────┘
-┌─ ● INDIRECT COSTS · Running the site — its own separate budget ──────┐
-│ Overhead Cost   Spent ₱ …   Share of contract  1.5%  ▓░░░░░░░░░   →  │
-│ Budget for Overhead Cost               Budget ₱ …  Left ₱ …  (owner)  │
-└──────────────────────────────────────────────────────────────────────┘
-┌──────────────────────────────────────────────────────────────────────┐
-│ Target Margin Reserve   Earned so far · reserve · variance   (owner)  │
-└──────────────────────────────────────────────────────────────────────┘
-┌──────────────────────────────────────────────────────────────────────┐
-│ Total spent  ₱ …   ▓▓▓▓░░░░░░   33.2% of ₱ … contract                │
-└──────────────────────────────────────────────────────────────────────┘
+┌─ Labor ──────────── (ring) ┬─ Materials ─────── (ring) ┐ ┌─ Overhead ─────── (ring) ┐
+│ ₱ …                        │ ₱ …                       │ │ ₱ …                      │
+│ Work pay · Government      │ Purchases · Receipt files │ │ Site costs · Support     │
+│ [See labor]                │ [See materials]           │ │ [See overhead]           │
+├────────────────────────────┴───────────────────────────┤ ├──────────────────────────┤
+│ Labor and Materials share one budget  ₱ … left  ▓▓▓▓░  │ │ Its own budget  ₱ … left │
+└────────────────────────────────────────────────────────┘ └──────────────────────────┘
+  Target Margin Reserve · set aside, not for spending · compared only with a current BOQ
 ```
 
-The direct-cost envelope covers Labor **and** Material and is never split between
-them, so it is shown once on a shared strip at the foot of its own block rather
-than repeated per row.
+The whole box is clickable: its "See …" button's click area covers it, budget strip included (`.cbg-see::after`).
 
-The group **headers** are for everyone — direct vs indirect is an accounting
-fact, not a planning one — but their notes are not: an admin reads "Spent
-straight on the job" and "Running the site", never a word about an envelope.
-For a non-owner the two budget strips and the reserve block are absent entirely,
-so the card is three blocks, not four. `BillingBudgets` follows as its own card
-(owner only).
+Labor and Materials answer to one Direct budget, so one bar sits under the pair and it is
+never split between them. The page never compares part of the money: a date filter reads
+**All Time only**, and a funded billing without a split makes it **Incomplete**. Staff and
+admins get no budget strip and no reserve; **staff also get no peso and no ring** — a share
+of the contract beside a peso they can see elsewhere would give them the contract value.
+
+### BillingBudgets — `js/portal-app.compiled.js`
+Owner only. Can spend · Spent · Left or over · status, one row per client billing, then what
+sits in no billing (overhead, Cover, purchases) and Additional Works. Up to 760px each row
+becomes a card.
+
+### OtherPages — `js/portal-app.compiled.js`
+Boxes to the pages that have no card above. **Payment Requests** and **Invoice Receipt** were
+removed from Project Control altogether (owner, 25 Dec 2026).
 
 ### A billing period is not a month
 
@@ -165,11 +169,12 @@ A billing with no Fund Allocated or no split yet is the **normal** state — wor
 routinely runs ahead of collection — so it is never an item in `NeedsAction`.
 `BillingBudgets` hides itself entirely until at least one billing has a split:
 with none, every column but Spent reads "Not set up" / "—" / "No budget", which
-is a table of blanks that only nags. It returns on its own once a split is set,
-and the "Cost and budget" chip reports the state meanwhile.
+is a table of blanks that only nags. It returns on its own once a split is set;
+until then `OtherPages` has a **Billings** box.
 
-### RecentEntries — [admin.html:3742](../admin.html#L3742)
-Combined latest labor + material transactions, tab-filtered (**All / Labor / Material**).
+### RecentEntries — `js/portal-app.compiled.js`
+The newest 10 labor and material entries (**All / Labor / Materials**), opened under its own
+box in `OtherPages`.
 
 ---
 
@@ -228,10 +233,10 @@ remaining% = (allocated − spent) / allocated × 100
 | `PageHead` | [admin.html:3440](../admin.html#L3440) |
 | `ProjectLedger` | `js/portal-app.compiled.js` |
 | `NeedsAction` | `js/portal-app.compiled.js` |
-| `CostBudget` · `BillingBudgets` | `js/portal-app.compiled.js` |
+| `CostBudget` · `BillingBudgets` | `js/portal-app.compiled.js` (model `pfBillingTable` in `js/project-finance.js`, styles `.cbg-*` in `css/expenses-mvp.css`) |
 | `KPIStrip` (staff cover banner) | `js/portal-app.compiled.js` |
-| `FlowCards` (module rows) | `js/portal-app.compiled.js` |
+| `OtherPages` (boxes to the other pages) | `js/portal-app.compiled.js` |
 | `BillingPeriodsDrill` | [admin.html:3642](../admin.html#L3642) |
-| `RecentEntries` | [admin.html:3742](../admin.html#L3742) |
-| `LaborDrill` | [admin.html:3835](../admin.html#L3835) |
+| `RecentEntries` | `js/portal-app.compiled.js` |
+| `LaborDrill` | `js/portal-app.compiled.js` (styles `.lbr-*` in `css/expenses-mvp.css`) |
 | `MaterialDrill` | [admin.html:3964](../admin.html#L3964) |

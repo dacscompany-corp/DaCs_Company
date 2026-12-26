@@ -244,7 +244,8 @@
         }
         out += btn('ask', W.askOffice, '', 'ghost');
         if (pushSupported()) {
-            out += '<label class="sr-switch"><input type="checkbox" data-act="push"' + (S.push && S.push.on ? ' checked' : '') + '> Turn on the 4:30 PM reminder</label>' +
+            out += '<label class="sr-switch"><input type="checkbox" data-act="push"' + (S.push && S.push.on ? ' checked' : '') + '>' +
+                '<span>Alerts on this phone<small>The 4:30 PM reminder and the office’s answers</small></span></label>' +
                 (S.push && S.push.err ? '<div class="sr-why">' + esc(S.push.err) + '</div>' : '');
         }
         return out;
@@ -408,7 +409,11 @@
             rep.sentView = false;
             const d = C().loadDraft(storage(), rep.key) || C().newDraft(st);
             d.pendingNeeds = arr(d.pendingNeeds);
+            C().keepKnownCrew(d, st);
             rep.draft = d;
+            // Who stays on screen without "+ Add": everyone ticked since the page opened.
+            rep.crewShown = d.crew.slice();
+            rep.crewAll = !d.crew.length;
             persist();
         }
         draw();
@@ -529,14 +534,28 @@
             chip('safe', 'No', !d.safety.incident, { v: 'no' }) + chip('safe', 'Yes', d.safety.incident, { v: 'yes' }) + '</div>' +
             (d.safety.incident ? '<textarea class="sr-text" data-f="safety.note" rows="2" placeholder="What happened?">' + esc(d.safety.note) + '</textarea>' : '') + errs('safety');
     }
+    function planRows(d) {
+        return d.plan.map((p, i) => {
+            const why = C().planWhy(p);
+            return '<div class="sr-r sr-plan"><div class="sr-plan-t"><input class="sr-in" list="sr-boq" data-f="plan.' + i + '.text" value="' + esc(p.text) + '" placeholder="Work planned">' +
+                (why ? '<span class="sr-plan-why" data-plan-why="' + i + '">' + esc(why) + '</span>' : '') +
+                '</div><button type="button" class="sr-x" aria-label="Remove" data-act="plan-del"' + attrs({ i: i }) + '>✕</button></div>';
+        }).join('');
+    }
+    // "4 workers · same as Tue 23 Dec" until the crew is changed.
+    function crewLine(d) {
+        if (!d.crew.length) return '';
+        return d.crew.length + (d.crew.length === 1 ? ' worker' : ' workers') + (d.crewFrom ? ' · same as ' + dayLabel(d.crewFrom) : '');
+    }
     function tomorrowSection(d) {
-        const W = C().WORDS;
-        const rows = d.plan.map((p, i) => '<div class="sr-r sr-plan"><input class="sr-in" list="sr-boq" data-f="plan.' + i + '.text" value="' + esc(p.text) + '" placeholder="Work planned">' +
-            '<button type="button" class="sr-x" aria-label="Remove" data-act="plan-del"' + attrs({ i: i }) + '>✕</button></div>').join('');
-        const crew = arr(S.rep.start.crew_choices);
-        return '<div class="sr-label">' + esc(W.sections[6]) + '</div><div class="sr-card">' + rows +
+        const W = C().WORDS, rep = S.rep, line = crewLine(d);
+        const all = arr(rep.start.crew_choices), first = all.filter((c) => rep.crewShown.indexOf(c.id) >= 0);
+        const rest = all.filter((c) => rep.crewShown.indexOf(c.id) < 0);
+        const who = (c) => chip('crew', c.name, d.crew.indexOf(c.id) >= 0, { id: c.id });
+        return '<div class="sr-label">' + esc(W.sections[6]) + '</div><div class="sr-card"><div data-sr-plan>' + planRows(d) + '</div>' +
             '<button type="button" class="sr-link-btn sr-plus" data-act="plan-add">+ Add work</button>' + errs('plan') + '</div>' +
-            '<div class="sr-label">' + esc(W.sections[7]) + '</div><div class="sr-chips">' + crew.map((c) => chip('crew', c.name, d.crew.indexOf(c.id) >= 0, { id: c.id })).join('') + '</div>' + errs('crew');
+            '<div class="sr-label">' + esc(W.sections[7]) + '</div>' + (line ? '<div class="sr-sub sr-q">' + esc(line) + '</div>' : '') + '<div class="sr-chips">' + first.map(who).join('') +
+            (rep.crewAll ? rest.map(who).join('') : rest.length ? '<button type="button" class="sr-chip sr-chip-add" data-act="crew-more">+ Add</button>' : '') + '</div>' + errs('crew');
     }
     function needsSection(d) {
         const rep = S.rep, today = arr(rep.start.needs_today);
@@ -556,13 +575,21 @@
             (rep.banner ? '' : '<div class="sr-saved">Saved on this phone</div>') + '</div>';
     }
 
+    function repaint(sel, html) {
+        const el = S.host.querySelector(sel);
+        if (el) el.innerHTML = html;
+    }
     function setField(f, v) {
         const d = S.rep.draft, p = f.split('.');
-        if (p[0] === 'work' || p[0] === 'plan') {
-            const row = d[p[0]][+p[1]];
-            if (!row) return;
-            row[p[2]] = v;
-            if (p[2] === 'text') row.boq_item_id = boqMatch(v);
+        // Only the plan card is repainted while a work line is typed: a full redraw
+        // would close the keyboard, or swallow the tap that ended the typing.
+        if (p[0] === 'work' && p[2] === 'text') {
+            if (C().rewordWork(d, +p[1], v, boqMatch(v))) repaint('[data-sr-plan]', planRows(d));
+        } else if (p[0] === 'work') {
+            const row = d.work[+p[1]];
+            if (row) row[p[2]] = v;
+        } else if (p[0] === 'plan') {
+            if (C().editPlan(d, +p[1], v, boqMatch(v))) repaint('[data-plan-why="' + (+p[1]) + '"]', '');
         } else if (p[0] === 'problems') {
             if (p[1] === 'materials' || p[1] === 'permit') d.problems[p[1]] = v;
             else d.problems.note = v;
@@ -729,10 +756,10 @@
             return;
         }
         switch (a) {
-            case 'ws': d.work[i].state = v; if (v !== 'not_yet') d.work[i].reason = null; break;
+            case 'ws': C().setWorkState(d, i, v); break;
             case 'wr': d.work[i].reason = v; break;
             case 'work-add': d.work.push({ text: '', boq_item_id: null, from_plan: false, state: null, reason: null, note: '' }); break;
-            case 'work-del': d.work.splice(i, 1); break;
+            case 'work-del': C().removeWork(d, i); break;
             case 'plan-add': d.plan.push({ text: '', boq_item_id: null }); break;
             case 'plan-del': d.plan.splice(i, 1); break;
             case 'photo-del': d.photos.splice(i, 1); break;
@@ -764,8 +791,11 @@
             case 'crew': {
                 const k = d.crew.indexOf(el.dataset.id);
                 if (k >= 0) d.crew.splice(k, 1); else d.crew.push(el.dataset.id);
+                if (rep.crewShown.indexOf(el.dataset.id) < 0) rep.crewShown.push(el.dataset.id);
+                d.crewFrom = null;
                 break;
             }
+            case 'crew-more': rep.crewAll = true; break;
             case 'need-form': if (S.nf) S.nf = null; else openNeedForm('report'); return draw();
             case 'need-add': addPending(); return;
             case 'need-del': d.pendingNeeds.splice(i, 1); break;
@@ -807,5 +837,23 @@
         return loadHome();
     }
 
+    // A tapped alert (js/phone-alerts.js). A report that is open stays open: only
+    // the tab behind it changes, for when the supervisor goes back.
+    async function openTab(tab) {
+        if (!S) return;
+        S.tab = tab;
+        const rep = S.rep;
+        if (!S.home || (S.view === 'report' && rep && !rep.sent && !rep.sentView)) return;
+        const mine = S;
+        S.view = 'home'; S.rep = null; S.read = null;
+        try {
+            const home = await D().home();
+            if (S !== mine) return;
+            S.home = home; S.msg = null;
+        } catch (e) { S.msg = errText(e); }
+        if (S.view === 'home') draw();
+    }
+
     root.initSiteReport = initSiteReport;
+    root.SiteReportPhone = { openTab: openTab };
 })(typeof window !== 'undefined' ? window : globalThis);
