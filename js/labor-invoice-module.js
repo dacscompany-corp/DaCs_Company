@@ -345,8 +345,8 @@
         const d      = inv || {};
         const pd     = d.paymentDetails || _defaults.paymentDetails || {};
 
-        // Build project options
-        const projOpts = _projects.map(p =>
+        // Build project options. A company branch is never invoiced; one an old invoice already names stays.
+        const projOpts = _projects.filter(p => !window.CompanyBranch.is(p) || p.id === d.constructionProjectId).map(p =>
             `<option value="${_esc(p.id)}" ${d.constructionProjectId === p.id ? 'selected' : ''}>${_esc(_projLabel(p))}</option>`
         ).join('');
 

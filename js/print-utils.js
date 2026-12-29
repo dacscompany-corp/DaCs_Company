@@ -1770,6 +1770,8 @@ window.dacsAgrVersionSections = function (kind, version) {
 // download (client-management-app.js), and the admin's Agreement print
 // (user-navigator.js). Section TEXT is the v1 standard — current text may be
 // admin-edited (see dacsLoadAgreementTemplates above).
+// A company branch (js/company-branch.js, on the pages that load it) has no contract value to print.
+const _dacsHasContract = (p) => p.budget != null && !(window.CompanyBranch && window.CompanyBranch.is(p));
 window.dacsClientAgreementDoc = function(clientName, proj, dayStr, sectionsOverride) {
     const p = proj || {};
     const feePct = (p.managementFeePct != null ? p.managementFeePct : 15) + '%';
@@ -1780,7 +1782,7 @@ window.dacsClientAgreementDoc = function(clientName, proj, dayStr, sectionsOverr
         parties: [
             { label: 'Client', value: clientName || '—' },
             ...(p.projectName ? [{ label: 'Project', value: p.projectName }] : []),
-            ...(p.budget != null ? [{ label: 'Contract Value', value: '₱' + Number(p.budget).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }] : []),
+            ...(_dacsHasContract(p) ? [{ label: 'Contract Value', value: '₱' + Number(p.budget).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }] : []),
             ...(p.projectName ? [{ label: 'Management Fee', value: feePct + ' on direct costs' }] : []),
             ...(p.startDate ? [{ label: 'Start Date', value: p.startDate }] : []),
             ...(p.plannedEndDate ? [{ label: 'Planned Completion', value: p.plannedEndDate }] : [])
@@ -1805,7 +1807,7 @@ window.dacsPartnerAgreementDoc = function(partnerName, proj, dayStr, sectionsOve
             { label: 'Partner', value: partnerName || '—' },
             { label: 'Company', value: 'DAC’s Building Design Services' },
             ...(p.projectName ? [{ label: 'Project', value: p.projectName }] : []),
-            ...(p.budget != null ? [{ label: 'Contract Value', value: '₱' + Number(p.budget).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }] : []),
+            ...(_dacsHasContract(p) ? [{ label: 'Contract Value', value: '₱' + Number(p.budget).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }] : []),
             ...(p.startDate ? [{ label: 'Start Date', value: p.startDate }] : []),
             ...(p.plannedEndDate ? [{ label: 'Planned Completion', value: p.plannedEndDate }] : [])
         ],

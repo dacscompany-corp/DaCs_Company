@@ -222,7 +222,8 @@ const peso   = n => '₱' + Math.round(n).toLocaleString('en-PH');
 const signed = n => (n < 0 ? '−' : '+') + peso(Math.abs(n));
 
 async function computeMetrics(env, pid, today) {
-  const [projRow] = await sb(env, `construction_projects?id=eq.${pid}&select=client_name,project_name,budget`).catch(() => []);
+  // select=* : a column the database does not have yet never costs the alert its project name
+  const [projRow] = await sb(env, `construction_projects?id=eq.${pid}&select=*`).catch(() => []);
   const bills = await sb(env, `weekly_bills?project_id=eq.${pid}&select=*`);
   const reqs  = await sb(env, `payment_requests?construction_project_id=eq.${pid}&select=*`).catch(() => []);
   const ms    = await sb(env, `milestones?project_id=eq.${pid}&select=*`).catch(() => []);
@@ -236,6 +237,7 @@ async function computeMetrics(env, pid, today) {
 
   return {
     name:       (projRow && (projRow.client_name || projRow.project_name)) || 'Project',
+    branch:     !!projRow && projRow.is_branch === true,   // our own job (0152): costs only
     directCost,
     netCash:    paid - directCost,                 // Remaining cash receipt (all-time)
     progress:   progressOf(ms),                    // Progress %
@@ -243,6 +245,8 @@ async function computeMetrics(env, pid, today) {
     runBal:     totalFund - spentWeeks,            // Revolving-fund running balance
   };
 }
+// Nobody is billed for a company branch, so it has no cash receipt and no revolving balance to report.
+const metricsFor = (d, metrics) => d.branch ? metrics.filter(m => m.key !== 'money' && m.key !== 'revbal') : metrics;
 
 // ADMIN: 5 metrics, deep-link to the workspace tab, alerts on negatives.
 function adminMessages(d, pid) {
@@ -253,7 +257,7 @@ function adminMessages(d, pid) {
     { key: 'today',  label: "Today's expenses",       value: peso(d.daily),      emoji: '🧾', tab: 'week',     alert: false },
     { key: 'revbal', label: 'Revolving balance',      value: signed(d.runBal),   emoji: '🔄', tab: 'money',    alert: d.runBal < 0 },
   ];
-  return metrics.map(m => ({
+  return metricsFor(d, metrics).map(m => ({
     title:   `${m.emoji} ${m.label}${m.alert ? ' ⚠️' : ''}`,
     body:    `${d.name} · ${m.value}`,
     url:     `/admin.html?pmproject=${pid}&pmtab=${m.tab}`,
@@ -276,7 +280,7 @@ function partnerMessages(d, pid, sub) {
     { key: 'prog',   label: 'Progress',               value: d.progress + '%',   emoji: '📈', alert: false },
     { key: 'today',  label: "Today's expenses",       value: peso(d.daily),      emoji: '🧾', alert: false },
   ];
-  return metrics.map(m => ({
+  return metricsFor(d, metrics).map(m => ({
     title:   `${m.emoji} ${m.label}${m.alert ? ' ⚠️' : ''}`,
     body:    `${d.name} · ${m.value}`,
     url,

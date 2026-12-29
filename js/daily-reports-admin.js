@@ -934,9 +934,13 @@
         if (!host) return;
         S = freshState(host);
         if (openOn) S.tab = openOn;
+        // A past year (js/year-view.js) opens on History, at its last day.
+        const past = !openOn && root.YearView && root.YearView.isPast();
+        if (past) { S.tab = 'history'; S.hist.day = root.YearView.defaultDay(''); }
         bind(host);
         draw();
         load();
+        if (past) loadHist();
         loadSup();
         loadPush();
     }

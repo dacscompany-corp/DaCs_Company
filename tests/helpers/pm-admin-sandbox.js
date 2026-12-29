@@ -45,6 +45,7 @@ function loadPmAdmin(opts = {}) {
   if (fStart === -1 || fEnd === -1) throw new Error('SLICE NOT FOUND: formatNum in expenses-module.js');
   vm.runInContext(exp.slice(fStart, fEnd)
     + '\nfunction setText(id, v) { const e = document.getElementById(id); if (e) e.textContent = v; }\n', ctx);
+  vm.runInContext(read('js/company-branch.js'), ctx, { filename: 'company-branch.js' });
   vm.runInContext(read('js/pm-sharing.js'), ctx, { filename: 'pm-sharing.js' });
   vm.runInContext(read('js/pm-admin.js'), ctx, { filename: 'pm-admin.js' });
   // PM sharing personal items (0110): the Overview print and the dashboard page reuse its list.

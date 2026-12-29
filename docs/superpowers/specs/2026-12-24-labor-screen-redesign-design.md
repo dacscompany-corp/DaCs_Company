@@ -20,8 +20,8 @@ its **Remaining to Pay** subtracts overpaid jobs from the ones still owed, so it
   Workers / Out Source, search and the payment filter in one row.
 - **Still to pay** and **Paid so far**, then workers in four groups: Still to pay, Paid more than the agreed price,
   No agreed price, Fully paid.
-- A worker opens in place: payments with **Left after**, photo, receipt, edit, delete; everything else is under
-  **Job options**, each with one line saying what it does.
+- A worker opens in place: payments with **Left after**, photo, receipt, edit, delete; everything else is in
+  one row of job buttons, each with one line saying what it does (§6; it was a **Job options** menu until 28 Dec 2026).
 
 **Non-goals:** no change to any money rule, payment, contract, print or server call. No new field, column or migration.
 
@@ -57,3 +57,21 @@ Raise cap → Raise the agreed price · Edit contract → Edit the contract · V
 History → See changes · End / Reopen → End this job / Reopen this job · Merge → Combine N jobs into one · Export CSV → Download the list ·
 Worker / Out Source template → Blank agreement form · Direct / Liability → Work pay only / Government contributions only ·
 Labor → Workers. **Ledger** is gone: its *remaining after* and photos are in the payment list.
+
+## 6. Icons to save space (28 Dec 2026)
+
+The owner found an opened worker too tall and asked for icons from the library already in use, Lucide. Mockup:
+https://claude.ai/artifact/EYhCugjwng46WPiAwrx3Yf.
+
+**Approaches:** A, an icon with a short word (**chosen by the owner**); B, icons only, with the name on hover. Both are the same height, and
+icons like *Raise price*, *Changes* or *End job* are hard to guess without their word.
+
+- **Payment buttons** are icons; each word is written once, over its column. The Photo column shows only when a listed payment has a photo.
+- **Job options** is gone. Its buttons are always on screen in three boxes: prints · the job · *End job* and *Delete*. The full name and the
+  one-line explanation show on hover or keyboard focus, and are read out by a screen reader. A worker with several jobs has the prints, with
+  *Combine jobs*, under the jobs.
+- **On a phone** (860 px and below) the dots beside a payment open its buttons, one payment at a time, and the job buttons are a small grid
+  with the word under the icon.
+- A trade that is also the job name ("Painting Works, Painting Works") is written once.
+- Unchanged: every action, who sees it, and every figure. Staff still get only *Edit* and *Delete* on a payment.
+- The icon shapes are copied into `LBR_ICONS` (Lucide 1.96), so the screen does not depend on the icon script loading.

@@ -18,7 +18,7 @@
     <!-- Cloudflare Turnstile (captcha) -->
     <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
     <link rel="stylesheet" href="css/expenses-module.css">
-    <link rel="stylesheet" href="css/expenses-mvp.css?v=20261224b"> 
+    <link rel="stylesheet" href="css/expenses-mvp.css?v=20261228a"> 
     <link rel="stylesheet" href="css/dacs-portal.css?v=20261224a">
     <!-- Overhead Module Styles -->
     <link rel="stylesheet" href="css/overhead-module.css">
@@ -28,7 +28,7 @@
     <link rel="stylesheet" href="css/requests-admin.css?v=20261215a">
     <link rel="stylesheet" href="css/purchasing-admin.css?v=20261217a">
     <link rel="stylesheet" href="css/materials-quotation.css?v=20261219a">
-    <link rel="stylesheet" href="css/site-report.css?v=20261224a">
+    <link rel="stylesheet" href="css/site-report.css?v=20261228c">
     <link rel="stylesheet" href="css/workplan-admin.css?v=20261116b">
     <!-- Warranty Retention Register + Fund Styles -->
     <link rel="stylesheet" href="css/warranty-fund.css?v=20260803f">
@@ -44,7 +44,7 @@
     <link rel="stylesheet" href="css/payment-requests.css">
     <link rel="stylesheet" href="css/invoice-module.css">
     <!-- Project Management Module Styles -->
-    <link rel="stylesheet" href="css/pm-admin.css?v=20261219c">
+    <link rel="stylesheet" href="css/pm-admin.css?v=20261229b">
     <!-- DAC'S loading screen (WorkMate's "the house builds"), used by Project Management -->
     <link rel="stylesheet" href="css/dacs-loader.css?v=20261211a">
     <!-- Admin PWA manifest (separate from the client-portal manifest.json) -->
@@ -59,20 +59,23 @@
     <!-- Inter: used ONLY by the Record purchase form (.pur-rec-wrap in css/purchasing-admin.css). -->
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
     <!-- Renovation: site-wide design refresh (must load LAST so overrides win) -->
-    <link rel="stylesheet" href="css/admin-renovation.css?v=20261207c">
+    <link rel="stylesheet" href="css/admin-renovation.css?v=20261228a">
     <!-- WorkMate look: sign-in, loading overlay, the building loader (approved 8 Dec 2026) -->
     <link rel="stylesheet" href="css/wm-look.css?v=20261208b">
     <script src="js/wm-loader.js?v=20261208a"></script>
+    <link rel="stylesheet" href="css/year-view.css?v=20261228b">
     <link rel="stylesheet" href="css/closeout-dialog.css?v=20260803f">
     <!-- Office split-view frame (Attendance / Requests / Work Plan redesign), js/split-view.js -->
-    <link rel="stylesheet" href="css/split-view.css?v=20261201b">
+    <link rel="stylesheet" href="css/split-view.css?v=20261228a">
     <!-- Phone alerts (0147), js/phone-alerts.js; after split-view.css, whose folded box it uses. -->
     <link rel="stylesheet" href="css/phone-alerts.css?v=20261223a">
     <link rel="stylesheet" href="css/weekly-report.css?v=20261224a">
     <!-- Mobile (iOS/Android) responsiveness layer — loads AFTER everything so it overrides module grids at phone widths -->
-    <link rel="stylesheet" href="css/admin-mobile.css">
+    <link rel="stylesheet" href="css/admin-mobile.css?v=20261228a">
     <!-- Billing Periods screen (compact redesign, 14 Dec 2026): every rule is under .drill.pc-bp. After admin-mobile.css on purpose. -->
     <link rel="stylesheet" href="css/billing-periods.css?v=20261220a">
+    <!-- The top bar (layout A, 28 Dec 2026): every .portal-* rule is here. Last on purpose. -->
+    <link rel="stylesheet" href="css/top-bar.css?v=20261228b">
 </head>
 <body>
 
@@ -351,14 +354,15 @@
                 <div class="portal-brand-mark"><img src="assets/images/DACS-TRANSPARENT.png" alt="DAC's"></div>
                 <div class="portal-brand-text">
                     <div class="portal-brand-name">DAC's Portal</div>
-                    <div class="portal-brand-sub">Building Design Services</div>
                 </div>
             </div>
-            <!-- Primary tabs live INSIDE the top bar, between the brand and the
-                 account tools. On phones the bar wraps and they drop to their own
-                 row (see admin-renovation.css §Primary tabs). -->
-            <nav class="portal-primary-tabs" id="portalPrimaryTabs"></nav>
+            <!-- Drawn by js/admin.js (PORTAL CHROME), styled by css/top-bar.css: the
+                 sections (what does not fit folds into More), and the phone's one
+                 section button, which replaces them at 760px and under. -->
+            <nav class="portal-primary-tabs" id="portalPrimaryTabs" aria-label="Sections"></nav>
+            <button type="button" class="portal-section-picker" id="portalSectionPicker" aria-haspopup="menu" aria-expanded="false" hidden></button>
             <div class="portal-topnav-tools">
+                <div class="yv-host" id="yearViewHost"></div>
                 <div class="cons-notification-bell" id="consNotificationBell">
                     <button class="portal-icon-btn cons-notif-bell-trigger" aria-label="Notifications" onclick="toggleNotificationDropdown(event)">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
@@ -366,12 +370,19 @@
                     </button>
                     <div class="cons-notification-dropdown" id="consNotificationDropdown"></div>
                 </div>
-                <div class="portal-user-pill"><span id="userEmail"></span></div>
-                <button id="logoutBtnTop" class="portal-icon-btn" aria-label="Logout" title="Logout">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-                </button>
+                <div class="portal-acct" id="portalAcct">
+                    <button type="button" class="portal-acct-btn" id="portalAcctBtn" aria-label="Your account" aria-expanded="false" aria-controls="portalAcctMenu"><span id="portalAcctInitial" aria-hidden="true">D</span></button>
+                    <div class="portal-menu" id="portalAcctMenu" hidden>
+                        <div class="portal-menu-who">Signed in as <span id="userEmail"></span></div>
+                        <button type="button" id="logoutBtnTop" class="portal-menu-item">
+                            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+                            Log out
+                        </button>
+                    </div>
+                </div>
             </div>
         </header>
+        <div class="yv-strip" id="yearViewStrip" role="status" hidden></div>
         <div class="portal-modules-row" id="portalModulesRow"></div>
 
         <!-- ════════════ DASHBOARD ════════════ -->
@@ -1995,13 +2006,6 @@
                                 </select>
                             </span>
                         </div>
-                        <div class="rpt-select-wrap rpt-year-wrap">
-                            <i data-lucide="calendar" class="rpt-sel-ico"></i>
-                            <span class="rpt-sel-field">
-                                <span class="rpt-sel-cap">Year</span>
-                                <select id="pmRptYearSel" onchange="onPmRptYearChange()"></select>
-                            </span>
-                        </div>
                         <button class="rpt-export-btn" onclick="printPMReportsDashboard()">
                             <i data-lucide="download"></i>Export
                         </button>
@@ -2028,26 +2032,28 @@
             <div class="rpt-kpi-row" id="pmRptKpiRow">
                 <div class="rpt-empty-state"><i data-lucide="bar-chart-2" class="rpt-empty-ico"></i><p>Loading project data…</p></div>
             </div>
+            <!-- COMPANY BRANCHES: our own jobs, apart from the client totals (js/company-branch.js) -->
+            <div class="rpt-kpi-row" id="pmRptBranchBlock" style="display:none"></div>
             <!-- BUDGET VS ACTUAL -->
-            <div class="section-card" style="margin-top:1rem;">
+            <div class="section-card" id="pmRptBvaCard" style="margin-top:1rem;">
                 <div class="card-header">
                     <div>
                       <div style="display:flex;align-items:center;gap:8px;">
                         <h2 style="margin:0;">Budget vs Actual</h2>
                         <span class="pc-help-tip" data-tip="This chart tracks cumulative spending (green) against the project's total budget (dashed line) over time — since PM projects have one overall budget, not a separate budget per period. The point turns red once cumulative spend passes the budget line.">?</span>
                       </div>
-                      <p class="card-subtitle">Cumulative spend-to-date vs. total project budget</p>
+                      <p class="card-subtitle" id="pmRptBvaSub">Cumulative spend-to-date vs. total project budget</p>
                     </div>
                 </div>
                 <div class="chart-wrapper" style="height:260px"><canvas id="pmRptBvaChart"></canvas></div>
             </div>
             <!-- MONTHLY SPENDING TREND -->
-            <div class="section-card" style="margin-top:1rem;">
+            <div class="section-card" id="pmRptTrendCard" style="margin-top:1rem;">
                 <div class="card-header">
                     <div>
                       <div style="display:flex;align-items:center;gap:8px;">
                         <h2 id="pmRptTrendTitle" style="margin:0;">Monthly Spending Trend</h2>
-                        <span class="pc-help-tip" data-tip="This chart shows how much was spent each period on Labor, Materials, and Outsource — from Daily Expenses entries. See the Budget vs Actual chart above for how this compares to the project's total budget.">?</span>
+                        <span class="pc-help-tip" id="pmRptTrendTip" data-tip="This chart shows how much was spent each period on Labor, Materials, and Outsource — from Daily Expenses entries. See the Budget vs Actual chart above for how this compares to the project's total budget.">?</span>
                       </div>
                       <p class="card-subtitle" id="pmRptTrendSubtitle">Labor vs Materials vs Outsource per period</p>
                     </div>
@@ -2055,14 +2061,14 @@
                 <div class="chart-wrapper" style="height:260px"><canvas id="pmRptTrendChart"></canvas></div>
             </div>
             <!-- CATEGORY BREAKDOWN -->
-            <div class="section-card" style="margin-top:1rem;">
+            <div class="section-card" id="pmRptCatCard" style="margin-top:1rem;">
                 <div class="card-header">
                     <div>
                       <div style="display:flex;align-items:center;gap:8px;">
                         <h2 style="margin:0;">Category Breakdown</h2>
-                        <span class="pc-help-tip" data-tip="This donut chart shows how total spending is split across Labor, Materials, Outsource, and Management Fee — based on each Daily Expenses entry's type.">?</span>
+                        <span class="pc-help-tip" id="pmRptCatTip" data-tip="This donut chart shows how total spending is split across Labor, Materials, Outsource, and Management Fee — based on each Daily Expenses entry's type.">?</span>
                       </div>
-                      <p class="card-subtitle">By entry type</p>
+                      <p class="card-subtitle" id="pmRptCatSub">By entry type</p>
                     </div>
                 </div>
                 <div class="chart-wrapper" style="height:260px"><canvas id="pmRptCategoryChart"></canvas></div>
@@ -2129,7 +2135,7 @@
             <button class="pm-ws-tab"        id="pm-ws-tab-contracts" onclick="pmWsTab('contracts',this)">Contracts</button>
             <button class="pm-ws-tab"        id="pm-ws-tab-materials" onclick="pmWsTab('materials',this)">Procurements</button>
             <button class="pm-ws-tab"        id="pm-ws-tab-progress"  onclick="pmWsTab('progress',this)">Progress</button>
-            <button class="pm-ws-tab"        id="pm-ws-tab-money"     onclick="pmWsTab('money',this)">Money</button>
+            <button class="pm-ws-tab"        id="pm-ws-tab-money"     data-pm-client-only onclick="pmWsTab('money',this)">Money</button>
           </div>
 
           <!-- ── Overview Panel (per-project dashboard) — rendered by pm-admin.js ── -->
@@ -2142,217 +2148,196 @@
             <div id="pm-ov-dataview-root"></div>
           </div><!-- /ws-panel-dataview -->
 
-          <!-- ── Daily Panel (bill builder · redesign) ── -->
+          <!-- ── Daily Expenses: plain questions (left) + one running bill (right). Redesign 28 Dec 2026,
+               spec docs/superpowers/specs/2026-12-28-daily-expenses-redesign-design.md. The fields keep
+               their ids: pmWeekAddEntry / pmWeekEditEntry / pmWeekSave read them. ── -->
           <div class="pm-ws-panel" id="ws-panel-week">
-            <!-- Page heading: day nav + status (outside the builder/readonly toggle) -->
+            <!-- Page heading: day arrows + print (outside the builder/readonly toggle) -->
             <div class="pmw-pagehead">
               <div>
-                <div class="pmw-pagehead-title" style="display:flex;align-items:center;gap:8px;">Daily Expenses<span class="pc-help-tip pc-help-tip--pulse" data-tip-title="How to use Daily Expenses" data-tip="1) Pick the date with the ‹ › arrows.
-2) Choose a category tab — Labor, Materials, or Out Source.
-3) Fill in the entry (Details, No. of Days, Amount Paid) and optionally attach a receipt.
-4) Click '+ Add to bill' — it shows under Today's entries and the totals update automatically.
-5) Repeat for each cost, then save the day's bill.">?</span></div>
-                <div class="pmw-pagehead-sub">Log today's labor &amp; materials — the totals add up automatically.</div>
+                <div class="pmw-pagehead-title" style="display:flex;align-items:center;gap:8px;">Daily Expenses<span id="pmd-help-tip" class="pc-help-tip pc-help-tip--pulse" data-tip-title="How to use Daily Expenses" data-tip="1) Pick the day with the arrows.
+2) Choose what you paid for: Labor, Materials, Out Source or Overhead.
+3) Answer the questions, and add a photo of the receipt if you have one.
+4) Press 'Add to the bill'. The cost shows on the bill and the total updates by itself.
+5) When every cost of the day is on the bill, press 'Send bill to client'.">?</span></div>
+                <div class="pmw-pagehead-sub" id="pmd-page-sub">Write down what you paid today, then send the bill to the client.</div>
               </div>
               <div class="pmw-pagehead-right">
-                <div class="pmw-daynav">
-                  <button onclick="pmWeekShift(-1)" aria-label="Previous day">‹</button>
-                  <span id="pm-week-date">—</span>
-                  <button onclick="pmWeekShift(1)" aria-label="Next day">›</button>
+                <div class="pmd-daynav">
+                  <button type="button" onclick="pmWeekShift(-1)" aria-label="Day before" title="Day before"><i data-lucide="chevron-left"></i></button>
+                  <span id="pm-week-date" aria-live="polite">—</span>
+                  <button type="button" onclick="pmWeekShift(1)" aria-label="Day after" title="Day after"><i data-lucide="chevron-right"></i></button>
                 </div>
-                <span class="pmw-status-badge" id="pmw-status-badge">DRAFT</span>
-                <button class="pmw-print-btn" onclick="window.print()">Print</button>
+                <button type="button" class="pmd-btn2 pmd-print" onclick="window.print()"><i data-lucide="printer"></i>Print</button>
               </div>
             </div>
 
             <!-- Expense Inbox — receipts shared by admin, pending until encoded (expense-inbox.js) -->
             <div id="eiPanelPM"></div>
 
-            <div class="pmw-grid">
-              <!-- LEFT: editable builder OR read-only past bill -->
-              <div class="pmw-main">
+            <div class="pmw-grid pmd-grid">
+              <!-- one column (phone, small window): the total stays in reach above the form -->
+              <button type="button" class="pmd-bar" id="pmd-bar" onclick="pmWeekSeeBill()">
+                <span><span id="pmd-bar-label">Bill so far:</span> <b class="num" id="pmd-bar-total">₱0</b></span><span class="pmd-bar-link" id="pmd-bar-link">See bill</span>
+              </button>
 
-                <!-- editable builder -->
+              <!-- LEFT: add a cost OR a past bill -->
+              <div class="pmw-main pmd-card">
                 <div id="pmw-build">
+                  <h3 class="pmd-title" id="pmd-form-title">Add a cost</h3>
 
-                  <!-- category segmented control -->
-                  <div class="pmw-seg">
-                    <button class="pmw-seg-btn" id="pmw-seg-labor" onclick="pmWeekSetCat('labor')">
-                      <span class="pmw-seg-dot" style="background:#157a52;"></span><span>Labor</span>
-                    </button>
-                    <button class="pmw-seg-btn" id="pmw-seg-materials" onclick="pmWeekSetCat('materials')">
-                      <span class="pmw-seg-dot" style="background:#5b6b7e;"></span><span>Materials</span>
-                    </button>
-                    <button class="pmw-seg-btn" id="pmw-seg-both" onclick="pmWeekSetCat('both')">
-                      <span class="pmw-seg-dot" style="background:#7a5bb5;"></span><span>Out Source</span>
-                    </button>
-                    <button class="pmw-seg-btn" id="pmw-seg-overhead" onclick="pmWeekSetCat('overhead')">
-                      <span class="pmw-seg-dot" style="background:#b0907f;"></span><span>Overhead</span>
-                    </button>
+                  <div class="pmd-q">
+                    <div class="pmd-lab" id="pmd-q-kind">What did you pay for?</div>
+                    <div class="pmd-kinds" role="group" aria-labelledby="pmd-q-kind">
+                      <button type="button" class="pmd-kind" id="pmw-seg-labor" aria-pressed="true" onclick="pmWeekSetCat('labor')">
+                        <i data-lucide="users" style="color:#157a52;"></i><b>Labor</b><span>Workers' pay</span>
+                      </button>
+                      <button type="button" class="pmd-kind" id="pmw-seg-materials" aria-pressed="false" onclick="pmWeekSetCat('materials')">
+                        <i data-lucide="package" style="color:#4a5a6d;"></i><b>Materials</b><span>Cement, paint, water</span>
+                      </button>
+                      <button type="button" class="pmd-kind" id="pmw-seg-both" aria-pressed="false" onclick="pmWeekSetCat('both')">
+                        <i data-lucide="truck" style="color:#6a4ba8;"></i><b>Out Source</b><span>Supply and install</span>
+                      </button>
+                      <button type="button" class="pmd-kind" id="pmw-seg-overhead" aria-pressed="false" onclick="pmWeekSetCat('overhead')">
+                        <i data-lucide="house" style="color:#8a5a3f;"></i><b>Overhead</b><span>Site rent, fuel, permits</span>
+                      </button>
+                    </div>
                   </div>
 
-                  <!-- labeled add-entry card -->
-                  <div class="pmw-addcard">
-                    <div class="pmw-addcard-head"><span class="pmw-addcard-dot" id="pmw-addcard-dot" style="background:#157a52;"></span><span id="pmw-addcard-label">New labor entry</span></div>
-                    <div class="pmw-addcard-grid">
-                      <div class="pmw-addcard-field pmw-addcard-details">
-                        <label>Details</label>
-                        <input class="pmw-input pmw-details" id="pm-week-details" placeholder="Labor details (e.g. Masonry crew)">
+                  <div class="pmd-row2">
+                    <div class="pmd-q pmd-grow">
+                      <label class="pmd-lab" id="pmd-q-details" for="pm-week-details">Who did you pay?</label>
+                      <input class="pmd-in" id="pm-week-details" autocomplete="off" placeholder="Name of the worker or crew">
+                    </div>
+                    <div class="pmd-q pmd-side" id="pm-week-days-wrap">
+                      <label class="pmd-lab" for="pm-week-days">How many days? <span>(optional)</span></label>
+                      <input class="pmd-in num" id="pm-week-days" inputmode="numeric" autocomplete="off" placeholder="0" onkeydown="if(event.key==='Enter')pmWeekAddEntry()">
+                    </div>
+                    <div class="pmd-q pmd-side" id="pm-week-qty-wrap" style="display:none;">
+                      <label class="pmd-lab" for="pm-week-qty">How many? <span>(optional)</span></label>
+                      <div class="pmd-qty">
+                        <input class="pmd-in num" id="pm-week-qty" inputmode="numeric" autocomplete="off" placeholder="0" onkeydown="if(event.key==='Enter')pmWeekAddEntry()">
+                        <select class="pmd-in" id="pm-week-unit" aria-label="Unit">
+                          <option value="pcs">pcs</option>
+                          <option value="bags">bags</option>
+                          <option value="sack">sack</option>
+                          <option value="kg">kg</option>
+                          <option value="cu.m">cu.m</option>
+                          <option value="sq.m">sq.m</option>
+                          <option value="lot">lot</option>
+                          <option value="set">set</option>
+                          <option value="sheet">sheet</option>
+                          <option value="roll">roll</option>
+                        </select>
                       </div>
-                      <div class="pmw-addcard-field pmw-addcard-mid" id="pm-week-days-wrap">
-                        <label>No. of days</label>
-                        <input class="pmw-input num" id="pm-week-days" inputmode="numeric" placeholder="3" onkeydown="if(event.key==='Enter')pmWeekAddEntry()">
+                    </div>
+                  </div>
+
+                  <div class="pmd-row2">
+                    <div class="pmd-q pmd-amt">
+                      <label class="pmd-lab" for="pm-week-amount">How much did you pay in all?</label>
+                      <div class="pmd-amount" id="pmd-amount-box">
+                        <span aria-hidden="true">₱</span>
+                        <input class="num" id="pm-week-amount" inputmode="numeric" autocomplete="off" placeholder="0" aria-describedby="pmd-amount-err" oninput="pmWeekAmountChanged()" onkeydown="if(event.key==='Enter')pmWeekAddEntry()">
                       </div>
-                      <div class="pmw-addcard-field pmw-addcard-qty" id="pm-week-qty-wrap" style="display:none;">
-                        <label>Qty &amp; unit</label>
-                        <div class="pmw-qtyrow2">
-                          <input class="pmw-input num" id="pm-week-qty" inputmode="numeric" placeholder="Qty" onkeydown="if(event.key==='Enter')pmWeekAddEntry()">
-                          <select class="pmw-unit" id="pm-week-unit" aria-label="Unit">
-                            <option value="pcs">pcs</option>
-                            <option value="bags">bags</option>
-                            <option value="sack">sack</option>
-                            <option value="kg">kg</option>
-                            <option value="cu.m">cu.m</option>
-                            <option value="sq.m">sq.m</option>
-                            <option value="lot">lot</option>
-                            <option value="set">set</option>
-                            <option value="sheet">sheet</option>
-                            <option value="roll">roll</option>
-                          </select>
-                        </div>
-                      </div>
-                      <div class="pmw-addcard-field pmw-addcard-amt">
-                        <label>Amount paid</label>
-                        <div class="pmw-inline">
-                          <span class="pmw-peso">₱</span>
-                          <input class="pmw-amount num" id="pm-week-amount" inputmode="numeric" placeholder="Amount" oninput="pmWeekAmountChanged()" onkeydown="if(event.key==='Enter')pmWeekAddEntry()">
-                        </div>
-                      </div>
+                      <div class="pmd-err" id="pmd-amount-err" role="alert" style="display:none;">Type how much you paid first.</div>
                     </div>
                     <!-- Materials-only. Built in pm-admin.js from THIS project's labor
                          contracts plus pm_categories (migration 0060) — Project
                          Management's own list. Project Control's `categories` is a
                          separate module's vocabulary and is deliberately not shown. -->
-                    <div class="pmw-addcard-field pmw-contract-field" id="pm-week-matcat-wrap" style="display:none;">
-                      <label>Category <span style="font-weight:400;color:#9b9a94;">— what was it bought for (optional)</span>
-                        <button type="button" class="pmw-matcat-gear" onclick="pmMatCatToggleManager()"
-                                title="Manage categories" aria-label="Manage categories">&#9881;</button>
-                      </label>
-                      <select class="pmw-input" id="pm-week-matcat" onchange="pmMatCatChanged(this)">
-                        <option value="">— Uncategorized —</option>
+                    <div class="pmd-q pmd-grow" id="pm-week-matcat-wrap" style="display:none;">
+                      <div class="pmd-labrow">
+                        <label class="pmd-lab" for="pm-week-matcat">Which work is it for? <span>(optional)</span></label>
+                        <button type="button" class="pmd-link" onclick="pmMatCatToggleManager()">Edit this list</button>
+                      </div>
+                      <select class="pmd-in pmd-tall" id="pm-week-matcat" onchange="pmMatCatChanged(this)">
+                        <option value="">Not sure, leave blank</option>
                       </select>
                       <div class="pmw-matcat-manager" id="pm-week-matcat-manager" style="display:none;">
-                        <div class="pmw-matcat-manager-head">Manage categories — add new ones from the dropdown</div>
+                        <div class="pmw-matcat-manager-head">Names you added. To add one, pick the last line of the list.</div>
                         <div class="pmw-matcat-chips" id="pm-week-matcat-chips"></div>
                       </div>
                     </div>
-                    <div class="pmw-addcard-field pmw-contract-field" id="pm-week-contract-wrap" style="display:none;">
-                      <label>Is this part of a job? <span style="font-weight:400;color:#9b9a94;">— pakyaw / capped contract (optional, tick more than one to split)</span></label>
-                      <div class="pmw-cpick" id="pm-week-contract-list"></div>
-                      <div id="pm-week-contract-remaining" class="pm-lc-remaining" style="display:none;"></div>
-                      <div id="pm-week-contract-split" class="pmw-split" style="display:none;"></div>
-                    </div>
-                    <div class="pmw-addcard-field pmw-contract-field" id="pm-week-outsource-wrap" style="display:none;">
-                      <label>Is this part of a job? <span style="font-weight:400;color:#9b9a94;">— out source / capped contract (optional)</span></label>
-                      <select class="pmw-input" id="pm-week-outsource" onchange="pmWeekOutsourceHint()">
-                        <option value="">— No, regular out source —</option>
+                    <div class="pmd-q pmd-grow" id="pm-week-outsource-wrap" style="display:none;">
+                      <label class="pmd-lab" for="pm-week-outsource">Is this for a contract job? <span>(optional)</span></label>
+                      <select class="pmd-in pmd-tall" id="pm-week-outsource" onchange="pmWeekOutsourceHint()">
+                        <option value="">No, regular pay</option>
                       </select>
                       <div id="pm-week-outsource-remaining" class="pm-lc-remaining" style="display:none;"></div>
                     </div>
-                    <div class="pmw-addcard-foot">
-                      <input type="file" id="pm-week-receipt-input" accept="image/*" multiple style="display:none" onchange="pmWeekStageReceipt(this)">
-                      <button class="pmw-attach2" id="pm-week-attach-btn" type="button" title="Attach receipts" onclick="document.getElementById('pm-week-receipt-input').click()">
-                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
-                        <span id="pmw-receipt-label">Attach receipt</span>
-                      </button>
-                      <div class="pmw-attach-thumb" id="pm-week-attach-thumb" style="display:none"></div>
-                      <span style="flex:1"></span>
-                      <button class="pmw-cancel" id="pm-week-cancel-btn" type="button" style="display:none" onclick="pmWeekCancelEdit()">Cancel</button>
-                      <button class="pmw-add" id="pm-week-add-btn" onclick="pmWeekAddEntry()">Add entry</button>
-                    </div>
                   </div>
 
-                  <!-- entries header + view-by-category filter -->
-                  <div class="pmw-entrieshead">
-                    <div class="pmw-entrieshead-title">Today's entries</div>
-                    <div class="pmw-viewtabs">
-                      <button id="pmw-vf-all"       onclick="pmWeekViewFilter('all')">All</button>
-                      <button id="pmw-vf-labor"     onclick="pmWeekViewFilter('labor')">Labor</button>
-                      <button id="pmw-vf-materials" onclick="pmWeekViewFilter('materials')">Materials</button>
-                      <button id="pmw-vf-both"      onclick="pmWeekViewFilter('both')">Out Source</button>
-                      <button id="pmw-vf-overhead"  onclick="pmWeekViewFilter('overhead')">Overhead</button>
-                    </div>
+                  <!-- Tick boxes, not a list to pick one from: one payment can be split over several jobs. -->
+                  <div class="pmd-q" id="pm-week-contract-wrap" role="group" aria-labelledby="pmd-q-contract">
+                    <div class="pmd-lab" id="pmd-q-contract">Is this for a contract job? <span>(optional)</span></div>
+                    <div class="pmd-help">Tick the job. If the payment covers more than one, tick each of them and it is split. No tick means regular pay.</div>
+                    <div class="pmw-cpick" id="pm-week-contract-list"></div>
+                    <div id="pm-week-contract-remaining" class="pm-lc-remaining" style="display:none;"></div>
+                    <div id="pm-week-contract-split" class="pmw-split" style="display:none;"></div>
                   </div>
 
-                  <!-- itemized entries grouped (rendered by JS) -->
-                  <div id="pm-week-entries"></div>
+                  <div class="pmd-photos">
+                    <input type="file" id="pm-week-receipt-input" accept="image/*" multiple style="display:none" onchange="pmWeekStageReceipt(this)">
+                    <button class="pmd-btn2" id="pm-week-attach-btn" type="button" onclick="document.getElementById('pm-week-receipt-input').click()">
+                      <i data-lucide="camera"></i><span id="pmw-receipt-label">Add photo of receipt</span>
+                    </button>
+                    <span class="pmd-help" id="pmd-photo-help">Optional. You can add more than one.</span>
+                    <div class="pmw-attach-thumb" id="pm-week-attach-thumb" style="display:none"></div>
+                  </div>
+
+                  <div class="pmd-foot">
+                    <button class="pmd-btn1" type="button" onclick="pmWeekAddEntry()"><i data-lucide="plus"></i><span id="pmd-add-text">Add to the bill</span></button>
+                    <button class="pmd-btn2" id="pm-week-cancel-btn" type="button" style="display:none" onclick="pmWeekCancelEdit()">Cancel</button>
+                  </div>
                 </div>
 
                 <!-- read-only past bill (rendered by JS) -->
                 <div id="pmw-readonly" style="display:none;"></div>
               </div>
 
-              <!-- RIGHT: sticky summary rail -->
-              <div class="pmw-rail">
-                <!-- grand total leads + save (editable draft only; hidden on a past bill) -->
+              <!-- RIGHT: the day's bill, then past bills and statements -->
+              <div class="pmw-rail pmd-bill">
+                <!-- the bill being made (hidden while a past bill is open) -->
                 <div id="pmw-rail-action">
-                  <div class="pmw-rail-total">
-                    <div class="pmw-rail-total-label">Grand total · today</div>
-                    <div class="pmw-rail-total-amt num" id="pm-week-grand">₱0</div>
-                    <button class="pmw-rail-save" id="pm-week-save-btn" onclick="pmWeekSave()">Save &amp; send to client →</button>
+                  <div class="pmd-billhead">
+                    <h3 class="pmd-title"><span id="pmd-bill-word">Bill for</span> <span id="pmd-bill-day">—</span></h3>
+                    <span class="pmd-pill" id="pmw-status-badge">Not sent yet</span>
                   </div>
-                  <div class="pmw-rail-breakdown">
-                    <div class="pmw-rail-line"><span>Direct cost</span><span class="num" id="pm-week-direct">₱0</span></div>
-                    <div class="pmw-rail-line pmw-rail-muted"><span>Mgmt fee · <span id="pm-week-fee-pct">15</span>%</span><span class="num">+&nbsp;<span id="pm-week-fee-amt">₱0</span></span></div>
+                  <!-- the costs, grouped by kind (rendered by JS) -->
+                  <div class="pmd-list" id="pm-week-entries"></div>
+                  <div class="pmd-undo" id="pmd-undo" role="status" style="display:none;">
+                    <span id="pmd-undo-text"></span><button type="button" onclick="pmWeekUndoRemove()">Undo</button>
                   </div>
+                  <div class="pmd-totals">
+                    <div class="pmd-line" data-pm-client-only><span>Costs</span><span class="num" id="pm-week-direct">₱0</span></div>
+                    <div class="pmd-line" data-pm-client-only><span>Management fee (<span id="pm-week-fee-pct">15</span>%)</span><span class="num" id="pm-week-fee-amt">₱0</span></div>
+                    <div class="pmd-line pmd-pays"><span id="pmd-pays-label">Client pays</span><span class="num" id="pm-week-grand">₱0</span></div>
+                  </div>
+                  <button class="pmd-btn1 pmd-send" id="pm-week-save-btn" type="button" onclick="pmWeekSave()"><i data-lucide="send"></i><span id="pmd-send-text">Send bill to client</span></button>
+                  <div class="pmd-help pmd-sendnote"><span id="pmd-send-note"></span> <button type="button" class="pmd-link" id="pmd-retry" style="display:none;" onclick="pmWeekRetry()">Try again</button></div>
                 </div>
 
-                <!-- today so far -->
-                <div class="pmw-rail-sec">
-                  <div class="pmw-rail-seclabel">Today so far</div>
-                  <div class="pmw-rail-line"><span class="pmw-rail-dotlabel"><span class="pmw-rail-dot" style="background:#157a52;"></span>Labor</span><span class="num" id="pmw-today-labor">₱0</span></div>
-                  <div class="pmw-rail-line"><span class="pmw-rail-dotlabel"><span class="pmw-rail-dot" style="background:#5b6b7e;"></span>Materials</span><span class="num" id="pmw-today-materials">₱0</span></div>
-                  <div class="pmw-rail-line" id="pmw-today-both-row"><span class="pmw-rail-dotlabel"><span class="pmw-rail-dot" style="background:#7a5bb5;"></span>Out Source</span><span class="num" id="pmw-today-both">₱0</span></div>
-                  <div class="pmw-rail-line" id="pmw-today-overhead-row"><span class="pmw-rail-dotlabel"><span class="pmw-rail-dot" style="background:#b0907f;"></span>Overhead</span><span class="num" id="pmw-today-overhead">₱0</span></div>
-                </div>
-
-                <!-- recent bills (collapsible) -->
-                <button class="pmw-rail-fold" type="button" onclick="pmRailToggle('bills')">
-                  <span>Recent bills</span>
-                  <span class="pmw-rail-foldright"><span class="pmw-side-count" id="pmw-hist-count">—</span><span class="pmw-rail-chev" id="pmw-rail-bills-chev">⌄</span></span>
+                <!-- past bills (opens in place) -->
+                <button class="pmd-fold" type="button" id="pmw-rail-bills-btn" aria-expanded="false" onclick="pmRailToggle('bills')">
+                  <span><b id="pmd-past-title">Past bills</b><span id="pmd-past-help">See what you sent on other days</span></span>
+                  <span class="pmd-foldright"><span id="pmw-hist-count"></span><span class="pmw-rail-chev" id="pmw-rail-bills-chev"><i data-lucide="chevron-down"></i></span></span>
                 </button>
-                <div class="pmw-rail-foldbody" id="pmw-rail-bills-body" style="display:none;">
-                  <div class="pmw-side-sub">Tap a bill to view it</div>
-                  <div id="pm-week-history"><div class="pmw-empty">Loading…</div></div>
+                <div class="pmd-foldbody" id="pmw-rail-bills-body" style="display:none;">
+                  <div class="pmd-line pmd-month"><span id="pmd-month-label">Sent this month</span><span class="num" id="pmw-month-total">₱0</span></div>
+                  <div class="pmd-hist" id="pm-week-history"><div class="pmw-empty">Loading…</div></div>
                 </div>
 
-                <!-- statements of account (collapsible) -->
-                <button class="pmw-rail-fold" type="button" onclick="pmRailToggle('soa')">
-                  <span>Statements of account</span>
-                  <span class="pmw-rail-chev" id="pmw-rail-soa-chev">⌄</span>
+                <!-- statements of account (opens in place) -->
+                <button class="pmd-fold" type="button" id="pmw-rail-soa-btn" aria-expanded="false" onclick="pmRailToggle('soa')">
+                  <span><b>Statements</b><span>Totals for each type of cost</span></span>
+                  <span class="pmw-rail-chev" id="pmw-rail-soa-chev"><i data-lucide="chevron-down"></i></span>
                 </button>
-                <div class="pmw-rail-foldbody" id="pmw-rail-soa-body" style="display:none;">
-                  <div class="pmw-soa">
-                    <div class="pmw-soa-row" onclick="pmCatView('labor')" style="cursor:pointer;" title="View all Labor entries">
-                      <span class="pmw-soa-bar" style="background:#157a52;"></span>
-                      <div class="pmw-soa-main"><div class="pmw-soa-label">Labor</div><div class="pmw-soa-total"><span class="num" id="pmw-soa-labor">₱0</span> · all bills</div></div>
-                      <button class="pmw-soa-gen" onclick="event.stopPropagation();pmCatSOA('labor')">Generate</button>
-                    </div>
-                    <div class="pmw-soa-row" onclick="pmCatView('materials')" style="cursor:pointer;" title="View all Materials entries">
-                      <span class="pmw-soa-bar" style="background:#5b6b7e;"></span>
-                      <div class="pmw-soa-main"><div class="pmw-soa-label">Materials</div><div class="pmw-soa-total"><span class="num" id="pmw-soa-materials">₱0</span> · all bills</div></div>
-                      <button class="pmw-soa-gen" onclick="event.stopPropagation();pmCatSOA('materials')">Generate</button>
-                    </div>
-                    <div class="pmw-soa-row" onclick="pmCatView('both')" style="cursor:pointer;" title="View all Out Source entries">
-                      <span class="pmw-soa-bar" style="background:#7a5bb5;"></span>
-                      <div class="pmw-soa-main"><div class="pmw-soa-label">Out Source</div><div class="pmw-soa-total"><span class="num" id="pmw-soa-both">₱0</span> · all bills</div></div>
-                      <button class="pmw-soa-gen" onclick="event.stopPropagation();pmCatSOA('both')">Generate</button>
-                    </div>
-                  </div>
+                <div class="pmd-foldbody" id="pmw-rail-soa-body" style="display:none;">
+                  <div class="pmd-soa"><button type="button" class="pmd-soa-see" title="See every Labor cost" onclick="pmCatView('labor')"><b>Labor</b><span><span class="num" id="pmw-soa-labor">₱0</span> <span id="pmd-soa-in-labor">in all bills</span></span></button><button type="button" class="pmd-btn2" onclick="pmCatSOA('labor')">Make statement</button></div>
+                  <div class="pmd-soa"><button type="button" class="pmd-soa-see" title="See every Materials cost" onclick="pmCatView('materials')"><b>Materials</b><span><span class="num" id="pmw-soa-materials">₱0</span> <span id="pmd-soa-in-materials">in all bills</span></span></button><button type="button" class="pmd-btn2" onclick="pmCatSOA('materials')">Make statement</button></div>
+                  <div class="pmd-soa"><button type="button" class="pmd-soa-see" title="See every Out Source cost" onclick="pmCatView('both')"><b>Out Source</b><span><span class="num" id="pmw-soa-both">₱0</span> <span id="pmd-soa-in-both">in all bills</span></span></button><button type="button" class="pmd-btn2" onclick="pmCatSOA('both')">Make statement</button></div>
                 </div>
-
-                <!-- sent this month -->
-                <div class="pmw-rail-month"><span>Sent this month</span><span class="num" id="pmw-month-total">₱0</span></div>
               </div>
             </div>
 
@@ -2372,7 +2357,7 @@
               <div class="pm-stat"><div class="pm-stat-label">Total items</div><div class="pm-stat-value num" id="pm-proc-total">0</div></div>
               <div class="pm-stat"><div class="pm-stat-label">Pending</div><div class="pm-stat-value is-danger num" id="pm-proc-pending">0</div></div>
               <div class="pm-stat"><div class="pm-stat-label">By company</div><div class="pm-stat-value num" id="pm-proc-company">0</div></div>
-              <div class="pm-stat"><div class="pm-stat-label">By client</div><div class="pm-stat-value num" id="pm-proc-client">0</div></div>
+              <div class="pm-stat" data-pm-client-only><div class="pm-stat-label">By client</div><div class="pm-stat-value num" id="pm-proc-client">0</div></div>
             </div>
             <div class="pm-ws-panel-header" style="margin-bottom:14px;">
               <div class="pm-filter-pills">
@@ -2523,7 +2508,7 @@
             <button class="pm-mnav-item" id="pm-mnav-progress" onclick="pmWsTab('progress')">
               <i data-lucide="trending-up"></i><span>Progress</span>
             </button>
-            <button class="pm-mnav-item" id="pm-mnav-money" onclick="pmWsTab('money')">
+            <button class="pm-mnav-item" id="pm-mnav-money" data-pm-client-only onclick="pmWsTab('money')">
               <i data-lucide="wallet"></i><span>Money</span>
             </button>
           </nav>
@@ -5250,22 +5235,11 @@
 .lc-oc-badge{display:inline-block;font-size:9.5px;font-weight:700;letter-spacing:.03em;
   text-transform:uppercase;padding:2px 7px;border-radius:20px;background:#efeaf8;color:#5b3f96;
   vertical-align:1px;margin-right:2px;}
-#laborContractModal.lc-modal-outsource .exp-modal-header h2{color:#5b3f96;}
 /* Lumpsum works editor (migration 0062). Shared by BOTH contract modals —
    Project Control's #laborContractModal and Project Management's
    #pmLaborContractModal — so the same idea looks the same in both systems.
    The row number is decoration drawn from position (--n, set by the renumber
    helpers), never stored: removing the 2nd of 5 works can't leave a gap. */
-.lc-shape-group{display:flex;gap:10px;flex-wrap:wrap;}
-.lc-shape{flex:1;min-width:210px;display:flex;align-items:flex-start;gap:9px;
-  border:1.5px solid #e5e7eb;border-radius:10px;padding:11px 13px;cursor:pointer;
-  background:#fff;transition:border-color .15s,background .15s;}
-.lc-shape:hover{border-color:#c7cbd1;}
-.lc-shape input{margin:2px 0 0;flex:none;accent-color:#1a5c3a;}
-.lc-shape:has(input:checked){border-color:#1a5c3a;background:#f3f9f5;}
-.lc-shape-t{font-size:13px;font-weight:700;color:#111827;display:block;}
-.lc-shape-h{font-size:11.5px;color:#6b7280;display:block;margin-top:2px;line-height:1.45;}
-.lc-works-box{border:1.5px solid #e5e7eb;border-radius:10px;padding:14px 16px;background:#fafafa;}
 .lc-work-row{display:flex;align-items:center;gap:9px;margin-bottom:8px;}
 .lc-work-row::before{content:var(--n,"1");flex:none;width:22px;height:22px;border-radius:6px;
   background:#eceff1;color:#6b7280;font-size:11px;font-weight:700;
@@ -5280,106 +5254,213 @@
   border-radius:8px;background:#fff;color:#374151;font-size:12.5px;font-weight:700;
   cursor:pointer;font-family:inherit;}
 .lc-work-add:hover{border-color:#1a5c3a;color:#1a5c3a;}
-.lc-works-count{font-size:11.5px;color:#9ca3af;margin-left:10px;}
 </style>
-<div id="laborContractModal" class="exp-modal">
-    <div class="exp-modal-box">
-        <div class="exp-modal-header"><h2 id="lcModalTitle">New Labor Contract</h2><button class="exp-modal-close" aria-label="Close" onclick="closeExpModal('laborContractModal')">&times;</button></div>
+<!-- New / Edit labor contract, and Out Source: plain questions on the left, the live agreement and Save on
+     the right (owner's yes, 26 Dec 2026; spec docs/superpowers/specs/2026-12-26-labor-contract-form-redesign-design.md).
+     A new look over the old fields, in the .apx styles of Add Payroll: every id below is still what
+     handleSaveLaborContract and LinkedLabor.formOpened read, and js/labor-contract-ui.js draws the names to tap,
+     the agreement and the checklist from them. .lcx holds only what this pop-up adds, and dresses Project
+     Management's two contract pop-ups as well (#pmLaborContractModal, #pmOutsourceContractModal). -->
+<style>
+.exp-modal.lcx.lc-modal-outsource .apx-title{color:#5b3f96;}
+.exp-modal.lcx.lc-modal-outsource .apx-two{grid-template-columns:minmax(0,1fr);}
+.exp-modal.lcx .apx-names{margin-top:8px;}
+@media (min-width:621px){.exp-modal.lcx .lcx-cards2{grid-template-columns:repeat(2,minmax(0,1fr));}}
+.exp-modal.lcx .apx-box .apx-help{margin-top:6px;}   /* .apx-box: past the shared "no margins" rule */
+.exp-modal.lcx .apx-box .apx-err{margin-top:5px;}
+.exp-modal.lcx .apx-pick small{font-size:13.5px;font-weight:500;color:#56615A;}
+.exp-modal.lcx .apx-pick input:checked+span small{color:#D9E8DF;}
+.exp-modal.lcx select.apx-in{padding:0 8px;cursor:pointer;}
+.exp-modal.lcx select.apx-in:focus-visible{outline:3px solid #7DB396;outline-offset:2px;}
+.exp-modal.lcx :is(.apx-in,.apx-money,.lc-work-input).is-bad{border-color:#A1260D;}
+.exp-modal.lcx .apx-card:has(input:disabled){cursor:not-allowed;}
+/* the jobs of a many-jobs contract: the shared .lc-work-* rows, at this pop-up's sizes */
+.exp-modal.lcx .lc-work-row{gap:8px;margin-bottom:6px;}
+.exp-modal.lcx .lc-work-row::before{width:24px;background:none;color:#1A5C3A;font-size:14px;}
+.exp-modal.lcx .lc-work-input{height:38px;padding:0 12px;border-color:#93A198;border-radius:10px;color:#1B211D;font:500 15px 'Barlow','Segoe UI',sans-serif;}
+.exp-modal.lcx .lc-work-del{width:38px;height:38px;border-radius:10px;background:#EFF3F0;color:#3B4740;font-size:20px;}
+.exp-modal.lcx .lc-work-add{min-height:38px;margin-left:32px;padding:5px 16px;border-color:#6F8076;border-radius:10px;color:#1A5C3A;font-size:14.5px;}
+/* paid per day: why there is no price box */
+.exp-modal.lcx .lcx-day{display:flex;gap:12px;padding:12px 14px;border-radius:12px;background:#EAF2EC;}
+.exp-modal.lcx .lcx-day svg{flex:none;width:22px;height:22px;color:#1A5C3A;}
+.exp-modal.lcx .lcx-day b{font-size:15px;}
+.exp-modal.lcx .apx-box .lcx-day p{margin-top:3px;font-size:14px;color:#3B4740;}
+/* the signed copy */
+.exp-modal.lcx .apx-keep span{min-width:0;}
+.exp-modal.lcx .apx-keep small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.exp-modal.lcx .apx-keep button.is-on{border-style:solid;background:#EAF2EC;}
+.exp-modal.lcx .lcx-file{display:flex;flex-wrap:wrap;gap:4px 16px;}
+.exp-modal.lcx .lcx-file .apx-link{display:inline-flex;align-items:center;margin-top:4px;}
+/* right: the agreement */
+.exp-modal.lcx .is-empty{color:#B9D3C5;}
+.exp-modal.lcx .apx-box .lcx-small{margin-top:4px;font-size:14.5px;color:#D9E8DF;}
+.exp-modal.lcx .lcx-jobs{margin-bottom:14px;}
+.exp-modal.lcx .lcx-jobs small{display:block;font-size:14px;color:#56615A;}
+.exp-modal.lcx .lcx-jobs b{display:block;font-size:16px;font-weight:700;line-height:1.35;overflow-wrap:anywhere;}
+.exp-modal.lcx .lcx-sign{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;padding-top:34px;}
+.exp-modal.lcx .lcx-sign div{padding-top:5px;border-top:1.5px solid #1B211D;}
+.exp-modal.lcx .lcx-sign b{display:block;font-size:13px;font-weight:600;line-height:1.25;overflow-wrap:anywhere;}
+.exp-modal.lcx .lcx-sign small{font-size:12.5px;color:#56615A;}
+.exp-modal.lcx .apx-box .lcx-signed{margin-top:12px;font-size:13.5px;font-weight:600;color:#3B4740;}
+@media (min-width:861px) and (max-height:900px){
+.exp-modal.lcx .lcx-jobs{margin-bottom:10px;}
+.exp-modal.lcx .lcx-sign{padding-top:20px;}
+.exp-modal.lcx .apx-box .lcx-signed{margin-top:6px;}
+}
+@media (max-width:860px){
+.exp-modal.lcx :is(select.apx-in,.lc-work-input){height:44px;font-size:16px;}   /* smaller makes an iPhone zoom in */
+.exp-modal.lcx .lc-work-del{width:44px;height:44px;}
+.exp-modal.lcx .lc-work-add{min-height:44px;}
+}
+</style>
+<div id="laborContractModal" class="exp-modal apx lcx">
+    <div class="exp-modal-box apx-box" role="dialog" aria-modal="true" aria-labelledby="lcModalTitle">
         <form id="laborContractForm">
             <input type="hidden" id="lcId">
             <!-- 'labor' | 'outsource' (migration 0057) — set by lcApplyCategoryMode() -->
             <input type="hidden" id="lcCategory" value="labor">
-            <!-- Contract shape (migration 0062). A LUMPSUM is one capped agreement
-                 covering several works, paid by a single payment stream — not a
-                 third category, just a different shape of the same contract. -->
-            <div class="exp-form-group">
-                <label>Contract Type</label>
-                <div class="lc-shape-group">
-                    <label class="lc-shape"><input type="radio" name="lcShape" value="single" checked onchange="lcApplyShapeMode()"><span><span class="lc-shape-t">Single job</span><span class="lc-shape-h">One work, one cap — payments tag this job.</span></span></label>
-                    <label class="lc-shape"><input type="radio" name="lcShape" value="lumpsum" onchange="lcApplyShapeMode()"><span><span class="lc-shape-t">Lumpsum</span><span class="lc-shape-h">Many works, ONE cap — pay it once, no splitting.</span></span></label>
-                    <label class="lc-shape"><input type="radio" name="lcShape" value="daily" onchange="lcApplyShapeMode()"><span><span class="lc-shape-t">Daily basis</span><span class="lc-shape-h">No agreed total — paid per day, tagged on its own.</span></span></label>
+            <div class="apx-hd">
+                <div class="apx-hd-txt">
+                    <h2 class="apx-title" id="lcModalTitle">New labor contract</h2>
+                    <p class="apx-hd-sub" id="lcModalSub">Write down who will do the job and the price you agreed on.</p>
                 </div>
-                <!-- Linked Labor (0113): shown by LinkedLabor.formOpened once the contract is signed or paid. -->
-                <div id="lcBasisLockNote" style="display:none;margin-top:6px;font-size:11.5px;color:#6b7280;">Daily ↔ fixed is locked: this contract is signed or paid. To change how it is paid, end it and make a new contract.</div>
-            </div>
-            <div class="exp-form-row">
-                <div class="exp-form-group"><label id="lcWorkerLabel">Worker Name</label><input type="text" id="lcWorker" list="lcWorkerNames" required placeholder="Full name" autocomplete="off" oninput="if(window.lcAgrSyncWorkerName)lcAgrSyncWorkerName()"><datalist id="lcWorkerNames"></datalist><datalist id="lcVendorNames"></datalist></div>
-                <div class="exp-form-group"><label id="lcScopeLabel">Scope / Job</label><input type="text" id="lcScope" placeholder="e.g. Tiling &amp; masonry"></div>
-            </div>
-            <!-- Linked Labor (0113): the main owner's optional WorkMate account, New
-                 Labor Contract only (an existing contract links from its card).
-                 Hidden for staff and Out Source; the server checks it anyway. -->
-            <div class="exp-form-group" id="lcAccountGroup" style="display:none;">
-                <label for="lcAccount">WorkMate account <span style="color:#9ca3af;font-weight:400;">(optional · main owner)</span></label>
-                <select id="lcAccount" onchange="LinkedLabor.onFormAccountChange()"><option value="">— Not linked (typed name only) —</option></select>
-                <div id="lcAccountNote" style="display:none;margin-top:6px;padding:9px 12px;border-radius:8px;background:#FFF8E6;border:1px solid #F1D48A;font-size:12px;line-height:1.5;color:#5C4813;"></div>
-            </div>
-            <!-- Works covered — shown in Lumpsum mode only (lcApplyShapeMode).
-                 NAMES ONLY, never amounts: the contract has ONE cap below. -->
-            <div class="exp-form-group lc-works-box" id="lcWorksBox" style="display:none;">
-                <label style="margin:0 0 4px;display:block;">Works Covered <span style="color:#9ca3af;font-weight:400;">(one line per work — these print on the agreement)</span></label>
-                <div id="lcWorksList"></div>
-                <button type="button" class="lc-work-add" onclick="lcWorksRow('')">＋ Add work</button>
-                <span class="lc-works-count" id="lcWorksCount">No works added yet.</span>
-            </div>
-            <div class="exp-form-group" id="lcTradeRow"><label>Position / Trade <span style="color:#9ca3af;font-weight:400;">(prints on the policy manual)</span></label><input type="text" id="lcTrade" list="lcTradeNames" placeholder="e.g. Mason, Carpenter, Foreman" autocomplete="off"><datalist id="lcTradeNames"></datalist></div>
-            <div class="exp-form-group">
-                <label>Pay Type</label>
-                <div class="lt-radio-group">
-                    <label class="lt-radio lt-radio-card"><input type="radio" name="lcPayType" value="pakyaw" checked><span class="lt-tag lt-tag-direct">Pakyaw</span><span class="lt-radio-hint">External contract worker (lump-sum job)</span></label>
-                    <label class="lt-radio lt-radio-card"><input type="radio" name="lcPayType" value="inhouse"><span class="lt-tag lt-tag-indirect">In-house</span><span class="lt-radio-hint">Regular worker with a capped agreed amount</span></label>
-                </div>
-            </div>
-            <!-- Hidden whole in Daily basis mode (migration 0063): an uncapped hire
-                 has no total. lcApplyShapeMode() also drops `required` — a hidden
-                 required input makes the browser refuse to submit the form and it
-                 cannot focus the field to say why. -->
-            <div class="exp-form-group" id="lcAmountRow"><label>Agreed Amount / Cap (₱)</label><input type="text" inputmode="decimal" id="lcAmount" required placeholder="0.00" oninput="fmtBudgetInput(this)"><div id="lcAmountHint" style="font-size:11.5px;color:#6b7280;margin-top:5px;"></div></div>
-            <div class="exp-form-group" id="lcDailyNote" style="display:none;">
-                <div style="border:1.5px solid #d8ebe1;background:#f4f9f6;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.6;color:#374151;">
-                    <b>No agreed total.</b> The worker card shows what this worker has been
-                    <b>paid so far</b> instead of counting down, and there is no over-cap warning.
-                    A daily job is tagged on its own — it cannot share a payment with capped jobs.
-                </div>
-            </div>
-            <div class="exp-form-group"><label>Notes (optional)</label><textarea id="lcNotes" rows="2" placeholder="Additional details…"></textarea></div>
-            <!-- Linked Labor (0113): Edit only. Required by the server once the contract is signed or paid. -->
-            <div class="exp-form-group" id="lcReasonGroup" style="display:none;">
-                <label for="lcReason" id="lcReasonLabel">Reason for this change (optional)</label>
-                <input type="text" id="lcReason" maxlength="500" placeholder="e.g. Added the rear wall">
+                <button type="button" class="apx-x" aria-label="Close" onclick="closeExpModal('laborContractModal')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
             </div>
 
-            <!-- ── Worker Agreement — upload the signed PDF ── -->
-            <!-- Hidden in Out Source mode: a vendor subcontract is not an employment record. -->
-            <div class="exp-form-group" id="lcAgreementRow" style="border:1.5px solid #e5e7eb;border-radius:10px;padding:14px 16px;background:#fafafa;">
-                <!-- Label is rewritten per category by lcApplyCategoryMode() -->
-                <label style="margin:0 0 8px;display:block;"><span id="lcAgreementLabel">Signed Worker Agreement (PDF)</span> <span style="color:#9ca3af;font-weight:400;">(upload the signed agreement PDF)</span></label>
-                <input type="file" id="lcAgrPdfInput" accept="application/pdf,.pdf" onchange="lcAgrPdfPick(this)" style="display:none;">
-                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                    <button type="button" onclick="document.getElementById('lcAgrPdfInput').click()"
-                        style="display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border:1.5px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">
-                        <i data-lucide="upload" style="width:15px;height:15px;"></i> Upload PDF
-                    </button>
-                    <a id="lcAgrPdfLink" href="#" target="_blank" rel="noopener" style="display:none;font-size:12.5px;font-weight:700;color:#7c3aed;text-decoration:none;">View current PDF</a>
-                    <span id="lcAgrPdfName" style="font-size:12.5px;color:#6b7280;">No PDF attached.</span>
-                    <button type="button" id="lcAgrPdfRemoveBtn" onclick="lcAgrPdfRemove()" style="display:none;font-size:12px;font-weight:600;color:#dc2626;background:none;border:none;cursor:pointer;font-family:inherit;">Remove</button>
+            <!-- left: the questions. lcApplyCategoryMode() and js/labor-contract-ui.js write the words that change. -->
+            <div class="apx-form">
+                <div class="apx-q-box">
+                    <div class="apx-two">
+                        <div>
+                            <label class="apx-q" for="lcWorker" id="lcWorkerLabel">Who are you hiring?</label>
+                            <input type="text" class="apx-in" id="lcWorker" list="lcWorkerNames" required placeholder="Full name" autocomplete="off" oninput="if(window.lcAgrSyncWorkerName)lcAgrSyncWorkerName()">
+                            <datalist id="lcWorkerNames"></datalist><datalist id="lcVendorNames"></datalist>
+                        </div>
+                        <div id="lcTradeRow">
+                            <label class="apx-q" for="lcTrade">Their work</label>
+                            <input type="text" class="apx-in" id="lcTrade" list="lcTradeNames" placeholder="e.g. Mason, Carpenter" autocomplete="off">
+                            <datalist id="lcTradeNames"></datalist>
+                        </div>
+                    </div>
+                    <p class="apx-err" data-err="name" style="display:none;">Type the worker’s name.</p>
+                    <div class="apx-names" id="lcxPeople" style="display:none;"></div>
                 </div>
-                <div style="display:flex;gap:32px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px dashed #e5e7eb;">
-                    <div style="min-width:150px;">
-                        <div id="lcAgrWorkerName" style="font-size:13px;font-weight:700;color:#111827;">—</div>
-                        <div style="font-size:10.5px;color:#9ca3af;letter-spacing:.04em;text-transform:uppercase;margin-top:2px;">Worker (printed name)</div>
+
+                <!-- Hidden in Out Source: a vendor is never on the team. The saved pay type is untouched. -->
+                <div class="apx-q-box" id="lcPayTypeRow">
+                    <h3 class="apx-q">Are they from outside, or on your team?</h3>
+                    <div class="apx-taps">
+                        <label class="apx-pick"><input type="radio" name="lcPayType" value="pakyaw" checked><span>Pakyaw <small>hired for this job</small></span></label>
+                        <label class="apx-pick"><input type="radio" name="lcPayType" value="inhouse"><span>In-house <small>our regular worker</small></span></label>
                     </div>
-                    <div style="min-width:150px;">
-                        <div id="lcAgrCompanyName" style="font-size:13px;font-weight:700;color:#111827;">—</div>
-                        <div style="font-size:10.5px;color:#9ca3af;letter-spacing:.04em;text-transform:uppercase;margin-top:2px;">Company</div>
+                </div>
+
+                <!-- Contract shape (migration 0062). A LUMPSUM is one capped agreement covering several
+                     works, paid by a single payment stream — not a third category. -->
+                <div class="apx-q-box">
+                    <h3 class="apx-q">What did you agree on?</h3>
+                    <div class="apx-cards">
+                        <label class="apx-card"><input type="radio" name="lcShape" value="single" checked onchange="lcApplyShapeMode()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v14H5z"/></svg><span><b>One job, one price</b><small>Example: kitchen tiling</small></span></label>
+                        <label class="apx-card"><input type="radio" name="lcShape" value="lumpsum" onchange="lcApplyShapeMode()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span><b>Many jobs, one price</b><small>Lumpsum for several jobs</small></span></label>
+                        <label class="apx-card"><input type="radio" name="lcShape" value="daily" onchange="lcApplyShapeMode()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4"/></svg><span><b>Paid per day</b><small>Pay only the days worked</small></span></label>
                     </div>
+                    <!-- Linked Labor (0113): shown by LinkedLabor.formOpened once the contract is signed or paid. -->
+                    <p class="apx-help" id="lcBasisLockNote" style="display:none;">This contract is signed or paid, so it can’t switch between a fixed price and paid per day. To do that, end it and make a new contract.</p>
+                </div>
+
+                <!-- Many jobs only (lcApplyShapeMode). NAMES ONLY, never amounts: the contract has ONE price below. -->
+                <div class="apx-q-box" id="lcWorksBox" style="display:none;">
+                    <h3 class="apx-q">Which jobs are included? <small>These names print on the agreement.</small></h3>
+                    <div id="lcWorksList"></div>
+                    <button type="button" class="lc-work-add" onclick="lcWorksRow('');lcWorksFocusLast()">+ Add another job</button>
+                    <p class="apx-err" data-err="works" style="display:none;">Type at least one job.</p>
+                </div>
+
+                <div class="apx-q-box">
+                    <label class="apx-q" for="lcScope"><span id="lcScopeLabel">What is the job?</span> <small id="lcScopeHint"></small></label>
+                    <input type="text" class="apx-in" id="lcScope" placeholder="e.g. Tiling, kitchen and bathroom" autocomplete="off">
+                    <p class="apx-err" data-err="job" style="display:none;">Type the job.</p>
+                </div>
+
+                <!-- Hidden whole when paid per day (migration 0063): an uncapped hire has no total.
+                     lcApplyShapeMode() also drops `required` — a hidden required input makes the browser
+                     refuse to submit the form and it cannot focus the field to say why. -->
+                <div class="apx-q-box" id="lcAmountRow">
+                    <label class="apx-q" for="lcAmount" id="lcAmountLabel">What is the total agreed price?</label>
+                    <div class="apx-money"><span aria-hidden="true">₱</span><input type="text" inputmode="decimal" id="lcAmount" required placeholder="0" autocomplete="off" oninput="fmtBudgetInput(this)"></div>
+                    <p class="apx-err" data-err="amount" style="display:none;">Type the total price you agreed on.</p>
+                    <p class="apx-help" id="lcAmountHint">Every payment for this job counts down from this price.</p>
+                </div>
+                <div class="apx-q-box" id="lcDailyNote" style="display:none;">
+                    <div class="lcx-day">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 7.8v.1"/></svg>
+                        <div><b>No price to type here</b><p><span id="lcDailyCard">The worker’s card</span> will show how much you have paid so far. Pay this job on its own, not together with fixed-price jobs.</p></div>
+                    </div>
+                </div>
+
+                <!-- Linked Labor (0113): Edit only. The server asks for it once the contract is signed or paid. -->
+                <div class="apx-q-box" id="lcReasonGroup" style="display:none;">
+                    <label class="apx-q" for="lcReason">Why are you changing it? <small id="lcReasonLabel">Optional.</small></label>
+                    <input type="text" class="apx-in" id="lcReason" maxlength="500" placeholder="e.g. Added the rear wall" autocomplete="off">
+                    <p class="apx-err" data-err="reason" style="display:none;">Write why you are changing it.</p>
+                </div>
+
+                <div class="apx-div"></div>
+
+                <div class="apx-q-box" id="lcAgreementRow">
+                    <h3 class="apx-q">Anything to keep with it? <small>Optional. You can add these later.</small></h3>
+                    <input type="file" id="lcAgrPdfInput" accept="application/pdf,.pdf" onchange="lcAgrPdfPick(this)" style="display:none;">
+                    <div class="apx-keep">
+                        <button type="button" id="lcxFile" data-act="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 15l2 2 4-4"/></svg><span><b id="lcAgreementLabel">Signed agreement</b><small id="lcAgrPdfName">Add the signed PDF</small></span></button>
+                        <button type="button" id="lcxNote" data-act="note" aria-expanded="false" aria-controls="lcNotes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span><b>Write a note</b><small>Anything to remember</small></span></button>
+                    </div>
+                    <div class="lcx-file">
+                        <a class="apx-link" id="lcAgrPdfLink" href="#" target="_blank" rel="noopener" style="display:none;">Open the signed copy</a>
+                        <button type="button" class="apx-link" id="lcAgrPdfRemoveBtn" onclick="lcAgrPdfRemove()" style="display:none;">Remove the signed copy</button>
+                    </div>
+                    <textarea class="apx-in" id="lcNotes" rows="2" aria-label="Note" placeholder="Type the note here" style="display:none;"></textarea>
+                </div>
+
+                <!-- Linked Labor (0113): the main owner's optional WorkMate account, New labor contract
+                     only (an existing contract links from its card). Hidden for staff and Out Source;
+                     the server checks it anyway. Never picked from the typed name. -->
+                <div class="apx-q-box" id="lcAccountGroup" style="display:none;">
+                    <label class="apx-q" for="lcAccount">Show it on their WorkMate app? <small>Optional. Only the main owner sees this.</small></label>
+                    <select class="apx-in" id="lcAccount" onchange="LinkedLabor.onFormAccountChange()"><option value="">No, keep it in the office only</option></select>
+                    <div class="apx-warn" id="lcAccountNote" style="display:none;"></div>
                 </div>
             </div>
 
-            <div class="exp-modal-footer">
-                <button type="button" class="exp-btn exp-btn-secondary" onclick="closeExpModal('laborContractModal')">Cancel</button>
-                <button type="submit" id="lcSaveBtn" class="exp-btn exp-btn-primary" data-label="Save Contract">Save Contract</button>
-            </div>
+            <!-- right: the agreement so far (js/labor-contract-ui.js) and Save -->
+            <aside class="apx-side" aria-label="The agreement so far">
+                <div class="apx-side-scroll">
+                    <div class="apx-slip">
+                        <div class="apx-slip-top">
+                            <p class="apx-slip-lead">Your agreement with</p>
+                            <p class="apx-slip-name" id="lcxName">Worker’s name</p>
+                            <p class="apx-slip-amt" id="lcxBig">₱0.00</p>
+                            <p class="lcx-small" id="lcxSmall">Total agreed price</p>
+                        </div>
+                        <div class="apx-slip-body">
+                            <div class="lcx-jobs" id="lcxJobs"></div>
+                            <dl id="lcxRows"></dl>
+                            <div class="lcx-sign">
+                                <div><b id="lcAgrWorkerName">Worker’s name</b><small id="lcxWho">Worker</small></div>
+                                <div><b id="lcAgrCompanyName">DAC’s Building Design Services</b><small>Company</small></div>
+                            </div>
+                            <p class="lcx-signed" id="lcxSigned">No signed copy yet</p>
+                        </div>
+                    </div>
+                    <div class="apx-ready">
+                        <h3 id="lcxReady">Ready to save</h3>
+                        <ul id="lcxChecks"></ul>
+                    </div>
+                </div>
+                <div class="apx-side-ft">
+                    <button type="submit" id="lcSaveBtn" class="apx-save" data-label="Save contract">Save contract</button>
+                    <button type="button" class="apx-cancel" onclick="closeExpModal('laborContractModal')">Cancel</button>
+                </div>
+            </aside>
         </form>
     </div>
 </div>
@@ -5905,25 +5986,27 @@
 <!-- ?v= is a cache-buster, same convention as expenses-module.js below. Bump
      it whenever a change to this file must reach an already-open browser —
      admin.js carries PRIMARY_NAV, so a stale copy silently hides new tabs. -->
-<script src="js/admin.js?v=20261225a"></script>
-<script src="js/print-utils.js?v=20261224a"></script>
+<script src="js/year-view.js?v=20261228b"></script>
+<script src="js/admin.js?v=20261228b"></script>
+<script src="js/print-utils.js?v=20261229b"></script>
 <script src="js/receipt-storage.js?v=20261220a"></script>
 <script src="js/expense-split-rows.js?v=20261028a"></script>
 <script src="js/expense-pending-save.js?v=20261031a"></script>
-<script src="js/linked-labor.js?v=20261117a"></script>
+<script src="js/linked-labor.js?v=20261226a"></script>
 <script src="js/petty-cash-pick.js?v=20261126a"></script>
-<script src="js/expenses-module.js?v=20261224d"></script>
+<script src="js/expenses-module.js?v=20261228b"></script>
 <script src="js/add-expense-ui.js?v=20261215e"></script>
-<script src="js/add-payroll-ui.js?v=20261224d"></script>
-<script src="js/overhead-module.js?v=20261224a"></script>
-<script src="js/pc-expense-reports.js?v=20261204a"></script>
-<script src="js/reimbursement-module.js?v=20261222a"></script>
+<script src="js/add-payroll-ui.js?v=20261228b"></script>
+<script src="js/labor-contract-ui.js?v=20261226b"></script>
+<script src="js/overhead-module.js?v=20261228b"></script>
+<script src="js/pc-expense-reports.js?v=20261228b"></script>
+<script src="js/reimbursement-module.js?v=20261228b"></script>
 <script src="js/construction-module.js?v=20261225a"></script>
-<script src="js/boq-module.js?v=20261224a"></script>
-<script src="js/quotation-module.js?v=20261222a"></script>
+<script src="js/boq-module.js?v=20261228b"></script>
+<script src="js/quotation-module.js?v=20261228b"></script>
 <!-- Phone alerts (0147): the only caller of al_*; before every screen that shows a part of it. -->
 <script src="js/phone-alerts.js?v=20261224a"></script>
-<script src="js/attendance-admin.js?v=20261224a"></script>
+<script src="js/attendance-admin.js?v=20261228b"></script>
 <script src="js/app-updates-admin.js?v=20261116c"></script>
 <!-- The shared split-view frame + NavCounts; before every screen that uses it. -->
 <script src="js/split-view.js?v=20261223a"></script>
@@ -5931,7 +6014,7 @@
 <script src="js/weekly-report-print.js?v=20261224a"></script>
 <!-- The Morning progress report card (0149): the only caller of mp_*. -->
 <script src="js/morning-report-admin.js?v=20261224a"></script>
-<script src="js/weekly-report-admin.js?v=20261224a"></script>
+<script src="js/weekly-report-admin.js?v=20261228b"></script>
 <script src="js/requests-admin-core.js?v=20261214a"></script>
 <script src="js/requests-admin-queue.js?v=20261223a"></script>
 <script src="js/requests-admin-detail.js?v=20261214a"></script>
@@ -5946,9 +6029,9 @@
 <script src="js/purchasing-admin-core.js?v=20261217a"></script>
 <script src="js/purchasing-admin-list.js?v=20261129a"></script>
 <script src="js/purchasing-admin-record.js?v=20261210b"></script>
-<script src="js/purchasing-admin-purchases.js?v=20261210c"></script>
+<script src="js/purchasing-admin-purchases.js?v=20261228b"></script>
 <script src="js/purchasing-admin-pay.js?v=20261210b"></script>
-<script src="js/purchasing-admin-cash.js?v=20261217d"></script>
+<script src="js/purchasing-admin-cash.js?v=20261228b"></script>
 <!-- Petty cash Download PDF (9 Dec 2026; since 17 Dec voided entries left out, balance section = the summary card lines). After purchasing-admin-cash.js, whose Daily report has the button. Calls nothing on the server. -->
 <script src="js/petty-cash-pdf.js?v=20261217c"></script>
 <script src="js/stock-admin.js?v=20261116b"></script>
@@ -5961,40 +6044,43 @@
 <script src="js/site-report-core.js?v=20261224a"></script>
 <script src="js/site-report-data.js?v=20261208d"></script>
 <script src="js/site-report-phone.js?v=20261224a"></script>
-<script src="js/daily-reports-admin.js?v=20261224a"></script>
+<script src="js/daily-reports-admin.js?v=20261228b"></script>
 <script src="js/workplan-admin-core.js?v=20261116b"></script>
 <script src="js/workplan-admin-form.js?v=20261014a"></script>
 <script src="js/workplan-admin-board.js?v=20261116b"></script>
 <script src="js/workplan-admin-task.js?v=20261116b"></script>
 <script src="js/workplan-admin-meetings.js?v=20261116b"></script>
 <script src="js/quotation-print.js"></script>
-<script src="js/user-navigator.js?v=20261223a"></script>
+<script src="js/company-branch.js?v=20261229b"></script>
+<script src="js/user-navigator.js?v=20261229b"></script>
 <script src="js/client-accounts.js"></script>
 <script src="js/payment-qr.js"></script>
 <script src="js/invoice-module.js?v=20261225a"></script>
-<script src="js/labor-invoice-module.js?v=20261224a"></script>
+<script src="js/labor-invoice-module.js?v=20261229b"></script>
 <script src="js/billing-receipts.js?v=20261220f"></script>
 <!-- PM Billing Request + Acknowledgement Receipts (0116). After billing-receipts.js, whose page and dialogs it reuses. -->
 <script src="js/pm-billing-docs.js?v=20261219b"></script>
 <script src="js/pm-sharing.js?v=20261031a"></script>
 <script src="js/dacs-loader.js?v=20261211a"></script>
-<script src="js/pm-admin.js?v=20261224a"></script>
-<script src="js/pm-report-print.js?v=20260915a"></script>
+<script src="js/pm-admin.js?v=20261229b"></script>
+<script src="js/pm-report-print.js?v=20261229b"></script>
 <script src="js/expense-inbox.js"></script>
 <script src="js/push-notify.js?v=20261223a"></script>
 <!-- Warranty Fund loads BEFORE the closeout module: termination-requests.js
      reads window.WF_CONST and calls window.wfRecordCloseout(). Both are
      resolved lazily, so this order is for clarity rather than correctness —
      the closeout still works if this file is missing. -->
-<script src="js/warranty-fund.js?v=20261222a"></script>
-<script src="js/termination-requests.js?v=20260803f"></script>
-<script src="js/pm-sharing-dashboard.js?v=20261220b"></script>
+<script src="js/warranty-fund.js?v=20261229b"></script>
+<script src="js/termination-requests.js?v=20261229b"></script>
+<script src="js/pm-sharing-dashboard.js?v=20261229b"></script>
+<!-- Profit Sharing groups (0151): the Groups tab. After the dashboard, whose figures it shows. -->
+<script src="js/pm-sharing-groups.js?v=20261228b"></script>
 <!-- PM sharing personal items (0110). After pm-sharing.js and receipt-storage.js. -->
 <script src="js/pm-sharing-items.js?v=20261031a"></script>
 <!-- Worker Cash Advances (0100). After pm-admin.js: the screen borrows its
      _pmNamesSimilar / _pmLaborNameGroups name helpers. -->
 <script src="js/cash-advance.js?v=20261020a"></script>
-<script src="js/cash-advance-admin.js?v=20261020a"></script>
+<script src="js/cash-advance-admin.js?v=20261228b"></script>
 <script src="js/cash-advance-forms.js?v=20261020a"></script>
 <script src="js/error-log.js"></script>
 <script src="js/ai-summary.js?v=20261114b"></script>
@@ -6024,10 +6110,23 @@
     <div class="pm-modal-body">
       <input type="hidden" id="pmProjectId">
 
-      <div class="pm-form-section pm-form-section-first">Client &amp; Project</div>
+      <!-- Company branch (0152, js/company-branch.js): our own job, costs only. Owner accounts
+           only: taken off the page for staff. The class is-branch on #pmProjectModal hides every
+           [data-pm-client-only] part below; what is typed in them stays where it is. -->
+      <div class="pm-branch-row" id="pmBranchRow">
+        <label class="pm-branch-label">
+          <input type="checkbox" role="switch" id="pmProjectIsBranch" onchange="pmFormBranchChanged()">
+          <span class="pm-branch-track" aria-hidden="true"></span>
+          <span class="pm-branch-text"><b>Company branch</b>
+            <span>Our own branch. Costs only: no client billing, no budget and no profit sharing.</span></span>
+        </label>
+        <div class="pm-branch-locked" id="pmBranchLocked" hidden>Reopen this job first to change this.</div>
+      </div>
+
+      <div class="pm-form-section pm-form-section-first"><span data-pm-client-only>Client &amp; Project</span><span data-pm-branch-only>Branch &amp; Project</span></div>
       <div class="pm-form-row pm-two-col">
         <div class="pm-form-group">
-          <label class="pm-field-label">Client Name <span class="pm-req">*</span></label>
+          <label class="pm-field-label" for="pmProjectClientName"><span id="pmProjectNameLabel">Client Name</span> <span class="pm-req">*</span></label>
           <input type="text" id="pmProjectClientName" class="pm-input" placeholder="e.g. Juan dela Cruz">
           <div class="pm-field-err" id="err-pmProjectClientName"></div>
         </div>
@@ -6037,7 +6136,7 @@
           <div class="pm-field-err" id="err-pmProjectName"></div>
         </div>
       </div>
-      <div class="pm-form-group">
+      <div class="pm-form-group" data-pm-client-only>
         <label class="pm-field-label">Client Email <span style="color:#9ca3af;font-weight:400;">(used to link with client app)</span></label>
         <input type="email" id="pmProjectEmail" class="pm-input" placeholder="client@email.com">
       </div>
@@ -6057,7 +6156,7 @@
         <div class="pm-form-group">
           <label class="pm-field-label">Status</label>
           <select id="pmProjectStatus" class="pm-select">
-            <option value="pending_agreement">Pending Agreement</option>
+            <option value="pending_agreement" id="pmProjectStatusPending">Pending Agreement</option>
             <option value="ready">Ready to Start</option>
             <option value="active">Active</option>
             <option value="on-hold">On Hold</option>
@@ -6080,6 +6179,8 @@
         </div>
       </div>
 
+      <!-- Billing, sharing and the client's terms: client jobs only -->
+      <div data-pm-client-only>
       <div class="pm-form-section">Billing</div>
       <div class="pm-form-group">
         <label class="pm-field-label">Project Budget <span style="color:#9ca3af;font-weight:400;">(₱)</span></label>
@@ -6139,6 +6240,7 @@
         </div>
         <div style="font-size:11.5px;color:#9ca3af;margin-top:6px;">If a PDF is attached, the client must open it before they can sign. If left blank, the text above is used.</div>
       </div>
+      </div><!-- /client jobs only -->
     </div>
     <div class="pm-modal-footer">
       <button class="pm-btn pm-btn-secondary" onclick="pmCloseModal('pmProjectModal')">Cancel</button>
@@ -6236,127 +6338,127 @@
 </div>
 
 <!-- Add/Edit Milestone Modal -->
-<!-- Labor Contract (pakyaw / in-house) — Project Management -->
-<div id="pmLaborContractModal" class="pm-modal-overlay" onclick="if(event.target===this)pmCloseModal('pmLaborContractModal')" style="display:none;">
-  <div class="pm-modal-box">
-    <div class="pm-modal-header">
-      <h3 id="pmLcModalTitle">New Labor Contract</h3>
-      <button class="pm-modal-close" aria-label="Close" onclick="pmCloseModal('pmLaborContractModal')"><i data-lucide="x"></i></button>
-    </div>
-    <form onsubmit="pmLcSave(event)">
-      <div class="pm-modal-body pm-lc-form">
-        <input type="hidden" id="pmLcId">
+<!-- Labor Contract (pakyaw / in-house) — Project Management. The same look as Project Control's
+     #laborContractModal (the .apx and .lcx styles there), drawn by js/labor-contract-ui.js; pmLcSave reads the fields.
+     Like that one, a click outside does not close it: dragging over typed text used to throw the form away. -->
+<div id="pmLaborContractModal" class="exp-modal apx lcx" style="display:none;">
+  <div class="exp-modal-box apx-box" role="dialog" aria-modal="true" aria-labelledby="pmLcModalTitle">
+    <form id="pmLaborContractForm" onsubmit="pmLcSave(event)">
+      <input type="hidden" id="pmLcId">
+      <div class="apx-hd">
+        <div class="apx-hd-txt">
+          <h2 class="apx-title" id="pmLcModalTitle">New labor contract</h2>
+          <p class="apx-hd-sub" id="pmLcModalSub">Write down who will do the job and the price you agreed on.</p>
+        </div>
+        <button type="button" class="apx-x" aria-label="Close" onclick="pmCloseModal('pmLaborContractModal')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
 
-        <!-- Step 1 — who's doing the work -->
-        <div class="pm-lc-step">
-          <div class="pm-lc-stepnum">1</div>
-          <div class="pm-lc-stepbody">
-            <div class="pm-lc-stepq">Who’s doing the work?</div>
-            <!-- Contract shape (migration 0062). A LUMPSUM is one capped
-                 agreement covering several works, paid by a single entry stream —
-                 not a third category, just a different shape of the same
-                 contract. Mirrors #laborContractModal in Project Control. -->
-            <div class="lc-shape-group" style="margin-bottom:14px;">
-              <label class="lc-shape"><input type="radio" name="pmLcShape" value="single" checked onchange="pmLcApplyShape()"><span><span class="lc-shape-t">Single job</span><span class="lc-shape-h">One work, one cap — entries tag this job.</span></span></label>
-              <label class="lc-shape"><input type="radio" name="pmLcShape" value="lumpsum" onchange="pmLcApplyShape()"><span><span class="lc-shape-t">Lumpsum</span><span class="lc-shape-h">Many works, ONE cap — pay it once, no splitting.</span></span></label>
-              <label class="lc-shape"><input type="radio" name="pmLcShape" value="daily" onchange="pmLcApplyShape()"><span><span class="lc-shape-t">Daily basis</span><span class="lc-shape-h">No agreed total — paid per day, tagged on its own.</span></span></label>
-            </div>
-            <div class="pm-lc-step2col">
-              <div class="pm-form-group">
-                <label class="pm-field-label">Worker name <span class="pm-req">*</span></label>
-                <input type="text" id="pmLcWorker" class="pm-input" list="pmLcWorkerNames" placeholder="e.g. Aerol" autocomplete="off" oninput="pmLcAgrSyncWorkerName()">
-                <datalist id="pmLcWorkerNames"></datalist>
-              </div>
-              <div class="pm-form-group">
-                <label class="pm-field-label" id="pmLcScopeLabel">The job</label>
-                <input type="text" id="pmLcScope" class="pm-input" placeholder="e.g. Tiling">
-              </div>
-            </div>
-            <!-- Works covered — Lumpsum mode only (pmLcApplyShape).
-                 NAMES ONLY, never amounts: the contract has ONE cap in step 3. -->
-            <div class="lc-works-box" id="pmLcWorksBox" style="display:none;margin-top:14px;">
-              <label class="pm-field-label" style="margin:0 0 6px;display:block;">Works covered <span style="color:#9ca3af;font-weight:400;">(one line per work — these print on the agreement)</span></label>
-              <div id="pmLcWorksList"></div>
-              <button type="button" class="lc-work-add" onclick="pmLcWorksAdd()">＋ Add work</button>
-              <span class="lc-works-count" id="pmLcWorksCount">No works added yet.</span>
-            </div>
+      <!-- left: the questions -->
+      <div class="apx-form">
+        <div class="apx-q-box">
+          <label class="apx-q" for="pmLcWorker">Who are you hiring?</label>
+          <input type="text" class="apx-in" id="pmLcWorker" list="pmLcWorkerNames" placeholder="Full name" autocomplete="off" oninput="pmLcAgrSyncWorkerName()">
+          <datalist id="pmLcWorkerNames"></datalist>
+          <p class="apx-err" data-err="name" style="display:none;">Type the worker’s name.</p>
+          <div class="apx-names" id="pmLcxPeople" style="display:none;"></div>
+        </div>
+
+        <div class="apx-q-box" id="pmLcPayTypeRow">
+          <h3 class="apx-q">Are they from outside, or on your team?</h3>
+          <div class="apx-taps">
+            <label class="apx-pick"><input type="radio" name="pmLcPayType" value="pakyaw" checked><span>Pakyaw <small>hired for this job</small></span></label>
+            <label class="apx-pick"><input type="radio" name="pmLcPayType" value="inhouse"><span>In-house <small>our regular worker</small></span></label>
           </div>
         </div>
 
-        <!-- Step 2 — how are they paid -->
-        <div class="pm-lc-step">
-          <div class="pm-lc-stepnum">2</div>
-          <div class="pm-lc-stepbody">
-            <div class="pm-lc-stepq">How are they paid?</div>
-            <div class="pm-lc-payopts">
-              <label class="pm-lc-payopt"><input type="radio" name="pmLcPayType" value="pakyaw" checked>
-                <span class="pm-lc-payopt-in"><span class="pm-lc-payopt-t">Pakyaw</span><span class="pm-lc-payopt-d">Fixed price, whole job</span></span></label>
-              <label class="pm-lc-payopt"><input type="radio" name="pmLcPayType" value="inhouse">
-                <span class="pm-lc-payopt-in"><span class="pm-lc-payopt-t">In-house</span><span class="pm-lc-payopt-d">Own worker, set limit</span></span></label>
-            </div>
+        <!-- Contract shape (migration 0062). A LUMPSUM is one capped agreement covering several works,
+             paid by a single entry stream — not a third category. -->
+        <div class="apx-q-box">
+          <h3 class="apx-q">What did you agree on?</h3>
+          <div class="apx-cards">
+              <label class="apx-card"><input type="radio" name="pmLcShape" value="single" checked onchange="pmLcApplyShape()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v14H5z"/></svg><span><b>One job, one price</b><small>Example: kitchen tiling</small></span></label>
+              <label class="apx-card"><input type="radio" name="pmLcShape" value="lumpsum" onchange="pmLcApplyShape()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/></svg><span><b>Many jobs, one price</b><small>Lumpsum for several jobs</small></span></label>
+              <label class="apx-card"><input type="radio" name="pmLcShape" value="daily" onchange="pmLcApplyShape()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4"/></svg><span><b>Paid per day</b><small>Pay only the days worked</small></span></label>
           </div>
         </div>
 
-        <!-- Step 3 — agreed total. HIDDEN whole in Daily basis mode
-             (migration 0063): an uncapped hire has no total, and a greyed-out
-             box still reads as a number somebody forgot to fill in. -->
-        <div class="pm-lc-step">
-          <div class="pm-lc-stepnum">3</div>
-          <div class="pm-lc-stepbody">
-            <div id="pmLcAmountStep">
-              <div class="pm-lc-stepq">What’s the agreed total?</div>
-              <div class="pm-lc-amtbox"><span class="pm-lc-peso">₱</span>
-                <!-- Separators while typing, like every other cap field. Uses the
-                     DECIMAL formatter (expenses-module.js) rather than the daily
-                     expenses one: pmLcSave reads this with parseFloat after
-                     stripping commas, so centavos are real here. -->
-                <input type="text" inputmode="decimal" id="pmLcAmount" class="pm-lc-amtinput num" placeholder="0" oninput="fmtBudgetInput(this)"></div>
-              <div id="pmLcAmountHint" style="font-size:11.5px;color:#6b7280;margin-top:6px;"></div>
-              <div class="pm-lc-reassure">
-                <span class="pm-lc-reassure-i">✓</span>
-                <span>As you log labor for this worker, the panel counts down from the agreed total and warns you if you go over.</span>
-              </div>
-            </div>
-            <div id="pmLcDailyNote" class="pm-lc-reassure" style="display:none;">
-              <span class="pm-lc-reassure-i">✓</span>
-              <span>No agreed total. The card shows what this worker has been <b>paid so far</b> instead of counting down, and there is no over-cap warning. A daily job is tagged on its own — it cannot share a payment with capped jobs.</span>
-            </div>
-            <div class="pm-form-group" style="margin-top:14px;">
-              <label class="pm-field-label">Notes (optional)</label>
-              <textarea id="pmLcNotes" class="pm-input" rows="2" placeholder="Additional details…"></textarea>
-            </div>
+        <!-- Many jobs only (pmLcApplyShape). NAMES ONLY, never amounts: the contract has ONE price below. -->
+        <div class="apx-q-box" id="pmLcWorksBox" style="display:none;">
+          <h3 class="apx-q">Which jobs are included? <small>These names print on the agreement.</small></h3>
+          <div id="pmLcWorksList"></div>
+          <button type="button" class="lc-work-add" onclick="pmLcWorksAdd()">+ Add another job</button>
+          <p class="apx-err" data-err="works" style="display:none;">Type at least one job.</p>
+        </div>
 
-            <!-- ── Worker Agreement — upload the signed PDF (same as Project Control) ── -->
-            <div class="pm-form-group" style="margin-top:14px;border:1.5px solid #e5e7eb;border-radius:10px;padding:14px 16px;background:#fafafa;">
-              <label class="pm-field-label" style="margin:0 0 8px;display:block;">Worker Agreement <span style="color:#9ca3af;font-weight:400;">(upload the signed agreement PDF)</span></label>
-              <input type="file" id="pmLcAgrPdfInput" accept="application/pdf,.pdf" onchange="pmLcAgrPdfPick(this)" style="display:none;">
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <button type="button" onclick="document.getElementById('pmLcAgrPdfInput').click()"
-                  style="display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border:1.5px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">
-                  <i data-lucide="upload" style="width:15px;height:15px;"></i> Upload PDF
-                </button>
-                <a id="pmLcAgrPdfLink" href="#" target="_blank" rel="noopener" style="display:none;font-size:12.5px;font-weight:700;color:#7c3aed;text-decoration:none;">View current PDF</a>
-                <span id="pmLcAgrPdfName" style="font-size:12.5px;color:#6b7280;">No PDF attached.</span>
-                <button type="button" id="pmLcAgrPdfRemoveBtn" onclick="pmLcAgrPdfRemove()" style="display:none;font-size:12px;font-weight:600;color:#dc2626;background:none;border:none;cursor:pointer;font-family:inherit;">Remove</button>
-              </div>
-              <div style="display:flex;gap:32px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px dashed #e5e7eb;">
-                <div style="min-width:150px;">
-                  <div id="pmLcAgrWorkerName" style="font-size:13px;font-weight:700;color:#111827;">—</div>
-                  <div style="font-size:10.5px;color:#9ca3af;letter-spacing:.04em;text-transform:uppercase;margin-top:2px;">Worker (printed name)</div>
-                </div>
-                <div style="min-width:150px;">
-                  <div id="pmLcAgrCompanyName" style="font-size:13px;font-weight:700;color:#111827;">DAC's Building &amp; Design Services</div>
-                  <div style="font-size:10.5px;color:#9ca3af;letter-spacing:.04em;text-transform:uppercase;margin-top:2px;">Company</div>
-                </div>
-              </div>
-            </div>
+        <div class="apx-q-box">
+          <label class="apx-q" for="pmLcScope"><span id="pmLcScopeLabel">What is the job?</span> <small id="pmLcScopeHint"></small></label>
+          <input type="text" class="apx-in" id="pmLcScope" autocomplete="off">
+          <p class="apx-err" data-err="job" style="display:none;">Type the job.</p>
+        </div>
+
+        <!-- Hidden whole when paid per day (migration 0063): there is no total, and a greyed box still reads
+             as a number somebody forgot to fill in. pmLcSave then saves 0, whatever the box still holds.
+             The DECIMAL formatter: pmLcSave reads this with parseFloat after stripping commas. -->
+        <div class="apx-q-box" id="pmLcAmountStep">
+          <label class="apx-q" for="pmLcAmount" id="pmLcAmountLabel">What is the total agreed price?</label>
+          <div class="apx-money"><span aria-hidden="true">₱</span><input type="text" inputmode="decimal" id="pmLcAmount" placeholder="0" autocomplete="off" oninput="fmtBudgetInput(this)"></div>
+          <p class="apx-err" data-err="amount" style="display:none;">Type the total price you agreed on.</p>
+          <p class="apx-help" id="pmLcAmountHint">Every payment for this job counts down from this price.</p>
+        </div>
+        <div class="apx-q-box" id="pmLcDailyNote" style="display:none;">
+          <div class="lcx-day">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 7.8v.1"/></svg>
+            <div><b>No price to type here</b><p>The worker’s card will show how much you have paid so far. Pay this job on its own, not together with fixed-price jobs.</p></div>
           </div>
+        </div>
+
+        <div class="apx-div"></div>
+
+        <div class="apx-q-box">
+          <h3 class="apx-q">Anything to keep with it? <small>Optional. You can add these later.</small></h3>
+          <input type="file" id="pmLcAgrPdfInput" accept="application/pdf,.pdf" onchange="pmLcAgrPdfPick(this)" style="display:none;">
+          <div class="apx-keep">
+            <button type="button" id="pmLcxFile" data-act="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 15l2 2 4-4"/></svg><span><b>Signed agreement</b><small id="pmLcAgrPdfName">Add the signed PDF</small></span></button>
+            <button type="button" id="pmLcxNote" data-act="note" aria-expanded="false" aria-controls="pmLcNotes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span><b>Write a note</b><small>Anything to remember</small></span></button>
+          </div>
+          <div class="lcx-file">
+            <a class="apx-link" id="pmLcAgrPdfLink" href="#" target="_blank" rel="noopener" style="display:none;">Open the signed copy</a>
+            <button type="button" class="apx-link" id="pmLcAgrPdfRemoveBtn" onclick="pmLcAgrPdfRemove()" style="display:none;">Remove the signed copy</button>
+          </div>
+          <textarea class="apx-in" id="pmLcNotes" rows="2" aria-label="Note" placeholder="Type the note here" style="display:none;"></textarea>
         </div>
       </div>
-      <div class="pm-modal-footer">
-        <button type="button" class="pm-btn pm-btn-secondary" onclick="pmCloseModal('pmLaborContractModal')">Cancel</button>
-        <button type="submit" class="pm-btn pm-btn-primary">Save job</button>
-      </div>
+
+      <!-- right: the agreement so far (js/labor-contract-ui.js) and Save -->
+      <aside class="apx-side" aria-label="The agreement so far">
+        <div class="apx-side-scroll">
+          <div class="apx-slip">
+            <div class="apx-slip-top">
+              <p class="apx-slip-lead">Your agreement with</p>
+              <p class="apx-slip-name" id="pmLcxName"></p>
+              <p class="apx-slip-amt" id="pmLcxBig">₱0.00</p>
+              <p class="lcx-small" id="pmLcxSmall"></p>
+            </div>
+            <div class="apx-slip-body">
+              <div class="lcx-jobs" id="pmLcxJobs"></div>
+              <dl id="pmLcxRows"></dl>
+              <div class="lcx-sign">
+                <div><b id="pmLcAgrWorkerName"></b><small id="pmLcxWho"></small></div>
+                <div><b id="pmLcAgrCompanyName">DAC’s Building Design Services</b><small>Company</small></div>
+              </div>
+              <p class="lcx-signed" id="pmLcxSigned">No signed copy yet</p>
+            </div>
+          </div>
+          <div class="apx-ready">
+            <h3 id="pmLcxReady">Ready to save</h3>
+            <ul id="pmLcxChecks"></ul>
+          </div>
+        </div>
+        <div class="apx-side-ft">
+          <button type="submit" id="pmLcSaveBtn" class="apx-save" data-label="Save contract">Save contract</button>
+          <button type="button" class="apx-cancel" onclick="pmCloseModal('pmLaborContractModal')">Cancel</button>
+        </div>
+      </aside>
     </form>
   </div>
 </div>
@@ -6383,130 +6485,119 @@
   </div>
 </div>
 
-<!-- Out Source Contract create/edit -->
-<div id="pmOutsourceContractModal" class="pm-modal-overlay" onclick="if(event.target===this)pmCloseModal('pmOutsourceContractModal')" style="display:none;">
-  <div class="pm-modal-box">
-    <div class="pm-modal-header">
-      <h3 id="pmOcModalTitle">New Out Source Contract</h3>
-      <button class="pm-modal-close" aria-label="Close" onclick="pmCloseModal('pmOutsourceContractModal')"><i data-lucide="x"></i></button>
-    </div>
-    <form onsubmit="pmOcSave(event)">
-      <div class="pm-modal-body pm-lc-form">
-        <input type="hidden" id="pmOcId">
+<!-- Out Source Contract create/edit — the vendor twin of #pmLaborContractModal; pmOcSave reads the fields. -->
+<div id="pmOutsourceContractModal" class="exp-modal apx lcx lc-modal-outsource" style="display:none;">
+  <div class="exp-modal-box apx-box" role="dialog" aria-modal="true" aria-labelledby="pmOcModalTitle">
+    <form id="pmOutsourceContractForm" onsubmit="pmOcSave(event)">
+      <input type="hidden" id="pmOcId">
+      <div class="apx-hd">
+        <div class="apx-hd-txt">
+          <h2 class="apx-title" id="pmOcModalTitle">New Out Source contract</h2>
+          <p class="apx-hd-sub" id="pmOcModalSub">Write down who will do the job and the price you agreed on.</p>
+        </div>
+        <button type="button" class="apx-x" aria-label="Close" onclick="pmCloseModal('pmOutsourceContractModal')"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
 
-        <!-- Step 1 — who's doing the work -->
-        <div class="pm-lc-step">
-          <div class="pm-lc-stepnum">1</div>
-          <div class="pm-lc-stepbody">
-            <div class="pm-lc-stepq">Who’s doing the work?</div>
-            <div class="pm-lc-step2col">
-              <div class="pm-form-group">
-                <label class="pm-field-label">Vendor / crew <span class="pm-req">*</span></label>
-                <input type="text" id="pmOcWorker" class="pm-input" list="pmOcWorkerNames" placeholder="e.g. Aluminum Supplier Co." autocomplete="off" oninput="pmOcAgrSyncVendorName()">
-                <datalist id="pmOcWorkerNames"></datalist>
-              </div>
-              <div class="pm-form-group">
-                <label class="pm-field-label">The job</label>
-                <input type="text" id="pmOcScope" class="pm-input" placeholder="e.g. Windows supply &amp; install">
-              </div>
-            </div>
+      <!-- left: the questions -->
+      <div class="apx-form">
+        <div class="apx-q-box">
+          <label class="apx-q" for="pmOcWorker">Which company or crew are you hiring?</label>
+          <input type="text" class="apx-in" id="pmOcWorker" list="pmOcWorkerNames" placeholder="e.g. Aluminum Supplier Co." autocomplete="off" oninput="pmOcAgrSyncVendorName()">
+          <datalist id="pmOcWorkerNames"></datalist>
+          <p class="apx-err" data-err="name" style="display:none;">Type the company or crew name.</p>
+          <div class="apx-names" id="pmOcxPeople" style="display:none;"></div>
+        </div>
+
+        <div class="apx-q-box" id="pmOcPayTypeRow">
+          <h3 class="apx-q">Are they from outside, or on your team?</h3>
+          <div class="apx-taps">
+            <label class="apx-pick"><input type="radio" name="pmOcPayType" value="pakyaw" checked><span>Pakyaw <small>hired for this job</small></span></label>
+            <label class="apx-pick"><input type="radio" name="pmOcPayType" value="inhouse"><span>In-house <small>our regular crew</small></span></label>
           </div>
         </div>
 
-        <!-- Step 2 — how are they paid -->
-        <div class="pm-lc-step">
-          <div class="pm-lc-stepnum">2</div>
-          <div class="pm-lc-stepbody">
-            <div class="pm-lc-stepq">How are they paid?</div>
-            <div class="pm-lc-payopts">
-              <label class="pm-lc-payopt"><input type="radio" name="pmOcPayType" value="pakyaw" checked>
-                <span class="pm-lc-payopt-in"><span class="pm-lc-payopt-t">Pakyaw</span><span class="pm-lc-payopt-d">Fixed price, whole job</span></span></label>
-              <label class="pm-lc-payopt"><input type="radio" name="pmOcPayType" value="inhouse">
-                <span class="pm-lc-payopt-in"><span class="pm-lc-payopt-t">In-house</span><span class="pm-lc-payopt-d">Own vendor, set limit</span></span></label>
-            </div>
+        <!-- Contract shape (migration 0063). LUMPSUM is deliberately absent: an Out Source lumpsum is only
+             ever made by merging existing jobs (pmOpenMerge), never typed from scratch. Editing a merged
+             one shows "One total price" and leaves its `works` untouched. -->
+        <div class="apx-q-box">
+          <h3 class="apx-q">What did you agree on?</h3>
+          <div class="apx-cards lcx-cards2">
+              <label class="apx-card"><input type="radio" name="pmOcShape" value="fixed" checked onchange="pmOcApplyShape()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 5h14v14H5z"/></svg><span><b>One total price</b><small>Payments count down from it</small></span></label>
+              <label class="apx-card"><input type="radio" name="pmOcShape" value="daily" onchange="pmOcApplyShape()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16v14H4zM4 10.5h16M8 3v4M16 3v4"/></svg><span><b>Paid per day</b><small>Pay only the days worked</small></span></label>
           </div>
         </div>
 
-        <!-- Step 3 — how the price is set -->
-        <div class="pm-lc-step">
-          <div class="pm-lc-stepnum">3</div>
-          <div class="pm-lc-stepbody">
-            <div class="pm-lc-stepq">How is the price set?</div>
-            <!-- Contract shape (migration 0063). The same Daily basis the two
-                 labor modals offer — a vendor hired by the DAY (own crew, own
-                 pace) has no total agreed up front, and forcing one meant
-                 inventing a cap then raising it every time it was hit.
-                 LUMPSUM is deliberately absent here: an Out Source lumpsum is
-                 only ever created by merging existing jobs (pmOpenMerge), never
-                 typed from scratch, so this modal offers the two shapes it can
-                 actually create. Editing a merged lumpsum shows "Agreed total"
-                 and leaves its `works` untouched. -->
-            <div class="lc-shape-group" style="margin-bottom:15px;">
-              <label class="lc-shape"><input type="radio" name="pmOcShape" value="fixed" checked onchange="pmOcApplyShape()"><span><span class="lc-shape-t">Agreed total</span><span class="lc-shape-h">One fixed price — entries count down from it.</span></span></label>
-              <label class="lc-shape"><input type="radio" name="pmOcShape" value="daily" onchange="pmOcApplyShape()"><span><span class="lc-shape-t">Daily basis</span><span class="lc-shape-h">No agreed total — billed per day, tagged on its own.</span></span></label>
-            </div>
-            <!-- Hidden whole in Daily basis mode: an uncapped vendor has no
-                 total, and a greyed box still reads as a number someone forgot
-                 to fill in. pmOcSave forces the cap to 0 rather than reading
-                 whatever this still holds. -->
-            <div id="pmOcAmountStep">
-              <div class="pm-lc-amtbox"><span class="pm-lc-peso">₱</span>
-                <!-- Same decimal formatter as pmLcAmount; pmOcSave parses this
-                     with parseFloat after stripping commas. -->
-                <input type="text" inputmode="decimal" id="pmOcAmount" class="pm-lc-amtinput num" placeholder="0" oninput="fmtBudgetInput(this)"></div>
-              <div class="pm-lc-reassure">
-                <span class="pm-lc-reassure-i">✓</span>
-                <span>As you log Out Source for this vendor, the panel counts down from the agreed total and warns you if you go over.</span>
-              </div>
-            </div>
-            <div id="pmOcDailyNote" style="display:none;">
-              <div style="border:1.5px solid #d8ebe1;background:#f4f9f6;border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.6;color:#374151;">
-                <b>No agreed total.</b> The vendor card shows what this vendor has been
-                <b>paid so far</b> instead of counting down, and there is no over-cap warning.
-                Log the Out Source entries per day as usual and tag them to this job.
-              </div>
-            </div>
-            <div class="pm-form-group" style="margin-top:14px;">
-              <label class="pm-field-label">Notes (optional)</label>
-              <textarea id="pmOcNotes" class="pm-input" rows="2" placeholder="Additional details…"></textarea>
-            </div>
+        <div class="apx-q-box">
+          <label class="apx-q" for="pmOcScope"><span id="pmOcScopeLabel">What is the job?</span> <small id="pmOcScopeHint"></small></label>
+          <input type="text" class="apx-in" id="pmOcScope" autocomplete="off">
+          <p class="apx-err" data-err="job" style="display:none;">Type the job.</p>
+        </div>
 
-            <!-- ── Out Source Agreement — upload the signed PDF ──
-                 The vendor twin of the labor modal's block above. A vendor signs
-                 the Out Source agreement, NOT the employee manual, and the signed
-                 copy is stored under outsourceAgreements/ rather than
-                 workerAgreements/ so a subcontract is never filed as an employee
-                 record. Same DB columns (labor_contracts.agreement_*). -->
-            <div class="pm-form-group" style="margin-top:14px;border:1.5px solid #e5e7eb;border-radius:10px;padding:14px 16px;background:#fafafa;">
-              <label class="pm-field-label" style="margin:0 0 8px;display:block;">Out Source Agreement <span style="color:#9ca3af;font-weight:400;">(upload the signed agreement PDF)</span></label>
-              <input type="file" id="pmOcAgrPdfInput" accept="application/pdf,.pdf" onchange="pmOcAgrPdfPick(this)" style="display:none;">
-              <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                <button type="button" onclick="document.getElementById('pmOcAgrPdfInput').click()"
-                  style="display:inline-flex;align-items:center;gap:7px;padding:9px 16px;border:1.5px solid #d1d5db;border-radius:8px;background:#fff;color:#374151;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">
-                  <i data-lucide="upload" style="width:15px;height:15px;"></i> Upload PDF
-                </button>
-                <a id="pmOcAgrPdfLink" href="#" target="_blank" rel="noopener" style="display:none;font-size:12.5px;font-weight:700;color:#7c3aed;text-decoration:none;">View current PDF</a>
-                <span id="pmOcAgrPdfName" style="font-size:12.5px;color:#6b7280;">No PDF attached.</span>
-                <button type="button" id="pmOcAgrPdfRemoveBtn" onclick="pmOcAgrPdfRemove()" style="display:none;font-size:12px;font-weight:600;color:#dc2626;background:none;border:none;cursor:pointer;font-family:inherit;">Remove</button>
-              </div>
-              <div style="display:flex;gap:32px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px dashed #e5e7eb;">
-                <div style="min-width:150px;">
-                  <div id="pmOcAgrWorkerName" style="font-size:13px;font-weight:700;color:#111827;">—</div>
-                  <div style="font-size:10.5px;color:#9ca3af;letter-spacing:.04em;text-transform:uppercase;margin-top:2px;">Vendor (printed name)</div>
-                </div>
-                <div style="min-width:150px;">
-                  <div style="font-size:13px;font-weight:700;color:#111827;">DAC's Building &amp; Design Services</div>
-                  <div style="font-size:10.5px;color:#9ca3af;letter-spacing:.04em;text-transform:uppercase;margin-top:2px;">Company</div>
-                </div>
-              </div>
-            </div>
+        <!-- Hidden whole when paid per day (migration 0063): there is no total, and a greyed box still reads
+             as a number somebody forgot to fill in. pmOcSave then saves 0, whatever the box still holds.
+             The DECIMAL formatter: pmOcSave reads this with parseFloat after stripping commas. -->
+        <div class="apx-q-box" id="pmOcAmountStep">
+          <label class="apx-q" for="pmOcAmount" id="pmOcAmountLabel">What is the total agreed price?</label>
+          <div class="apx-money"><span aria-hidden="true">₱</span><input type="text" inputmode="decimal" id="pmOcAmount" placeholder="0" autocomplete="off" oninput="fmtBudgetInput(this)"></div>
+          <p class="apx-err" data-err="amount" style="display:none;">Type the total price you agreed on.</p>
+          <p class="apx-help" id="pmOcAmountHint">Every payment for this job counts down from this price.</p>
+        </div>
+        <div class="apx-q-box" id="pmOcDailyNote" style="display:none;">
+          <div class="lcx-day">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 7.8v.1"/></svg>
+            <div><b>No price to type here</b><p>The company’s card will show how much you have paid so far. Record each payment in Daily Expenses and pick this job there.</p></div>
           </div>
+        </div>
+
+        <div class="apx-div"></div>
+
+        <!-- A vendor signs the Out Source agreement, NOT the employee manual: the signed copy is stored under
+             outsourceAgreements/, never workerAgreements/. -->
+        <div class="apx-q-box">
+          <h3 class="apx-q">Anything to keep with it? <small>Optional. You can add these later.</small></h3>
+          <input type="file" id="pmOcAgrPdfInput" accept="application/pdf,.pdf" onchange="pmOcAgrPdfPick(this)" style="display:none;">
+          <div class="apx-keep">
+            <button type="button" id="pmOcxFile" data-act="file"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H6v18h12V7zM14 3v4h4M9 15l2 2 4-4"/></svg><span><b>Signed Out Source agreement</b><small id="pmOcAgrPdfName">Add the signed PDF</small></span></button>
+            <button type="button" id="pmOcxNote" data-act="note" aria-expanded="false" aria-controls="pmOcNotes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13 7l4 4"/></svg><span><b>Write a note</b><small>Anything to remember</small></span></button>
+          </div>
+          <div class="lcx-file">
+            <a class="apx-link" id="pmOcAgrPdfLink" href="#" target="_blank" rel="noopener" style="display:none;">Open the signed copy</a>
+            <button type="button" class="apx-link" id="pmOcAgrPdfRemoveBtn" onclick="pmOcAgrPdfRemove()" style="display:none;">Remove the signed copy</button>
+          </div>
+          <textarea class="apx-in" id="pmOcNotes" rows="2" aria-label="Note" placeholder="Type the note here" style="display:none;"></textarea>
         </div>
       </div>
-      <div class="pm-modal-footer">
-        <button type="button" class="pm-btn pm-btn-secondary" onclick="pmCloseModal('pmOutsourceContractModal')">Cancel</button>
-        <button type="submit" class="pm-btn pm-btn-primary">Save job</button>
-      </div>
+
+      <!-- right: the agreement so far (js/labor-contract-ui.js) and Save -->
+      <aside class="apx-side" aria-label="The agreement so far">
+        <div class="apx-side-scroll">
+          <div class="apx-slip">
+            <div class="apx-slip-top">
+              <p class="apx-slip-lead">Your agreement with</p>
+              <p class="apx-slip-name" id="pmOcxName"></p>
+              <p class="apx-slip-amt" id="pmOcxBig">₱0.00</p>
+              <p class="lcx-small" id="pmOcxSmall"></p>
+            </div>
+            <div class="apx-slip-body">
+              <div class="lcx-jobs" id="pmOcxJobs"></div>
+              <dl id="pmOcxRows"></dl>
+              <div class="lcx-sign">
+                <div><b id="pmOcAgrWorkerName"></b><small id="pmOcxWho"></small></div>
+                <div><b>DAC’s Building Design Services</b><small>Company</small></div>
+              </div>
+              <p class="lcx-signed" id="pmOcxSigned">No signed copy yet</p>
+            </div>
+          </div>
+          <div class="apx-ready">
+            <h3 id="pmOcxReady">Ready to save</h3>
+            <ul id="pmOcxChecks"></ul>
+          </div>
+        </div>
+        <div class="apx-side-ft">
+          <button type="submit" id="pmOcSaveBtn" class="apx-save" data-label="Save contract">Save contract</button>
+          <button type="button" class="apx-cancel" onclick="pmCloseModal('pmOutsourceContractModal')">Cancel</button>
+        </div>
+      </aside>
     </form>
   </div>
 </div>
@@ -6940,6 +7031,7 @@
         } catch (e) { /* non-fatal */ }
 
         if (typeof currentView !== 'undefined') currentView = view;
+        if (window.YearView) window.YearView.viewChanged(view);
         document.querySelectorAll('.nav-item').forEach(item => {
             item.classList.remove('active');
             if (item.dataset.view === view) item.classList.add('active');

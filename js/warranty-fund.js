@@ -501,7 +501,8 @@
 
         try {
             const snap = await db.collection('constructionProjects').get();
-            const all = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+            // A company branch has no client money, so nothing is ever set aside from it.
+            const all = window.CompanyBranch.clientJobs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
             const completed = all.filter(p => p.status === 'completed');
 
             if (!completed.length) {
@@ -686,8 +687,24 @@
     // 'void' filters on the stored status; 'within' / 'ended' filter on the
     // derived warranty window, and both exclude voided rows (a record that
     // doesn't count has no meaningful warranty state).
+    // The year switch (js/year-view.js) narrows the two lists only. The fund's money card
+    // always counts everything, and _wfRet / _wfExp stay whole for the reference numbers.
+    function _wfYearRet() {
+        const yv = window.YearView;
+        return yv ? yv.split(_wfRet, r => r.completedAt, r => r.status === 'void' ? r.completedAt
+                                : _wfWindow(r) === WF_WINDOW.ended ? r.releaseDue : null)
+                  : { shown: _wfRet, hidden: [] };
+    }
+    function _wfYearExp() {
+        const yv = window.YearView;
+        return yv ? yv.split(_wfExp, e => e.expenseDate) : { shown: _wfExp, hidden: [] };
+    }
+    function _wfYearNote(s, cols) {
+        const note = window.YearView ? window.YearView.note(s, 'record', 'records') : '';
+        return note ? '<tr><td colspan="' + cols + '">' + note + '</td></tr>' : '';
+    }
     function _wfFilteredRet() {
-        return _wfRet.filter(r => {
+        return _wfYearRet().shown.filter(r => {
             if (_wfStatus === 'void') {
                 if (r.status !== 'void') return false;
             } else if (_wfStatus === 'within' || _wfStatus === 'ended') {
@@ -743,8 +760,8 @@
     }
 
     function _wfRenderTabCounts() {
-        _wfText('wfTabNSet',   String(_wfRet.length));
-        _wfText('wfTabNSpent', String(_wfExp.filter(e => e.status !== 'cancelled').length));
+        _wfText('wfTabNSet',   String(_wfYearRet().shown.length));
+        _wfText('wfTabNSpent', String(_wfYearExp().shown.filter(e => e.status !== 'cancelled').length));
     }
 
     // The money card: what came in, what went out, what's left, as one
@@ -846,15 +863,16 @@
         const body = document.getElementById('wfRegisterBody');
         if (!body) return;
         const rows = _wfFilteredRet();
+        const inYear = _wfYearRet(), noteRow = _wfYearNote(inYear, 4);
 
         if (!rows.length) {
             body.innerHTML = '<tr><td colspan="4" class="wf-empty">'
-                + (_wfRet.length
+                + (inYear.shown.length
                     ? 'Nothing matches what you searched for.'
                     : 'Nothing set aside yet. Finishing a project in Project Closeout adds it '
                       + 'here automatically — for projects you finished earlier, use '
                       + '“Check for new” above.')
-                + '</td></tr>';
+                + '</td></tr>' + noteRow;
             return;
         }
 
@@ -899,22 +917,23 @@
                         : '<button type="button" class="wf-link wf-link-danger" onclick="wfVoid(\'' + id + '\')">Don’t count</button>')
                 + '</td>'
                 + '</tr>';
-        }).join('');
+        }).join('') + noteRow;
     }
 
     function _wfRenderDraws() {
         const body = document.getElementById('wfDrawsBody');
         if (!body) return;
 
-        if (!_wfExp.length) {
+        const inYear = _wfYearExp(), noteRow = _wfYearNote(inYear, 5);
+        if (!inYear.shown.length) {
             body.innerHTML = '<tr><td colspan="5" class="wf-empty">'
                 + 'Nothing spent yet. Use “Record money spent” to log a repair or an expense '
                 + 'paid out of the fund.'
-                + '</td></tr>';
+                + '</td></tr>' + noteRow;
             return;
         }
 
-        body.innerHTML = _wfExp.map(e => {
+        body.innerHTML = inYear.shown.map(e => {
             const id = _wfEsc(e.id);
             const cancelled = e.status === 'cancelled';
             const url = _wfSafeUrl(e.receiptUrl);

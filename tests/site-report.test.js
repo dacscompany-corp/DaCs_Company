@@ -520,9 +520,9 @@ test('E6 init lines, view divs, script tags in order, css link, apple tags', () 
   // The target completion bar (0134, 9 Dec 2026) moved core, the phone screen and the CSS on again,
   // and so did the quick report and the need alerts (0148, 24 Dec 2026), with the office page.
   ok(ADMIN_HTML.includes('js/site-report-data.js?v=20261208d'), 'site-report-data version for 0132');
-  ok(ADMIN_HTML.includes('js/daily-reports-admin.js?v=20261224a'), 'daily-reports-admin version for the need alerts');
+  ok(ADMIN_HTML.includes('js/daily-reports-admin.js?v=20261228b'), 'daily-reports-admin version for the year switch');
   for (const f of ['site-report-core', 'site-report-phone']) ok(ADMIN_HTML.includes('js/' + f + '.js?v=20261224a'), f + ' version for the quick report');
-  ok(ADMIN_HTML.includes('css/site-report.css?v=20261224a'), 'site-report.css version for the quick report');
+  ok(ADMIN_HTML.includes('css/site-report.css?v=20261228c'), 'site-report.css version for the top bar (28 Dec 2026)');
   ok(/<link rel="stylesheet" href="css\/site-report\.css\?v=\d{8}[a-z]">/.test(ADMIN_HTML), 'site-report.css linked with a cache-bust');
   ok(ADMIN_HTML.includes('<link rel="apple-touch-icon" href="icons/icon-192.png">'));
   ok(ADMIN_HTML.includes('<meta name="apple-mobile-web-app-capable" content="yes">'));
@@ -530,8 +530,8 @@ test('E6 init lines, view divs, script tags in order, css link, apple tags', () 
   ok(fs.existsSync(path.join(__dirname, '..', 'icons/icon-192.png')), 'the icon exists');
   const css = read('css/site-report.css');
   ok(/body\.sr-mode/.test(css));
-  for (const id of ['portalPrimaryTabs', 'portalModulesRow', 'consNotificationBell']) ok(css.includes('#' + id), id + ' hidden');
-  ok(!/logoutBtnTop|portal-user-pill|userEmail/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'the account menu is not hidden');
+  for (const id of ['portalPrimaryTabs', 'portalSectionPicker', 'portalModulesRow', 'consNotificationBell']) ok(css.includes('#' + id), id + ' hidden');
+  ok(!/logoutBtnTop|portalAcct|portal-acct|userEmail/.test(css.replace(/\/\*[\s\S]*?\*\//g, '')), 'the account menu is not hidden');
 });
 test('E7 sign-in skips pur_me / stk_status / tl_status / ojt_me for a supervisor', () => {
   const start = ADMIN_JS.indexOf("if (currentUserRole !== 'supervisor') {\n                    // Purchasing (0097)");
@@ -1083,17 +1083,11 @@ test('H6 _ojtRoles is unchanged and Buyer/OJT never reach supervisor rows', () =
 
 // ── Final fix wave: N1, I1-I4, M5, M8, M9, M11 ─────────────────────
 console.log('\nFinal fixes');
-test('N1 ten primary tabs: the three media blocks and the width:0 rule, and admin.html links the css with ?v=', () => {
-  const css = read('css/admin-renovation.css');
-  const i = css.indexOf('/* Ten primary tabs');
-  ok(i !== -1, 'comment present');
-  const t = css.slice(i);
-  ok(/@media \(min-width: 901px\) \{\s*\.portal-topnav > \.portal-primary-tabs \{ width: 0; \}/.test(t), 'width 0 block');
-  ok(/@media \(min-width: 901px\) and \(max-width: 1919\.98px\) \{[^@]*gap: 20px;[^@]*padding: 9px 12px;/.test(t), '1919.98 tier');
-  ok(/@media \(min-width: 1500px\) and \(max-width: 1679\.98px\) \{[^@]*font-size: 13px;/.test(t), '1500-1679.98 compact one-row tier');
-  ok(/@media \(min-width: 901px\) and \(max-width: 1499\.98px\) \{[^@]*flex-wrap: wrap;[^@]*flex: 1 0 100%;[^@]*padding: 6px 0;[^@]*border-top/.test(t), '1499.98 wrap tier with symmetric padding');
-  ok(i > css.indexOf('/* Responsive'), 'after the small-screens block');
-  ok(read('admin.html').includes('href="css/admin-renovation.css?v=20261207c"'), 'cache-bust v=20261207c on the link');
+test('N1 ten primary tabs never widen the page: what does not fit folds into More (top bar, 28 Dec 2026)', () => {
+  // The width tiers of 7 Dec 2026 are gone: _fitTabs() measures instead. See tests/top-bar.test.js.
+  const css = read('css/top-bar.css');
+  ok(/\.portal-primary-tabs \{[^}]*flex: 1 1 0; min-width: 0;[^}]*overflow: hidden/.test(css), 'the row takes only the free space');
+  ok(read('admin.html').includes('href="css/top-bar.css?v='), 'linked with a cache-bust');
 });
 atest('I2 a not_expected (Sunday) card offers Start a report and no No work today link', async () => {
   const p = fPhone({ home: fHomeData({ expected: false, sites: [{ system: 'pc', project_id: F_SITE_A, name: 'Sample Residence', status: 'not_expected', report_id: null }] }) });

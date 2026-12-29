@@ -226,12 +226,16 @@ function _ovhdRows() {
     return _ovhdPayState ? _ovhdExpenses.slice() : _ovhdExpenses.concat(_ovhdIndirectRows());
 }
 
+if (typeof window !== 'undefined' && window.YearView) window.YearView.onChange(() => { _ovhdMonth = ''; });
+
 // ── Init ─────────────────────────────────────────────────────
 function initOverheadModule() {
     // Default month = current YYYY-MM
     if (!_ovhdMonth) {
         const now = new Date();
         _ovhdMonth = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0');
+        // A past year (js/year-view.js) opens on its December.
+        if (window.YearView) _ovhdMonth = window.YearView.defaultDay(_ovhdMonth).slice(0, 7);
     }
     // Sync month picker
     const picker = document.getElementById('ovhdMonthPicker');
@@ -781,6 +785,7 @@ function openOverheadModal() {
     if (dateEl) {
         const now = new Date();
         dateEl.value = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+        if (window.YearView) { dateEl.value = window.YearView.defaultDay(dateEl.value); window.YearView.dateHint('ovhdExpDate'); }
     }
     _ovhdPopulateProjectSelects();
     _ovhdSetupPettyCash(null);
@@ -812,6 +817,7 @@ function openOverheadEditModal(id) {
     document.getElementById('ovhdExpCategory').value = ex.category || '';
     document.getElementById('ovhdExpAmount').value = ex.amount != null ? Number(ex.amount).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
     document.getElementById('ovhdExpDate').value = ex.date ? ex.date.substring(0, 10) : '';
+    if (window.YearView) window.YearView.clearHint('ovhdExpDate');
     document.getElementById('ovhdExpDescription').value = ex.description || '';
     document.getElementById('ovhdExpSupplier').value = ex.supplier || '';
     document.getElementById('ovhdExpInvoice').value = ex.invoiceNumber || '';

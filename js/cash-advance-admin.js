@@ -174,6 +174,12 @@
             + '</div>';
     }
 
+    function settledOn(a) {
+        const t = CA().totals(a);
+        if (t.status === 'voided') return a.voided_at;
+        if (t.status !== 'paid') return null;
+        return (a.repayments || []).filter(r => r && !r.voided_at).map(r => String(r.paid_on || '')).sort().pop() || a.issued_on;
+    }
     function renderResults() {
         const el = $('pmCashAdvancesResults');
         if (!el) return;
@@ -183,13 +189,17 @@
                 + ' <button type="button" class="pca-btn" onclick="CashAdvanceAdmin.load()">Retry</button></div>';
             return;
         }
-        const sum = CA().listSummary(S.advances, S.filters, similar());
+        // The year switch (js/year-view.js): an advance follows until it is fully paid or voided.
+        const yv = window.YearView;
+        const inYear = yv ? yv.split(S.advances, a => a.issued_on, settledOn) : { shown: S.advances, hidden: [] };
+        const note = yv ? yv.note(inYear, 'advance', 'advances') : '';
+        const sum = CA().listSummary(inYear.shown, S.filters, similar());
         const card = (label, cents) => '<div class="pca-card"><span class="pca-card-label">' + esc(label)
             + '</span><span class="pca-card-value">' + money(cents) + '</span></div>';
         let h = '<div class="pca-cards">' + card('Total advanced', sum.totals.advancedCents)
             + card('Total repaid', sum.totals.repaidCents) + card('Outstanding', sum.totals.outstandingCents) + '</div>';
-        if (!S.advances.length) { el.innerHTML = h + '<p class="pca-empty">No cash advances yet.</p>'; return; }
-        if (!sum.rows.length) { el.innerHTML = h + '<p class="pca-empty">No cash advances match.</p>'; return; }
+        if (!inYear.shown.length) { el.innerHTML = h + '<p class="pca-empty">No cash advances yet.</p>' + note; return; }
+        if (!sum.rows.length) { el.innerHTML = h + '<p class="pca-empty">No cash advances match.</p>' + note; return; }
         h += '<div class="pca-table-wrap"><table class="pca-table"><thead><tr><th>Worker</th><th>Project</th><th>Issued</th>'
             + '<th class="num">Advanced</th><th class="num">Repaid</th><th class="num">Balance</th><th class="num">%</th><th>Status</th>'
             + '</tr></thead><tbody>'
@@ -202,7 +212,7 @@
                     + '<td class="num">' + money(t.balanceCents) + '</td><td class="num">' + esc(CA().fmtPct(adv.suggest_pct)) + '%</td>'
                     + '<td>' + badge(t) + '</td></tr>';
             }).join('')
-            + '</tbody></table></div>';
+            + '</tbody></table></div>' + note;
         el.innerHTML = h;
     }
 

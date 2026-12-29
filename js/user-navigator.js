@@ -1445,7 +1445,7 @@ By agreeing, you confirm that you have read, understood, and accept these Terms 
                     { label: partner ? 'Partner' : 'Client', value: clientName },
                     { label: 'Project',        value: (proj && proj.projectName) || '' },
                     { label: 'Start Date',     value: (proj && proj.startDate) || '' },
-                    { label: 'Contract Value', value: (proj && proj.budget != null) ? 'PHP ' + Number(proj.budget).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '' }
+                    { label: 'Contract Value', value: (proj && proj.budget != null && !window.CompanyBranch.is(proj)) ? 'PHP ' + Number(proj.budget).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '' }
                 ]
             });
             return;
@@ -1501,7 +1501,7 @@ By agreeing, you confirm that you have read, understood, and accept these Terms 
         const printIcon = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1A5C3A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>';
         const cards = st.matches.map(function (p, i) {
             const sel = i === st.selected;
-            const budget = p.budget != null ? '₱' + Number(p.budget).toLocaleString('en-PH') : '';
+            const budget = p.budget != null && !window.CompanyBranch.is(p) ? '₱' + Number(p.budget).toLocaleString('en-PH') : '';
             return '<button type="button" onclick="ccPickerSelect(' + i + ')" style="display:flex;align-items:center;gap:14px;width:100%;padding:15px 16px;border-radius:13px;cursor:pointer;font-family:inherit;border:1.5px solid ' + (sel ? '#1A5C3A' : '#e3e8e4') + ';background:' + (sel ? '#f4faf6' : '#fff') + ';box-shadow:' + (sel ? '0 0 0 3px rgba(26,92,58,0.10)' : 'none') + ';transition:border-color .15s,background .15s,box-shadow .15s;">'
                 + '<span style="width:20px;height:20px;border-radius:50%;flex-shrink:0;display:flex;align-items:center;justify-content:center;border:' + (sel ? 'none' : '2px solid #cdd6cf') + ';background:' + (sel ? '#1A5C3A' : '#fff') + ';">' + (sel ? '<span style="width:8px;height:8px;border-radius:50%;background:#fff;display:block;"></span>' : '') + '</span>'
                 + '<span style="flex:1;min-width:0;text-align:left;">'
@@ -1634,7 +1634,7 @@ By agreeing, you confirm that you have read, understood, and accept these Terms 
                 }
             }
             sel.innerHTML = '<option value="">— No project yet —</option>';
-            _conProjects.forEach(p => {
+            window.CompanyBranch.clientJobs(_conProjects).forEach(p => {   // a branch has no client to link
                 const opt = document.createElement('option');
                 opt.value       = p.id;
                 opt.textContent = _conProjLabel(p);

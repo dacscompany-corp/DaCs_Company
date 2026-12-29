@@ -405,13 +405,15 @@ test('printing with the pop-up open prints the whole item, not a clipped box', (
   ok(bare.length === 0, 'no print rule shows a closed pop-up: ' + bare.join(' | '));
 });
 
-test("owner check 17 Nov: the v5 sections get v5's grey page and underlined module row; the rest of the portal stays as it was", () => {
+test("owner check 17 Nov: the v5 sections get v5's grey page and an underlined module row", () => {
   const nav = src('js/admin.js'), css = src('css/split-view.css');
   ok(/const V5_SECTIONS = \['attendance', 'requests', 'workplan'\];/.test(nav), 'Attendance, Requests and Work Plan');
   ok(/document\.body\.classList\.toggle\('sv-v5', V5_SECTIONS\.indexOf\(primary\.id\) >= 0\);/.test(nav), 'syncPortalChrome marks them');
   ok(/body\.sv-v5 \.main-content \{[^}]*background: #F5F5F5 !important/.test(css), 'the light grey page under white cards');
-  ok(/body\.sv-v5 \.portal-module-link \{[^}]*border-bottom: 3px solid transparent/.test(css) &&
-     /body\.sv-v5 \.portal-module-link\.active-link \{[^}]*border-bottom-color: #1A5C3A/.test(css), 'plain module links, the active one underlined green');
+  // Every section's module row looks like this since the top bar redesign (28 Dec 2026): css/top-bar.css.
+  const bar = src('css/top-bar.css');
+  ok(/\n\.portal-module-link \{[^}]*border-bottom: 2px solid transparent/.test(bar) &&
+     /\n\.portal-module-link\.active-link \{[^}]*border-bottom-color: #1A5C3A/.test(bar), 'plain module links, the active one underlined green');
   ok(/\.sv-select \{[^}]*max-width: 240px/.test(css), 'a long project name never stretches a filter pill');
   ok(!/more:/.test(src('js/workplan-admin-board.js')), 'the Board has no More menu (v5: New task only; Meetings is in the module row)');
 });
@@ -421,13 +423,13 @@ console.log('\nsplit-view: wired into admin.html');
 test('the frame is loaded before the Requests scripts, cache-busted', () => {
   const h = src('admin.html');
   // Changed again by Work Readiness (29 Nov 2026) and by the removal of Payment Requests and Invoice Receipt (25 Dec 2026).
-  ok(h.includes('js/admin.js?v=20261225a'), 'js/admin.js cache-busted');
+  ok(h.includes('js/admin.js?v=20261228b'), 'js/admin.js cache-busted');   // again by the top bar (28 Dec 2026)
   // requests-admin-core.js and requests-admin-detail.js again by the Request redesign (design B, 10 Dec 2026);
   // requests-admin-core.js again by Office-entered requests (0136, 14 Dec 2026).
   ok(h.includes('js/requests-admin-core.js?v=20261214a'), 'js/requests-admin-core.js cache-busted');
   // Changed again by the Attendance cards plan (16 Nov 2026); attendance-admin.js again by Phone alerts (0147, 23 Dec 2026)
-  // and by the type of work at Time Out (0149, 24 Dec 2026).
-  for (const [f, v] of [['css/attendance-admin.css', '20261116c'], ['js/attendance-admin.js', '20261224a'], ['js/app-updates-admin.js', '20261116c']])
+  // and by the type of work at Time Out (0149, 24 Dec 2026) and by the year switch (28 Dec 2026).
+  for (const [f, v] of [['css/attendance-admin.css', '20261116c'], ['js/attendance-admin.js', '20261228b'], ['js/app-updates-admin.js', '20261116c']])
     ok(h.includes(f + '?v=' + v), f + ' cache-busted');
   // Changed again by the Requests Queue and Purchasing updates (PR #48, 25 Nov 2026);
   // split-view.js and requests-admin-detail.js again by Work Readiness (29 Nov 2026);
@@ -435,7 +437,7 @@ test('the frame is loaded before the Requests scripts, cache-busted', () => {
   // and by Materials Quotation's cards (1 Dec 2026: a card's extra content);
   // split-view.js, requests-admin-queue.js and requests-admin-detail.js again by Office-entered requests
   // (0136, 14 Dec 2026: guardClose, New request, "entered by … (office)"); requests-admin-queue.js and split-view.js (mayLeave) again by Phone alerts (0147, 23 Dec 2026).
-  for (const [f, v] of [['js/split-view.js', '20261223a'], ['css/split-view.css', '20261201b'],
+  for (const [f, v] of [['js/split-view.js', '20261223a'], ['css/split-view.css', '20261228a'],
                         ['js/requests-admin-queue.js', '20261223a'], ['js/requests-admin-detail.js', '20261214a']])
     ok(h.includes(f + '?v=' + v), f + ' cache-busted');
   ok(h.indexOf('js/split-view.js') < h.indexOf('js/requests-admin-core.js'), 'order');

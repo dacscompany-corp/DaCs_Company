@@ -717,6 +717,23 @@
         win.document.close();
     }
 
+    // The year switch (js/year-view.js). A past year opens on its last day, and Daily, which
+    // would show one empty day, becomes Annual until the owner comes back to this year.
+    let dailyBefore = false;
+    function yearChanged() {
+        const yv = root.YearView;
+        if (yv.isPast()) {
+            state.followToday = false;
+            state.date = yv.defaultDay(today());
+            if (state.period === 'daily') { state.period = 'annual'; dailyBefore = true; }
+        } else {
+            state.followToday = true;
+            if (dailyBefore && state.period === 'annual') state.period = 'daily';
+            dailyBefore = false;
+        }
+    }
+    if (root.YearView) root.YearView.onChange(yearChanged);
+
     // Called each time the Reports tab is opened.
     function init() {
         shell();

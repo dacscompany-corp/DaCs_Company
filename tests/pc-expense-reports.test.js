@@ -68,6 +68,11 @@ assert.strictEqual(run('materials', 'daily', { date: '2026-12-01' }).total, 7, '
 assert.strictEqual(run('materials', 'all', { folderId: 'a' }).total, 50.3, 'a project includes its sub-projects');
 assert.strictEqual(run('labor', 'daily').total, 100, 'indirect pay is not Labor');
 assert.strictEqual(run('overhead', 'daily').total, 45, 'indirect pay + project overhead; no company or deleted rows');
+// The New Year week is one whole week, so 1 to 3 January 2027 are never left out.
+const newYear = { ...data, expenses: [['2026-12-28T09:00', 1], ['2026-12-31T23:00', 10], ['2027-01-01T00:30', 100], ['2027-01-02T09:00', 1000],
+    ['2027-01-03T23:59', 10000], ['2027-01-04T00:00', 100000]].map(([dateTime, amount]) => ({ projectId: 'pa', expenseName: 'Boards', amount, dateTime })) };
+[['2026-12-31', 11111], ['2027-01-01', 11111], ['2027-01-03', 11111], ['2027-01-04', 100000]].forEach(([date, total]) =>
+    assert.strictEqual(R.report(newYear, { section: 'materials', period: 'weekly', date, folderId: '', isOverheadPay }).total, total, 'the week of ' + date));
 const empty = run('materials', 'daily', { date: '2026-01-01' });
 assert.strictEqual(empty.count, 0);
 assert.strictEqual(empty.latest, '2026-12-04');

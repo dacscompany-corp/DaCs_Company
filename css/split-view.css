@@ -453,7 +453,6 @@ body:has(.att-modal) #svPop .sv-pop-box { visibility: hidden; }
 }
 .sv-count[hidden] { display: none; }
 .sv-count--tab { font-size: 10px; min-width: 16px; height: 16px; margin-left: 6px; }
-.portal-ptab.active .sv-count--tab { background: #fff; color: #C0392B; }
 .sv-setup-menu {
     position: fixed; z-index: 1000; min-width: 220px; background: #fff; border: 1px solid #E5E5E5;
     border-radius: 12px; box-shadow: var(--shadow-lg, 0 16px 48px rgba(0, 0, 0, .12)); padding: 6px;
@@ -515,26 +514,11 @@ body:has(.att-modal) #svPop .sv-pop-box { visibility: hidden; }
 
 /* ── The v5 sections' page (Attendance, Requests, Work Plan) ─────────
    body.sv-v5 is set by syncPortalChrome (js/admin.js, V5_SECTIONS). v5
-   draws the work area light grey under white cards, tab pills and boxes,
-   and its module row as plain links with the active one underlined in
-   green. Every other portal section keeps the white page and the grey
-   capsule (admin-renovation.css "White app background"). */
+   draws the work area light grey under white cards, tab pills and boxes.
+   Every other portal section keeps the white page (admin-renovation.css
+   "White app background"). The module row is the same in every section:
+   css/top-bar.css. */
 body.sv-v5 .main-content { background: #F5F5F5 !important; }
-body.sv-v5 .portal-modules-row {
-    background: #fff !important; padding-top: 0; padding-bottom: 0; min-height: 48px; align-items: stretch;
-}
-body.sv-v5 .portal-modules-track {
-    background: none; border: 0; border-radius: 0; padding: 0; gap: 2px; align-items: stretch; overflow: visible;
-}
-body.sv-v5 .portal-module-link {
-    border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 0 13px;
-    font-size: 14.5px; font-weight: 500; color: #3A3A3C; background: none; box-shadow: none;
-}
-body.sv-v5 .portal-module-link:hover { color: #1A5C3A; }
-body.sv-v5 .portal-module-link.active-link {
-    border-bottom-color: #1A5C3A; color: #1A5C3A; font-weight: 700; background: none; box-shadow: none;
-}
-body.sv-v5 .portal-module-link svg { width: 16px; height: 16px; }
 
 /* Requests → Queue, v5: the "This week" box with mono dates, no icon. */
 .sv-week--v5 { gap: 6px 14px; }

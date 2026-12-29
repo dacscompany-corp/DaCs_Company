@@ -178,6 +178,23 @@ Profit   = Earned − Spent
   or amount owed. Main owner writes (`pm_si_*`, only from `js/pm-sharing-items.js`); owner-role reads; staff
   nothing. Corrected or voided with a reason, never deleted. Receipts in owner-only `pmSharing/`.
   Spec: `docs/superpowers/specs/2026-10-31-pm-sharing-personal-items-design.md`.
+- **PM sharing groups (0151) are a name and a list of projects, never an amount.** The Groups tab's total is the
+  dashboard's own `sheetModel` (`PMShare.combine`) over the ticked rows, so it always equals the same projects on the All
+  projects tab; each project keeps its own split. The Groups tab also lists projects **not completed** (owner, 28 Dec 2026):
+  `PMShare.project`'s figures so far with its 5% reserve estimate, always marked, a minus never called a loss, and never
+  "Project Contract" on paper; the All projects tab stays completed only. Search, partner and the year change what is listed, never the ticks or
+  the total, and a saved project no longer on the page is said on the screen. Main owner saves and removes; owner-role
+  reads; staff nothing. Only `js/pm-sharing-groups.js` calls `pm_sg_*`.
+  Spec: `docs/superpowers/specs/2026-12-28-profit-sharing-groups-design.md`.
+- **Company branch projects (0152) are our own jobs: costs only.** A Project Management job with the **Company branch**
+  switch on (`construction_projects.is_branch`: MCU, Crossroad) has no client billing: no budget, fee, payment, receipt,
+  statement of account, final bill, warranty reserve, Profit Sharing or client message, and the client portal does not
+  list it. Its cost is that job's own cost, never company overhead and never charged to another job, and the reports keep
+  it apart from the client totals. **A branch is never guessed** from an empty budget or email: only
+  `js/company-branch.js` answers it. An owner account changes the switch, only while the job is open (server:
+  `BRANCH_OWNER_ONLY`, `BRANCH_CLOSED`). Budgets, payments and terms already on a branch are kept and not shown, never
+  deleted, so switching it off brings them back. The money files know nothing of it (`tests/company-branch.test.js`).
+  Spec: `docs/superpowers/specs/2026-12-28-company-branch-projects-design.md`.
 - **Worker cash advances (0100) are a tracking ledger outside the money model.** Money advanced to a
   worker on a PM project and the repayments the owner records by hand. Balance = advance −
   non-voided repayments; a repayment can never exceed it, and the server locks the advance row for

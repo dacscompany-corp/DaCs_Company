@@ -37,7 +37,7 @@ const payments = [
 const props = { project: folder, laborTx: payments, folderPayroll: payments, contracts, childMonths: months, activeFolder: folder,
   folderId: 'f1', pmPaidByContractId: {}, onBack() {} };
 // State slots: 0 payments filter, 1 search, 2 statement list, 3 open workers, 4 open job per worker,
-// 5 workers/outsource, 7 open Job options, 8 "show all", 9 Print and settings.
+// 5 workers/outsource, 7 the payment whose buttons are open on a phone, 8 "show all", 9 Print and settings.
 const draw = (state, over, role) => {
   const h = harness(role || 'owner'), calls = [];
   for (const f of ['lcOpenRaiseCap', 'lcOpenEdit', 'lcAddFile', 'lcViewFiles', 'lcDelete', 'lcOpenNew', 'lcOpenMerge', 'lcOpenAgrTemplate', 'invOpenSettings',
@@ -95,6 +95,10 @@ async function test(name, fn) {
       ['No agreed price 2 workers', ['Joel Cruz', 'Nena Ramos']],
       ['Fully paid 1 worker', ['Lito Go']]]);
   });
+  await test('a trade that is also the job name is written once', () => {
+    const same = [{ ...contracts[0], role: 'Tiling Works' }];
+    assert.equal(text(has(draw({}, { contracts: same }).tree, 'lbr-sub')[0]).trim(), 'Tiling Works');
+  });
   await test('each row says it in words', () => {
     const { tree } = draw(), row = name => text(card(tree, name)).replace(/\s+/g, ' ').trim();
     assert.equal(row('Oscar Tiu'), 'Oscar Tiu Carpenter, Tiling works ₱53,500 paid of ₱60,000 ₱6,500 left Pay');
@@ -148,7 +152,7 @@ async function test(name, fn) {
     assert.deepEqual(calls, [['lcOpenRaiseCap', 'c4']]);
   });
   await test('daily pay has no price to be left of, or to raise', () => {
-    const { tree, out } = draw({ 3: { 'Joel Cruz': true }, 7: 'c5' });
+    const { tree, out } = draw({ 3: { 'Joel Cruz': true } });
     assert(/1 payment, paid by the day with no agreed price/.test(out), out);
     assert.equal(text(has(tree, 'lbr-left')).trim(), '');
     assert(!choice(tree, 'Raise the agreed price') && choice(tree, 'Edit the contract'));
@@ -186,8 +190,32 @@ async function test(name, fn) {
     assert.deepEqual(calls, [['lcLedgerViewReceipt', id], ['printSinglePayrollInvoice', id], ['openEditPayrollModal', id], ['deletePayroll', id]]);
     assert(nodes(row).filter(x => x.type === 'button').every(b => /Nov 28, 2026, ₱5,499\.50/.test(b.props['aria-label'])), 'each is named for a screen reader');
   });
-  await test('Job options reach that job; the prints are the worker’s', () => {
-    const { tree, calls } = draw({ 3: { 'Ramon Santos': true }, 4: { 'Ramon Santos': 'c3' }, 7: 'c3' });
+  await test('the words over the icons are the buttons in the rows, and Photo needs a photo', () => {
+    const heads = (over, role) => has(draw({ 3: { 'Oscar Tiu': true } }, over, role).tree, 'lbr-heads').map(x => text(x).replace(/\s+/g, ' ').trim());
+    assert.deepEqual(heads(), ['Photo Receipt Edit Delete']);
+    assert.deepEqual(heads({ laborTx: [payments[1]] }), ['Receipt Edit Delete'], 'no photo listed, no Photo column');
+    assert.deepEqual(heads({}, 'staff'), ['Edit Delete']);
+  });
+  await test('on a phone one payment’s buttons open at a time', () => {
+    const open = tree => has(tree, 'lbr-pay').map(x => / open /.test(' ' + x.props.className + ' '));
+    const shut = draw({ 3: { 'Oscar Tiu': true } });
+    assert.deepEqual(open(shut.tree), [false, false, false]);
+    const dots = has(shut.tree, 'lbr-dots')[1];
+    assert.equal(dots.props['aria-expanded'], false);
+    assert.equal(dots.props['aria-label'], 'Options for the payment of Nov 28, 2026, ₱5,499.50');
+    assert.deepEqual(open(draw({ 3: { 'Oscar Tiu': true }, 7: payments[2].id }).tree), [false, true, false]);
+  });
+  await test('every job button shows an icon and a short word, and says the rest on hover', () => {
+    const { tree } = draw({ 3: { 'Oscar Tiu': true } }), tools = has(tree, 'lbr-tool');
+    assert.deepEqual(tools.map(b => text(b.children[1]).trim()), ['Statement', 'Agreement', 'Raise price', 'Edit', 'Add file', 'Files', 'Delete']);
+    for (const b of tools) {
+      assert(nodes(b).some(x => x.type === 'path' && /^M/.test(x.props.d)), text(b) + ' has no icon');
+      assert.equal(text(has(b, 'lbr-tip')).replace(/\s+/g, ' ').trim(), b.props['aria-label'] + ' ' + b.props['aria-description']);
+    }
+    assert.deepEqual(has(tree, 'lbr-tgroup').map(g => has(g, 'lbr-tool').length), [2, 4, 1], 'prints, the job, and Delete on its own');
+  });
+  await test('the job buttons reach that job; the prints are the worker’s', () => {
+    const { tree, calls } = draw({ 3: { 'Ramon Santos': true }, 4: { 'Ramon Santos': 'c3' } });
     for (const label of ['Raise the agreed price', 'Edit the contract', 'Add a file', 'See files', 'Delete the contract', 'Print statement', 'Print agreement', 'Combine 2 jobs into one'])
       choice(tree, label).props.onClick({ currentTarget: null, stopPropagation() {} });
     assert.deepEqual(calls, [['lcOpenRaiseCap', 'c3'], ['lcOpenEdit', 'c3'], ['lcAddFile', 'c3'], ['lcViewFiles', 'c3'], ['lcDelete', 'c3'],
@@ -213,7 +241,7 @@ async function test(name, fn) {
         labelOf: x => x.workerName + ' · W-0005', people: async () => {}, me: async () => {}, isMainOwnerNow: () => main,
         personOf: id => people[id], workerNo: no => 'W-000' + no, openLinkDialog: x => calls.push(['link', x.id]),
         confirmEnd: x => calls.push(['end', x.id]), confirmReopen() {}, openHistory: x => calls.push(['history', x.id]) };
-      const tree = h.render('LaborDrill', { ...props, contracts: [c], laborTx: payments.slice(0, 3), folderPayroll: payments.slice(0, 3) }, { 3: { 'acct:w1': true }, 7: 'c1' });
+      const tree = h.render('LaborDrill', { ...props, contracts: [c], laborTx: payments.slice(0, 3), folderPayroll: payments.slice(0, 3) }, { 3: { 'acct:w1': true } });
       const out = text(tree).replace(/\s+/g, ' ');
       assert(/Oscar Tiu · W-0005/.test(out), out);
       assert.equal(!!choice(tree, 'WorkMate account'), main);

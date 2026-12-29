@@ -1278,7 +1278,7 @@
     async function attRenderToday(container) {
         const SV = window.SplitView;
         _attScreen = 'attToday';
-        let workDate = attTodayKey();
+        let workDate = attOpenDay(attTodayKey());
         let mode = 'sites';
         let rows = [];
         // The hour workers are due, so the screen can tell "nobody has
@@ -3506,11 +3506,16 @@
         return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
     }
 
+    /** The day a screen opens on: today, or 31 December of a past year (js/year-view.js). */
+    function attOpenDay(todayKey) {
+        return window.YearView ? window.YearView.defaultDay(todayKey) : todayKey;
+    }
     function attDefaultRange() {
-        const to = new Date();
-        const from = new Date();
-        from.setDate(from.getDate() - 6);   // the last 7 days, inclusive
-        return { from: attDateKey(from), to: attDateKey(to) };
+        const to = attOpenDay(attDateKey(new Date()));
+        const [y, m, d] = to.split('-').map(Number);
+        const from = attDateKey(new Date(y, m - 1, d - 6));   // the last 7 days, inclusive
+        // Early January starts on 1 January, not in the year before.
+        return { from: from < y + '-01-01' ? y + '-01-01' : from, to: to };
     }
 
     async function attLoadRange(from, to) {
@@ -4918,7 +4923,7 @@
         // Open on the CURRENT week. It used to land on the week just gone
         // because an unfrozen week drew an empty table; attLoadLiveWeek
         // now shows it as it stands, so today's week is the useful one.
-        let week = thisMonday;
+        let week = attWeekStartOf(attOpenDay(attTodayKey()));
         const hideMoney = attIsStaff();
         let rows = [];
         let config = null;

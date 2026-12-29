@@ -1299,12 +1299,12 @@ function fakePdf(sb, { fontOk = true } = {}) {
   return rec;
 }
 const MM = 72 / 25.4;   // jsPDF points per mm; the PDF's unit is MM × its scale
-test('K1 the PDF is Legal (8.5 × 14) landscape, saved as profit-sharing-<date>.pdf, with the same figures as the print', async () => {
+test('K1 the PDF is A4 landscape, saved as profit-sharing-<date>.pdf, with the same figures as the print', async () => {
   const sb = await loadedDash(dashData());
   const rec = fakePdf(sb);
   await sb.ctx.PMShareDash.downloadPdf();
-  eq([rec.opts.orientation, rec.opts.format], ['landscape', 'legal']);
-  ok(rec.opts.unit > MM * 1.05 && rec.opts.unit <= MM * 1.5 + 1e-9, 'a short sheet is scaled up to fill the page: ' + (rec.opts.unit / MM).toFixed(3));
+  eq([rec.opts.orientation, rec.opts.format], ['landscape', 'a4']);
+  ok(rec.opts.unit > MM * 1.05 && rec.opts.unit <= MM * 1.25 + 1e-9, 'a short sheet is scaled up to fill the page: ' + (rec.opts.unit / MM).toFixed(3));
   ok(/^profit-sharing-\d{4}-\d{2}-\d{2}\.pdf$/.test(rec.saved), 'file name: ' + rec.saved);
   eq(rec.fonts, ['Roboto-Regular.ttf', 'Roboto-Bold.ttf', 'Roboto-Regular.ttf', 'Roboto-Bold.ttf'],
      'Roboto embedded so ₱ prints (in the measuring copy too, so widths match)');
@@ -1317,6 +1317,34 @@ test('K1 the PDF is Legal (8.5 × 14) landscape, saved as profit-sharing-<date>.
   ok(!/Page \d/.test(all), 'no page number on a single page');
   ok(!all.includes('Beta · C\n760') && rec.texts.filter(x => x.s === 'Beta · C').length === 1, 'review project only in its own card');
   eq(sb.toasts, [], 'no error');
+});
+test('K1a figures too wide for the page make the sheet smaller, never run off the edge', async () => {
+  const scale = async (items) => {
+    const d = dashData();
+    d.projects = [projA]; d.perProject.A = { bills: [bill(24000000)], reqs: [verified(88000000)] }; d.reserves.A = rec(3200000, 88000000, 24000000);
+    d.read.items = items;
+    const sb = await loadedDash(d), r = fakePdf(sb);
+    await sb.ctx.PMShareDash.downloadPdf();
+    return r.opts.unit / MM;
+  };
+  ok(Math.abs(await scale([]) - 1.25) < 1e-9, 'one short project: the largest size');
+  const both = await scale([itemRow('owner', 12500000), itemRow('partner', 12500000, { id: 'i2' })]);
+  ok(both >= 1 && both < 1.24, 'shares written out on both sides need more room: ' + both.toFixed(3));
+});
+test('K1b the logo goes into the PDF compressed, whole and in proportion (uncompressed it made every file 17 MB)', async () => {
+  const sb = await loadedDash(dashData());
+  const rec = fakePdf(sb);
+  const drawn = [];
+  sb.ctx.jspdf.jsPDF.prototype.addImage = function (...a) { drawn.push(a); };
+  sb.ctx.Image = function () { const img = this; img.naturalWidth = 2048; img.naturalHeight = 1024; Object.defineProperty(img, 'src', { set() { setTimeout(() => img.onload()); } }); };
+  const make = sb.ctx.document.createElement;
+  sb.ctx.document.createElement = (t) => t === 'canvas' ? { getContext: () => ({ drawImage() {} }), toDataURL: () => 'data:image/png;base64,AA' } : make(t);
+  await sb.ctx.PMShareDash.downloadPdf();
+  ok(rec.saved, 'saved');
+  eq(drawn.length, 1, 'one logo');
+  const [url, kind, , , w, h, , how] = drawn[0];
+  eq([url, kind, how], ['data:image/png;base64,AA', 'PNG', 'FAST']);
+  ok(Math.abs(w / h - 2) < 1e-9, 'not stretched');
 });
 test('K2 personal items and losses reach the PDF the way they reach the print', async () => {
   const sb = await loadedDash(dashWithItems());
@@ -1381,9 +1409,9 @@ test('K6 a failure becomes a toast, and the button works again afterwards', asyn
 });
 test('K7 print and PDF read one model (sheetModel), never their own copies', () => {
   const src = read('js/pm-sharing-dashboard.js');
-  eq(src.split('function sheetModel()').length - 1, 1, 'defined once');
-  eq(src.split('} = sheetModel();').length - 1, 1, 'print reads it');
-  eq(src.split('const model = sheetModel();').length - 1, 1, 'the PDF reads it');
+  eq(src.split('function sheetModel(src)').length - 1, 1, 'defined once');
+  eq(src.split('} = sheetModel(src);').length - 1, 1, 'print reads it');
+  eq(src.split('const model = sheetModel(src);').length - 1, 1, 'the PDF reads it');
   ok(src.includes('drawSheet(doc, model,') && src.includes('drawSheet(probe, model,'), 'measured and drawn from that one model');
 });
 

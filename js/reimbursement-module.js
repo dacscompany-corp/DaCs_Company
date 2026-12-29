@@ -287,8 +287,19 @@
     }
 
     // ── Filtering (the one set every card and the table read) ──────
+    // The year switch (js/year-view.js). _rbRows stays whole: reference numbers count from it.
+    // A record not paid back yet follows into the next year. From / To typed by hand win.
+    function _rbSettledOn(r) {
+        if (r.status !== 'reimbursed' && r.status !== 'cancelled') return null;
+        const h = Array.isArray(r.history) ? r.history.filter(x => x && x.status === r.status && x.at) : [];
+        return h.length ? h[h.length - 1].at : r.expenseDate;
+    }
+    function _rbInYear() {
+        const yv = window.YearView;
+        return yv && !_rbFrom && !_rbTo ? yv.split(_rbRows, r => r.expenseDate, _rbSettledOn) : { shown: _rbRows, hidden: [] };
+    }
     function _rbFiltered() {
-        return _rbRows.filter(r => {
+        return _rbInYear().shown.filter(r => {
             if (_rbFolderId && r.folderId !== _rbFolderId) return false;
             if (_rbClient && r.clientEmail !== _rbClient && r.clientName !== _rbClient) return false;
             if (_rbCategory && r.expenseCategory !== _rbCategory) return false;
@@ -347,25 +358,28 @@
     function _rbRender() {
         const rows = _rbFiltered();
         const t = _rbTotals(rows);
+        const inYear = _rbInYear(), all = inYear.shown.length;
+        const note = window.YearView ? window.YearView.note(inYear, 'record', 'records') : '';
+        const noteRow = note ? '<tr><td colspan="12">' + note + '</td></tr>' : '';
 
         _rbSet('rbKpiAdvanced',    _rbAmt(t.advanced));
         _rbSet('rbKpiOutstanding', _rbAmt(t.outstanding));
         _rbSet('rbKpiBack',        _rbAmt(t.back));
         _rbSet('rbKpiCount',       String(rows.length));
-        _rbSet('rbKpiCountSub',    rows.length === _rbRows.length
-            ? 'all records'
-            : 'of ' + _rbRows.length + ' record' + (_rbRows.length === 1 ? '' : 's'));
+        _rbSet('rbKpiCountSub',    rows.length === all
+            ? (inYear.hidden.length ? 'in ' + window.YearView.year() : 'all records')
+            : 'of ' + all + ' record' + (all === 1 ? '' : 's'));
 
         if (!rows.length) {
             _rbSet('rbTableBody', '<tr><td colspan="12" class="rb-empty">'
-                + (_rbRows.length
+                + (all
                     ? 'No reimbursement records match these filters.'
                     : 'No reimbursement records yet. Click <strong>+ New Reimbursement</strong> to record an expense you advanced for a client.')
-                + '</td></tr>');
+                + '</td></tr>' + noteRow);
             return;
         }
 
-        _rbSet('rbTableBody', rows.map(_rbRowHtml).join(''));
+        _rbSet('rbTableBody', rows.map(_rbRowHtml).join('') + noteRow);
         if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
     }
 
@@ -430,7 +444,8 @@
         set('rbExpenseCategory', r ? (r.expenseCategory || '') : '');
         set('rbDescription',     r ? (r.description || '') : '');
         set('rbAmount',          r ? (r.amount != null ? r.amount : '') : '');
-        set('rbExpenseDate',     r ? (r.expenseDate || '') : _rbTodayKey());
+        set('rbExpenseDate',     r ? (r.expenseDate || '') : window.YearView ? window.YearView.defaultDay(_rbTodayKey()) : _rbTodayKey());
+        if (window.YearView) { if (r) window.YearView.clearHint('rbExpenseDate'); else window.YearView.dateHint('rbExpenseDate'); }
         set('rbNotes',           r ? (r.notes || '') : '');
         set('rbReceiptUrl',      r ? (r.receiptUrl || '') : '');
         set('rbReceiptName',     r ? (r.receiptName || '') : '');

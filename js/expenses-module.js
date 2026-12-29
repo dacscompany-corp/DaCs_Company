@@ -5838,7 +5838,9 @@ function openExpModal(id)  {
             // Build from local parts — toISOString() would roll back a day in UTC+8.
             const n = new Date();
             d.value = n.getFullYear() + '-' + String(n.getMonth() + 1).padStart(2, '0') + '-' + String(n.getDate()).padStart(2, '0');
+            if (window.YearView) d.value = window.YearView.defaultDay(d.value);   // 31 December of a past year
         }
+        if (window.YearView) window.YearView.dateHint('expDate');
         // One stock path (0104, Q29): no "Add to inventory" once Stock is on.
         const inv = document.getElementById('expToInventory');
         const box = inv && inv.closest('.aer-inv');
@@ -9096,9 +9098,9 @@ function _lcAgrRenderState() {
     const link   = document.getElementById('lcAgrPdfLink');
     if (link) { if (_lcAgrUrl && !_lcAgrFile) { link.href = _lcAgrUrl; link.style.display = ''; } else link.style.display = 'none'; }
     if (!nameEl) return;
-    if (_lcAgrFile)     { nameEl.textContent = _lcAgrFile.name + ' (new — will upload on save)'; nameEl.style.color = '#111827'; if (rmEl) rmEl.style.display = ''; }
-    else if (_lcAgrUrl) { nameEl.textContent = _lcAgrName || 'Signed agreement attached.'; nameEl.style.color = '#111827'; if (rmEl) rmEl.style.display = ''; }
-    else                { nameEl.textContent = 'No PDF attached.'; nameEl.style.color = '#6b7280'; if (rmEl) rmEl.style.display = 'none'; }
+    nameEl.textContent = _lcAgrFile ? _lcAgrFile.name : _lcAgrUrl ? (_lcAgrName || 'Signed copy added') : 'Add the signed PDF';
+    if (rmEl) rmEl.style.display = _lcAgrFile || _lcAgrUrl ? '' : 'none';
+    window.LaborContractUI && window.LaborContractUI.refresh();
 }
 
 window.lcAgrPdfPick = function (input) {
@@ -9568,18 +9570,21 @@ function lcApplyCategoryMode(cat) {
     const agrRow = document.getElementById('lcAgreementRow');
     if (agrRow) agrRow.style.display = '';
     const agrLbl = document.getElementById('lcAgreementLabel');
-    if (agrLbl) agrLbl.textContent = os ? 'Signed Out Source agreement (PDF)' : 'Signed Worker Agreement (PDF)';
+    if (agrLbl) agrLbl.textContent = os ? 'Signed Out Source agreement' : 'Signed agreement';
+    // Pakyaw / In-house is about a worker: a vendor is never on the team.
+    const payRow = document.getElementById('lcPayTypeRow');
+    if (payRow) payRow.style.display = os ? 'none' : '';
+    const dayCard = document.getElementById('lcDailyCard');
+    if (dayCard) dayCard.textContent = os ? 'The company’s card' : 'The worker’s card';
 
     // Field labels + placeholders follow the vocabulary of the kind being edited.
     const wLbl = document.getElementById('lcWorkerLabel');
-    if (wLbl) wLbl.textContent = os ? 'Vendor / Crew' : 'Worker Name';
+    if (wLbl) wLbl.textContent = os ? 'Which company or crew are you hiring?' : 'Who are you hiring?';
     const wIn = document.getElementById('lcWorker');
     if (wIn) {
         wIn.placeholder = os ? 'e.g. Aluminum Supplier Co.' : 'Full name';
         wIn.setAttribute('list', os ? 'lcVendorNames' : 'lcWorkerNames');
     }
-    const sIn = document.getElementById('lcScope');
-    if (sIn) sIn.placeholder = os ? 'e.g. Windows supply & install' : 'e.g. Tiling & masonry';
     const box = document.getElementById('laborContractModal');
     if (box) box.classList.toggle('lc-modal-outsource', os);
 }
@@ -9597,7 +9602,8 @@ function lcWorksRow(value) {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'lc-work-input';
-    input.placeholder = 'e.g. Plumbing Works';
+    input.placeholder = 'e.g. Plumbing';
+    input.autocomplete = 'off';
     input.value = value || '';
     // Enter adds the next work instead of submitting the form half-filled.
     input.addEventListener('keydown', (e) => {
@@ -9606,7 +9612,7 @@ function lcWorksRow(value) {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'lc-work-del';
-    del.title = 'Remove this work';
+    del.title = 'Remove this job';
     del.textContent = '×';
     del.onclick = () => { row.remove(); lcWorksRenumber(); };
     row.appendChild(input); row.appendChild(del);
@@ -9621,9 +9627,11 @@ function lcWorksFocusLast() {
 // second of five works can't leave a gap.
 function lcWorksRenumber() {
     const rows = [...document.querySelectorAll('#lcWorksList .lc-work-row')];
-    rows.forEach((r, i) => r.style.setProperty('--n', JSON.stringify(String(i + 1))));
-    const hint = document.getElementById('lcWorksCount');
-    if (hint) hint.textContent = rows.length ? rows.length + (rows.length === 1 ? ' work' : ' works') : 'No works added yet.';
+    rows.forEach((r, i) => {
+        r.style.setProperty('--n', JSON.stringify(String(i + 1)));
+        r.querySelector('.lc-work-input').setAttribute('aria-label', 'Job ' + (i + 1));
+        r.querySelector('.lc-work-del').setAttribute('aria-label', 'Remove job ' + (i + 1));
+    });
 }
 function lcWorksCollect() {
     // Single-job mode collects nothing: an empty array is what makes a contract
@@ -9641,8 +9649,8 @@ function lcIsDailyMode() {
     return !!r && r.value === 'daily';
 }
 // Flip the form between the two shapes. Single job keeps today's form exactly;
-// Lumpsum swaps the one Scope field's meaning for a container TITLE and reveals
-// the works list. The agreed amount is untouched either way — a lumpsum has ONE
+// Lumpsum swaps the one Scope field's meaning for a container TITLE (its words:
+// words() in js/labor-contract-ui.js) and reveals the works list. The agreed amount is untouched either way — a lumpsum has ONE
 // cap, which is the entire point.
 function lcApplyShapeMode() {
     const lump  = lcIsLumpsumMode();
@@ -9661,16 +9669,6 @@ function lcApplyShapeMode() {
     if (amtIn) { if (daily) amtIn.removeAttribute('required'); else amtIn.setAttribute('required', ''); }
     const box = document.getElementById('lcWorksBox');
     if (box) box.style.display = lump ? '' : 'none';
-    const lbl = document.getElementById('lcScopeLabel');
-    if (lbl) lbl.textContent = lump ? 'Contract Title' : 'Scope / Job';
-    const sIn = document.getElementById('lcScope');
-    if (sIn && lump) sIn.placeholder = 'e.g. General Works Package';
-    else if (sIn) sIn.placeholder = (document.getElementById('lcCategory') || {}).value === 'outsource'
-        ? 'e.g. Windows supply & install' : 'e.g. Tiling & masonry';
-    const amtHint = document.getElementById('lcAmountHint');
-    if (amtHint) amtHint.textContent = lump
-        ? 'ONE cap for every work listed above — payments draw down this single total.'
-        : '';
     if (lump && !document.querySelectorAll('#lcWorksList .lc-work-row').length) lcWorksRow('');
 }
 // Load a contract's works into the editor (or reset it for a new one).
@@ -9689,6 +9687,13 @@ function lcWorksPopulate(c) {
     lcWorksRenumber();
 }
 
+// The look (js/labor-contract-ui.js) is drawn once the fields are filled in, and again when
+// Linked Labor has the account list: it answers later, and only for the main owner.
+function lcFormOpened(c, linked) {
+    if (!window.LaborContractUI) return;
+    window.LaborContractUI.opened(c);
+    if (linked && linked.then) linked.then(() => window.LaborContractUI.refresh());
+}
 function lcOpenNew(category) {
     if (!lcActiveFolderId()) { showExpNotif('Open a project folder first.', 'error'); return; }
     const os = category === 'outsource';
@@ -9699,15 +9704,15 @@ function lcOpenNew(category) {
     document.getElementById('lcAmount').value = '';
     document.getElementById('lcNotes').value = '';
     const pk = document.querySelector('input[name="lcPayType"][value="pakyaw"]'); if (pk) pk.checked = true;
-    const t = document.getElementById('lcModalTitle'); if (t) t.textContent = os ? 'New Out Source Contract' : 'New Labor Contract';
+    const t = document.getElementById('lcModalTitle'); if (t) t.textContent = os ? 'New Out Source contract' : 'New labor contract';
     lcApplyCategoryMode(os ? 'outsource' : 'labor');
     lcWorksPopulate(null);                 // resets to Single job, empty works
-    window.InputtedBy && InputtedBy.mark('laborContractForm', null, 'prepend');   // 0147: a new contract has none yet
+    window.InputtedBy && InputtedBy.mark(document.querySelector('#laborContractModal .apx-hd-sub'), null);   // 0147: a new contract has none yet
     lcFillWorkerDatalist();
     openExpModal('laborContractModal');
     lcAgrPopulate(null);
     // Linked Labor (0113): the main owner's optional WorkMate account picker.
-    if (window.LinkedLabor) window.LinkedLabor.formOpened(null);
+    lcFormOpened(null, window.LinkedLabor && window.LinkedLabor.formOpened(null));
 }
 function lcOpenEdit(id) {
     const c = expLaborContracts.find(x => x.id === id); if (!c) return;
@@ -9720,16 +9725,15 @@ function lcOpenEdit(id) {
     const r = document.querySelector('input[name="lcPayType"][value="' + (c.payType === 'inhouse' ? 'inhouse' : 'pakyaw') + '"]'); if (r) r.checked = true;
     const os = lcIsOutsource(c);
     const t = document.getElementById('lcModalTitle');
-    if (t) t.textContent = os ? 'Edit Out Source Contract'
-        : (lcIsLumpsum(c) ? 'Edit Lumpsum Contract' : 'Edit Labor Contract');
+    if (t) t.textContent = os ? 'Edit Out Source contract' : 'Edit labor contract';
     lcApplyCategoryMode(os ? 'outsource' : 'labor');
     lcWorksPopulate(c);                    // opens in whichever shape it was saved as
     lcFillWorkerDatalist();
-    window.InputtedBy && InputtedBy.mark('laborContractForm', c, 'prepend');   // 0147
+    window.InputtedBy && InputtedBy.mark(document.querySelector('#laborContractModal .apx-hd-sub'), c);   // 0147
     openExpModal('laborContractModal');
     lcAgrPopulate(c);
     // Linked Labor (0113): the reason box, and daily↔fixed locked once signed or paid.
-    if (window.LinkedLabor) window.LinkedLabor.formOpened(c, expPayroll);
+    lcFormOpened(c, window.LinkedLabor && window.LinkedLabor.formOpened(c, expPayroll));
 }
 function setupLaborContractFormListeners() {
     const form = document.getElementById('laborContractForm');
@@ -9740,16 +9744,20 @@ async function handleSaveLaborContract(e) {
     const id = document.getElementById('lcId').value;
     const folderId = lcActiveFolderId();
     if (!folderId) { showExpNotif('No project folder selected.', 'error'); return; }
+    if (window.LaborContractUI && !window.LaborContractUI.ready()) return;   // says what is missing, under its question
     // 'labor' | 'outsource' (migration 0057). An Out Source contract is a vendor
     // subcontract: no trade, and no Worker Agreement PDF.
     const category = ((document.getElementById('lcCategory') || {}).value === 'outsource') ? 'outsource' : 'labor';
     const isOutsource = category === 'outsource';
     const workerName = document.getElementById('lcWorker').value.trim();
-    const scope = document.getElementById('lcScope').value.trim();
+    const typedScope = document.getElementById('lcScope').value.trim();
     // Lumpsum works (migration 0062) — names only, never amounts. Read from the
     // rows the user built in the modal; a Single-job contract collects none, so
     // it saves an empty array and stays exactly what it was.
     const works = lcWorksCollect();
+    // Many jobs without a short name: a new contract is named after its jobs. On Edit a blank stays
+    // a blank, since a new name on a signed or paid contract is a change of terms.
+    const scope = typedScope || (id ? '' : works.join(', '));
     const trade = isOutsource ? '' : ((document.getElementById('lcTrade') || {}).value || '').trim();
     // DAILY BASIS (migration 0063): uncapped. The amount box is hidden in this
     // mode, so whatever it still holds is stale — the cap is forced to 0 rather
@@ -9764,7 +9772,7 @@ async function handleSaveLaborContract(e) {
     if (!workerName) { showExpNotif(isOutsource ? 'Enter the vendor / crew name.' : 'Enter the worker name.', 'error'); return; }
     // The cap is required for every shape EXCEPT daily, which has none by
     // definition — the old unconditional guard is what made this impossible.
-    if (!daily && agreedAmount <= 0) { showExpNotif('Enter the agreed amount (the cap).', 'error'); return; }
+    if (!daily && agreedAmount <= 0) { showExpNotif('Enter the total agreed price.', 'error'); return; }
 
     try {
         showExpLoading('lcSaveBtn', true);
@@ -9878,6 +9886,8 @@ async function handleSaveLaborContract(e) {
         // LinkedLabor's own errors are already in plain words (err.raw); a
         // refusal from the contract guard on a direct save is translated here.
         const LL = window.LinkedLabor;
+        // Said under its own question instead: the pop-up message would sit on top of Save.
+        if (err && err.code === 'REASON_REQUIRED' && window.LaborContractUI) { window.LaborContractUI.askReason(); return; }
         showExpNotif(LL && !(err && err.raw) ? LL.errorText(err) : (err && err.raw ? err.message : 'Error: ' + err.message), 'error');
     } finally { showExpLoading('lcSaveBtn', false); }
 }

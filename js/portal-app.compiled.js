@@ -637,6 +637,9 @@ function FoldersGrid({ folders, foldersRaw, monthsRaw, payrollRaw, expensesRaw, 
   // The "Completed (N)" strip is collapsed by default — finished work is out
   // of the way until asked for.
   const [doneOpen, setDoneOpen] = React.useState(false);
+  // The year switch (js/year-view.js): redraw, and let go of the project picked by its place in the list.
+  const [, setYearSeen] = React.useState(0);
+  React.useEffect(() => window.YearView ? window.YearView.onChange((y) => { setCurrent(null); setYearSeen(y); }) : void 0, []);
   const comboRef = React.useRef(null);
   React.useEffect(() => {
     if (!comboOpen) return;
@@ -689,7 +692,7 @@ function FoldersGrid({ folders, foldersRaw, monthsRaw, payrollRaw, expensesRaw, 
         ? "This project is over budget by ₱" + peso(Math.abs(remaining)) + ". Review the latest cost summary before approving payouts."
         : "Cover expenses exceed ₱" + peso(COVER_LIMIT) + " this billing period. Review the latest cost summary before approving payouts.";
     }
-    return { ...built, h, spent, spentPct, remaining, periodCount, status, note, createdAt: _raw.createdAt, completedAt: _raw.completedAt };
+    return { ...built, h, spent, spentPct, remaining, periodCount, status, note, createdAt: _raw.createdAt, startDate: _raw.startDate, completedAt: _raw.completedAt };
   });
   const _fldMs = (t) => t && t.toMillis ? t.toMillis() : (t && t.seconds ? t.seconds * 1000 : 0);
   cards.sort((a, b) => _fldMs(b.createdAt) - _fldMs(a.createdAt));
@@ -698,8 +701,13 @@ function FoldersGrid({ folders, foldersRaw, monthsRaw, payrollRaw, expensesRaw, 
   // of LIVE work. They are reached again through the "Completed" strip below the
   // panel. `cards` stays the full set: completion is a view state and must never
   // narrow anything that adds up money.
-  const liveCards = _fldActive(cards);
-  const doneCards = _fldFinished(cards);
+  // The year switch narrows only these drawn lists; each project's figures stay whole.
+  const _yv = window.YearView;
+  const _yrStart = (c) => _yv.earliest(c.startDate, c.createdAt);
+  const _inYear = _yv ? _yv.split(cards, _yrStart, (c) => c.completedAt) : { shown: cards, hidden: [] };
+  const _yrNote = _yv ? _yv.note(_inYear, "project", "projects") : "";
+  const liveCards = _fldActive(_inYear.shown);
+  const doneCards = _fldFinished(_inYear.shown);
   // Remember the last-selected project across reloads. The very first load (no
   // saved choice yet) still shows "Select a project"; after that it restores.
   // Indexes are into `liveCards`, the same list the arrows step through — a
@@ -860,13 +868,13 @@ function FoldersGrid({ folders, foldersRaw, monthsRaw, payrollRaw, expensesRaw, 
         )
       ),
       rc("p", { className: "pcf-count" }, hasSel ? rc(React.Fragment, null, "Showing ", rc("b", null, idx + 1), " of ", rc("b", null, liveCards.length), " projects · use the selector or arrows to switch") : rc(React.Fragment, null, rc("b", null, liveCards.length), " projects · choose one from the selector or arrows above")),
-      !c && rc("section", { className: "pcf-panel pcf-empty" }, rc("h3", null, "No project selected"), rc("p", null, "Choose a project from the selector or arrows above to view its budget, billing periods, labor and materials.")),
+      !c && rc("section", { className: "pcf-panel pcf-empty" }, rc("h3", null, liveCards.length || !_yv ? "No project selected" : "No projects in " + _yv.year() + " yet"), rc("p", null, "Choose a project from the selector or arrows above to view its budget, billing periods, labor and materials.")),
       c && rc("section", { className: "pcf-panel" },
         rc("div", { className: "pcf-panel-head" },
           rc("div", { className: "pcf-ph-left" },
             rc("h2", { className: "pcf-ph-title", style: { display: "flex", alignItems: "center", gap: 10 } }, c.name, _inboxCountBadge(_ibx[c.id]), rc("span", { className: "pc-help-tip tip-down", "data-tip": "This is a project folder. It holds all billing periods, labor costs, material costs, and documents for one construction project. Click 'Open Project' to manage it.", onClick: (e) => e.stopPropagation() }, "?")),
             rc("div", { className: "pcf-ph-loc" + (c.location ? "" : " muted") }, pinSvg, c.location || "No location set"),
-            rc("div", null, rc("span", { className: "pcf-status-chip " + st.cls }, rc("span", { className: "pcf-dot" }), st.label))
+            rc("div", null, rc("span", { className: "pcf-status-chip " + st.cls }, rc("span", { className: "pcf-dot" }), st.label), _yv && _yv.fromTag(_yrStart(c)) ? rc("span", { className: "pcf-status-chip st-new", style: { marginLeft: 6 } }, _yv.fromTag(_yrStart(c))) : null)
           ),
           rc("div", { className: "pcf-ph-actions" },
             rc("button", { className: "pcf-act-btn", title: panelOpen ? "Collapse details" : "Expand details", onClick: () => setPanelOpen((o) => !o), style: { transition: "transform .15s ease", transform: panelOpen ? "rotate(180deg)" : "rotate(0deg)" } }, rc("svg", { viewBox: "0 0 24 24", width: 16, height: 16, fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }, rc("polyline", { points: "6 9 12 15 18 9" }))),
@@ -922,7 +930,8 @@ function FoldersGrid({ folders, foldersRaw, monthsRaw, payrollRaw, expensesRaw, 
             }, Ico.undo)
           ))
         )
-      )
+      ),
+      _yrNote ? rc("div", { dangerouslySetInnerHTML: { __html: _yrNote } }) : null
     );
   })();
   // ── Company P&L ────────────────────────────────────────────────
@@ -3121,6 +3130,25 @@ function AdditionalWorksDrill({ project, onBack, childFolders, additionalWorksRa
     head, kpis, recordsPanel, modal, createModal);
 }
 function _esc2(s) { return String(s == null ? "" : s); }
+// Lucide 1.96 (lucide.dev, ISC licence): each icon's shapes joined into one path.
+const LBR_ICONS = {
+  photo: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2zM7 9a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M21 15l-3.086-3.086a2 2 0 0 0-2.828 0L6 21",
+  receipt: "M13 16H8M14 8H8M16 12H8M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z",
+  pencil: "M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497zM15 5l4 4",
+  trash: "M10 11v6M14 11v6M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
+  dots: "M11 12a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M11 5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0M11 19a1 1 0 1 0 2 0a1 1 0 1 0 -2 0",
+  printer: "M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6M7 14h10a1 1 0 0 1 1 1v6a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-6a1 1 0 0 1 1 -1z",
+  agreement: "M14.364 13.634a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506l4.013-4.009a1 1 0 0 0-3.004-3.004zM14.487 7.858A1 1 0 0 1 14 7V2M20 19.645V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l2.516 2.516M8 18h1",
+  raise: "M12 18H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5M18 12h.01M19 22v-6M22 19l-3-3-3 3M6 12h.01M10 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
+  edit: "M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z",
+  addFile: "M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2zM14 2v5a1 1 0 0 0 1 1h5M9 15h6M12 18v-6",
+  files: "M6 14l1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2",
+  phone: "M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2zM12 18h.01",
+  history: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5M12 7v5l4 2",
+  stop: "M2 12a10 10 0 1 0 20 0a10 10 0 1 0 -20 0M10 9h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1v-4a1 1 0 0 1 1 -1z",
+  reopen: "M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8M3 3v5h5",
+  combine: "M14 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1M19 3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1M7 15l3 3M7 21l3-3H5a2 2 0 0 1-2-2v-2M15 14h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1zM4 3h5a1 1 0 0 1 1 1v5a1 1 0 0 1 -1 1h-5a1 1 0 0 1 -1 -1v-5a1 1 0 0 1 1 -1z"
+};
 // Project Control › Labor. One list in plain words, a worker opens in place.
 // Spec: docs/superpowers/specs/2026-12-24-labor-screen-redesign-design.md
 function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPayroll, activeFolder, folderId, pmPaidByContractId }) {
@@ -3151,7 +3179,7 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
     if (ids.length) _LL.people(ids).then(() => _setLlTick((n) => n + 1));
     _LL.me().then(() => _setLlTick((n) => n + 1));
   }, [contracts]);
-  const [optJob, setOptJob] = React.useState("");            // the job whose Job options are open
+  const [openPay, setOpenPay] = React.useState("");          // phone: the payment whose buttons are open
   const [showAll, setShowAll] = React.useState({});
   const [moreOpen, setMoreOpen] = React.useState(false);     // Print and settings
 
@@ -3172,6 +3200,7 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
     const v = cents(n), d = v % 1 ? 2 : 0;
     return "₱" + v.toLocaleString("en-PH", { minimumFractionDigits: d, maximumFractionDigits: d });
   };
+  const sameWords = (a, b) => String(a || "").trim().toLowerCase() === String(b || "").trim().toLowerCase();
   const many = (n, one, more) => n + " " + (n === 1 ? one : more);
   const nPays = (n) => many(n, "payment", "payments");
   const vendors = lcSeg === "outsource";
@@ -3280,21 +3309,35 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
     setTimeout(() => URL.revokeObjectURL(url), 1e3);
   };
 
-  const icon = (d, size) => rc("svg", { width: size || 16, height: size || 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
-    strokeWidth: 2.4, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, rc("path", { d }));
+  const icon = (d, size, weight) => rc("svg", { width: size || 16, height: size || 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+    strokeWidth: weight || 2.4, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, rc("path", { d }));
   const RIGHT = "m9 6 6 6-6 6", DOWN = "m6 9 6 6 6-6";
   // A button that says what it does on a second line.
   const tile = (title, sub, onClick, cls) => rc("button", { key: title, type: "button", className: "lbr-tile" + (cls ? " " + cls : ""), onClick },
     rc("span", { className: "lbr-tile-t" }, title), rc("span", { className: "lbr-tile-s" }, sub));
+  // A job button: an icon and a short word. What it does shows on hover, and is
+  // read out by a screen reader.
+  const tool = (o) => rc("button", { key: o.title, type: "button", className: "lbr-tool" + (o.cls ? " " + o.cls : ""),
+      "aria-label": o.title, "aria-description": o.sub, onClick: o.go },
+    icon(LBR_ICONS[o.ic], 16, 2), rc("span", { className: "lbr-word" }, o.word),
+    rc("span", { className: "lbr-tip", "aria-hidden": "true" }, rc("strong", null, o.title), " ", o.sub));
+  const tools = (sets) => {
+    const some = sets.filter((x) => x && x.length);
+    return some.length ? rc("div", { className: "lbr-tools" }, some.map((x) => rc("div", { key: x[0].title, className: "lbr-tgroup" }, x.map(tool)))) : null;
+  };
 
   // ---- one payment ----
   // Staff see the pesos they enter, so NOTHING on this screen may measure those
   // pesos against an agreed price: no price, balance, bar, group or "fully paid".
   // Any of them, beside the pesos paid, states the total (owner decision 2026-11-09).
-  const payRow = (p, left) => {
-    const act = (label, onClick, cls) => rc("button", { key: label, type: "button", className: "lbr-act" + (cls || ""),
-      "aria-label": label + " payment, " + dayLabel(p) + ", " + money(p.amount), onClick }, label);
-    return rc("li", { key: p.id, className: "lbr-pay lbr-grid" },
+  // Its buttons are icons under one row of words (payHeads). On a phone there is no
+  // such row: the dots open the payment's own buttons, each with its word.
+  const payHeads = (rows) => _staff() ? ["Edit", "Delete"] : (rows.some((p) => p.hasPhoto) ? ["Photo"] : []).concat("Receipt", "Edit", "Delete");
+  const payRow = (p, left, heads) => {
+    const which = dayLabel(p) + ", " + money(p.amount), open = openPay === p.id;
+    const act = (label, ic, onClick, cls) => rc("button", { key: label, type: "button", className: "lbr-act" + (cls || ""), style: { gridColumn: heads.indexOf(label) + 1 },
+      "aria-label": label + " payment, " + which, onClick }, icon(LBR_ICONS[ic], 16, 2), rc("span", { className: "lbr-word" }, label));
+    return rc("li", { key: p.id, className: "lbr-pay lbr-grid" + (open ? " open" : "") },
       rc("span", { className: "lbr-date" }, dayLabel(p)),
       rc("span", { className: "lbr-for" }, forWhat(p),
         p.pettyCashBy ? rc("span", { className: "lc2-mile lc2-petty", title: "Paid from a staff buyer's petty cash" }, _pcTag(p.pettyCashBy)) : null),
@@ -3302,11 +3345,13 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
       rc("span", { className: "lbr-left" + (left < 0 ? " neg" : "") },
         left === undefined ? "" : left < 0 ? money(-left) + " over" : money(left),
         left >= 0 ? rc("span", { className: "lbr-ph" }, " left") : null),
+      rc("button", { type: "button", className: "lbr-dots", "aria-label": "Options for the payment of " + which, "aria-expanded": open,
+        onClick: () => setOpenPay(open ? "" : p.id) }, icon(LBR_ICONS.dots, 18, 2)),
       rc("span", { className: "lbr-acts" },
-        !_staff() && p.hasPhoto && act("Photo", _pcMoneyAction(() => window.lcLedgerViewReceipt && window.lcLedgerViewReceipt(p.id))),
-        !_staff() && act("Receipt", _pcMoneyAction(() => window.printSinglePayrollInvoice && window.printSinglePayrollInvoice(p.id))),
-        act("Edit", () => window.openEditPayrollModal && window.openEditPayrollModal(p.id)),
-        act("Delete", () => window.deletePayroll && window.deletePayroll(p.id), " quiet")));
+        !_staff() && p.hasPhoto && act("Photo", "photo", _pcMoneyAction(() => window.lcLedgerViewReceipt && window.lcLedgerViewReceipt(p.id))),
+        !_staff() && act("Receipt", "receipt", _pcMoneyAction(() => window.printSinglePayrollInvoice && window.printSinglePayrollInvoice(p.id))),
+        act("Edit", "pencil", () => window.openEditPayrollModal && window.openEditPayrollModal(p.id)),
+        act("Delete", "trash", () => window.deletePayroll && window.deletePayroll(p.id), " quiet")));
   };
   // What was left of the agreed price after each payment, over EVERY date, so a
   // filtered list still reads right. Payments made in Project Management have no
@@ -3317,15 +3362,15 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
     oldestFirst(r.all).forEach((p) => { run = cents(run - (Number(p.amount) || 0)); at[p.id] = run; });
     return at;
   };
+  // A long list shows its newest five until asked.
+  const isCut = (id, list) => list.length > 6 && !showAll[id];
   const payList = (id, list, r) => {
     const at = r && r.capped && !_staff() ? leftAfter(r) : null;
-    const rows = oldestFirst(list).reverse();
-    const cut = rows.length > 6 && !showAll[id];
-    return rc("div", null,
+    const all = oldestFirst(list).reverse(), rows = isCut(id, list) ? all.slice(0, 5) : all, heads = payHeads(rows);
+    return rc("div", { style: { "--acts": heads.length } },
       rc("div", { className: "lbr-phead lbr-grid", "aria-hidden": "true" }, rc("span", null, "Date paid"), rc("span", null, "For"),
-        rc("span", { className: "r" }, "Paid"), rc("span", { className: "r" }, at ? "Left after" : ""), rc("span", null, "")),
-      rc("ul", { className: "lbr-pays" }, (cut ? rows.slice(0, 5) : rows).map((p) => payRow(p, at ? at[p.id] : undefined))),
-      cut ? rc("button", { type: "button", className: "lbr-link", onClick: () => setShowAll((s) => ({ ...s, [id]: true })) }, "Show all " + rows.length + " payments") : null);
+        rc("span", { className: "r" }, "Paid"), rc("span", { className: "r" }, at ? "Left after" : ""), rc("span", { className: "lbr-heads" }, heads.map((x) => rc("span", { key: x }, x)))),
+      rc("ul", { className: "lbr-pays" }, rows.map((p) => payRow(p, at ? at[p.id] : undefined, heads))));
   };
 
   // ---- one job ----
@@ -3336,18 +3381,18 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
         : "Not connected yet. Connect it so the worker sees this job on their phone.")
     : "";
   const jobOptions = (r) => _staff() ? [] : [
-    !r.daily && { title: "Raise the agreed price", sub: "Extra work was added to this job.", go: () => window.lcOpenRaiseCap && window.lcOpenRaiseCap(r.c.id) },
-    { title: "Edit the contract", sub: "Fix the job name, worker or price.", go: () => window.lcOpenEdit && window.lcOpenEdit(r.c.id) },
+    !r.daily && { title: "Raise the agreed price", word: "Raise price", ic: "raise", sub: "Extra work was added to this job.", go: () => window.lcOpenRaiseCap && window.lcOpenRaiseCap(r.c.id) },
+    { title: "Edit the contract", word: "Edit", ic: "edit", sub: "Fix the job name, worker or price.", go: () => window.lcOpenEdit && window.lcOpenEdit(r.c.id) },
     // e.currentTarget (not e.target): lcAddFile anchors its picker to the button itself.
-    { title: "Add a file", sub: "The signed agreement or a photo of it.", go: (e) => window.lcAddFile && window.lcAddFile(r.c.id, e.currentTarget) },
-    { title: "See files", sub: "Open what was added before.", go: () => window.lcViewFiles && window.lcViewFiles(r.c.id) },
+    { title: "Add a file", word: "Add file", ic: "addFile", sub: "The signed agreement or a photo of it.", go: (e) => window.lcAddFile && window.lcAddFile(r.c.id, e.currentTarget) },
+    { title: "See files", word: "Files", ic: "files", sub: "Open what was added before.", go: () => window.lcViewFiles && window.lcViewFiles(r.c.id) },
     // Main owner only (0113). End / Reopen and the history are for owner accounts.
-    _LL && _LL.isMainOwnerNow() && !_isOutsourceC(r.c) && { title: "WorkMate account", sub: accountLine(r), go: () => _LL.openLinkDialog(r.c, project && project.name) },
-    _LL && { title: "See changes", sub: "Who changed this contract, and when.", go: () => _LL.openHistory(r.c) },
+    _LL && _LL.isMainOwnerNow() && !_isOutsourceC(r.c) && { title: "WorkMate account", word: "WorkMate", ic: "phone", sub: accountLine(r), go: () => _LL.openLinkDialog(r.c, project && project.name) },
+    _LL && { title: "See changes", word: "Changes", ic: "history", sub: "Who changed this contract, and when.", go: () => _LL.openHistory(r.c) },
     _LL && (r.c.endedAt
-      ? { title: "Reopen this job", sub: "The work is going on again.", go: () => _LL.confirmReopen(r.c) }
-      : { title: "End this job", sub: "No more work. It can still be paid.", go: () => _LL.confirmEnd(r.c) }),
-    { title: "Delete the contract", sub: "Only if it was added by mistake.", cls: "neg", go: () => window.lcDelete && window.lcDelete(r.c.id) }
+      ? { title: "Reopen this job", word: "Reopen job", ic: "reopen", last: true, sub: "The work is going on again.", go: () => _LL.confirmReopen(r.c) }
+      : { title: "End this job", word: "End job", ic: "stop", last: true, sub: "No more work. It can still be paid.", go: () => _LL.confirmEnd(r.c) }),
+    { title: "Delete the contract", word: "Delete", ic: "trash", last: true, sub: "Only if it was added by mistake.", cls: "neg", go: () => window.lcDelete && window.lcDelete(r.c.id) }
   ].filter(Boolean);
   const endedTag = rc("span", { className: "lbr-tag", title: "No more work on this job. It keeps its payments and can still be paid." }, "Ended");
   const balanceOf = (x) => x.over > 0 && !(x.left > 0) ? money(x.over) + " over" : x.left > 0 ? money(x.left) + " left" : "Fully paid";
@@ -3365,9 +3410,13 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
       : count + (r.daily ? ", paid by the day" + (_staff() ? "" : " with no agreed price")
           : vendors ? ", one contract" : r.c.payType === "inhouse" ? ", in-house contract" : ", pakyaw contract")
         + (works.length ? ". One price for " + listed(works) : "")
-        + (r.pmPaid > 0 ? ". " + money(r.pmPaid) + " more was paid in Project Management" : "");
+        + (r.pmPaid > 0 ? ". " + money(r.pmPaid) + " more was paid in Project Management" : "")
+        // The main owner reads this on the WorkMate button; another owner has no such button.
+        + (_LL && !_LL.isMainOwnerNow() && r.c.workerId && accountLine(r) ? ". " + accountLine(r) : "");
     const options = r ? jobOptions(r) : [];
-    const optOpen = !!r && optJob === r.c.id;
+    const more = isCut(b.id, b.pays) ? rc("button", { type: "button", className: "lbr-link", onClick: () => setShowAll((s) => ({ ...s, [b.id]: true })) },
+      icon(DOWN), "Show all " + nShown + " payments") : null;
+    const bar = tools([prints, options.filter((o) => !o.last), options.filter((o) => o.last)]);
     return rc("div", { key: b.id, className: "lbr-job" + (alone ? " alone" : "") },
       alone ? null : rc("button", { type: "button", className: "lbr-jhead", "aria-expanded": open,
           onClick: () => setOpenJob((s) => ({ ...s, [p.key]: open ? "" : b.id })) },
@@ -3381,12 +3430,7 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
           rc("button", { type: "button", onClick: () => window.lcOpenRaiseCap && window.lcOpenRaiseCap(r.c.id) }, "Raise the agreed price")) : null,
         rc("p", { className: "lbr-facts" }, facts),
         nShown ? payList(b.id, b.pays, r) : null,
-        options.length ? rc("div", { className: "lbr-foot" }, prints,
-          rc("button", { type: "button", className: "lbr-btn" + (optOpen ? " on" : ""), "aria-expanded": optOpen, onClick: () => setOptJob(optOpen ? "" : r.c.id) },
-            "Job options", rc("span", { className: "lbr-turn" + (optOpen ? " up" : "") }, icon(DOWN, 15)))) : null,
-        options.length && optOpen ? rc("div", { className: "lbr-tiles" },
-          options.map((o) => tile(o.title, o.sub, o.go, o.cls)),
-          _LL && !_LL.isMainOwnerNow() && accountLine(r) && r.c.workerId ? rc("p", { key: "_acct", className: "lbr-facts" }, accountLine(r)) : null) : null
+        more || bar ? rc("div", { className: "lbr-foot" }, more, bar) : null
       ) : null);
   };
 
@@ -3418,21 +3462,20 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
     // Source agreement, a worker's the employee manual; both state the agreed
     // amount in pesos, so staff never get either.
     const agrJobs = (!_staff() && jobs.length && window.lcWorkerContracts) ? window.lcWorkerContracts(p.jobs[0].c) : [];
-    const print = (label, onClick) => rc("button", { key: label, type: "button", className: "lbr-btn", onClick }, label);
     const prints = _staff() || !jobs.length ? null : [
-      print("Print statement", () => window.printWorkerLaborSOA && window.printWorkerLaborSOA(p.key, project.id, lcSeg)),
-      agrJobs.length ? print("Print agreement", () => window.lcOpenAgreement && window.lcOpenAgreement(agrJobs[0].id)) : null,
+      { title: "Print statement", word: "Statement", ic: "printer", sub: "Every payment made to this " + (vendors ? "company" : "worker") + ".", go: () => window.printWorkerLaborSOA && window.printWorkerLaborSOA(p.key, project.id, lcSeg) },
+      agrJobs.length > 0 && { title: "Print agreement", word: "Agreement", ic: "agreement", sub: "The contract, ready to sign.", go: () => window.lcOpenAgreement && window.lcOpenAgreement(agrJobs[0].id) },
       // Several jobs into ONE lumpsum contract (migration 0062). The first job's
       // id, not the name: lcOpenMerge takes the same person's contracts only.
-      jobs.length > 1 ? print("Combine " + jobs.length + " jobs into one", () => window.lcOpenMerge && window.lcOpenMerge(p.jobs[0].c.id)) : null
-    ];
+      jobs.length > 1 && { title: "Combine " + jobs.length + " jobs into one", word: "Combine jobs", ic: "combine", sub: "One contract with one price for all of them.", go: () => window.lcOpenMerge && window.lcOpenMerge(p.jobs[0].c.id) }
+    ].filter(Boolean);
     return rc("li", { key: p.key, className: "lbr-card" + (open ? " open" : "") },
       rc("div", { className: "lbr-who" },
         rc("button", { type: "button", className: "lbr-open", "aria-expanded": open, onClick: () => setOpenW((s) => ({ ...s, [p.key]: !s[p.key] })) },
           rc("span", { className: "lbr-dot" }, rc("span", { className: "lbr-turn" + (open ? " on" : "") }, icon(RIGHT))),
           rc("span", { className: "lbr-id" },
             rc("span", { className: "lbr-name" }, p.label),
-            rc("span", { className: "lbr-sub" }, [p.role, work].filter(Boolean).join(", "),
+            rc("span", { className: "lbr-sub" }, (sameWords(p.role, work) ? [p.role] : [p.role, work]).filter(Boolean).join(", "),
               jobs.length && jobs.every((r) => r.c.endedAt) ? endedTag : null)),
           rc("span", { className: "lbr-mid" },
             kind === "left" || kind === "over" ? rc("span", { className: "lbr-bar", "aria-hidden": "true" },
@@ -3446,7 +3489,7 @@ function LaborDrill({ project, onBack, laborTx, childMonths, contracts, folderPa
           onClick: () => openAddEntry("labor", childMonths, activeFolder, payFor) }, "Pay")),
       open ? rc("div", { className: "lbr-body" },
         blocks.map((b) => jobBlock(p, b, alone, alone ? prints : null)),
-        !alone && prints ? rc("div", { className: "lbr-foot" }, prints) : null) : null);
+        !alone && prints ? rc("div", { className: "lbr-foot" }, tools([prints])) : null) : null);
   };
 
   const groups = (_staff() ? [["", ""]] : govOnly ? [["", "Government contributions"]]

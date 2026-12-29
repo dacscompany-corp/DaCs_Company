@@ -168,7 +168,12 @@
             return;
         }
 
-        const cards = boq.folders.map(f => {
+        // The year switch: only the cards drawn. Additional Works go with their parent project.
+        const yv = window.YearView;
+        const owner = f => (f.parentFolderId && boq.folders.find(p => p.id === f.parentFolderId)) || f;
+        const inYear = yv ? yv.split(boq.folders, f => yv.earliest(owner(f).startDate, owner(f).createdAt), f => owner(f).completedAt)
+                          : { shown: boq.folders, hidden: [] };
+        const cards = inYear.shown.map(f => {
             const doc       = boq.allDocs.find(d => d.folderId === f.id);
             const hasDoc    = !!doc;
             const grandTotal = hasDoc ? calcGrandTotalFromItems(doc.costItems || []) : 0;
@@ -227,10 +232,16 @@
                 Guide me
             </button>
         </div>
-        <div class="ov-folder-grid">${cards}</div>`;
+        <div class="ov-folder-grid">${cards}</div>${yv ? yv.note(inYear, 'report', 'reports') : ''}`;
 
         if (typeof lucide !== 'undefined') lucide.createIcons();
     }
+
+    // A new year redraws the grid only: an open report, saved or not, is left alone.
+    if (window.YearView) window.YearView.onChange(() => {
+        const view = el('boqBuilderView');
+        if (!boq.currentFolderId && boq.folders.length && view && view.style.display !== 'none') renderGridPage();
+    });
 
     // ── Calc helpers for card display (stateless) ──────────────
     function calcLITotalStatic(li) {

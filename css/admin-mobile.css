@@ -34,9 +34,6 @@
 
   /* ── Reclaim horizontal space: trim the big 40px page gutters ──────── */
   .content-view        { padding-left: 14px !important; padding-right: 14px !important; max-width: 100% !important; }
-  .portal-primary-tabs,
-  .portal-modules-row  { padding-left: 12px !important; padding-right: 12px !important; }
-  .portal-modules-track { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 
   /* ── DACS Portal (Project Control — React app in #dacsPortalRoot) ──── */
   /* The React content is NOT in .content-view, so it needs its own rules.
@@ -268,15 +265,6 @@
   /* Hamburger sits at the start of the top nav, vertically centered */
   .mobile-sidebar-toggle { align-items: center; justify-content: center; margin-right: 4px; }
 
-  /* ── Portal top nav: tighten for phones, keep it on one row ── */
-  .portal-topnav { padding: 12px 16px !important; gap: 12px !important; }
-  .portal-topnav-tools { gap: 8px !important; }
-  /* Long emails shouldn't blow out the row — cap and ellipsize */
-  .portal-user-pill { max-width: 130px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  /* Primary tabs + modules row scroll horizontally instead of wrapping wide */
-  .portal-primary-tabs,
-  .portal-modules-row { overflow-x: auto !important; -webkit-overflow-scrolling: touch; flex-wrap: nowrap !important; }
-
   /* ── General buttons across the admin: finger-friendly tap targets ──── */
   .content-view .pm-btn,
   .content-view .btn,
@@ -291,14 +279,6 @@
 
   /* Full-width primary action buttons in module page headers */
   .pm-admin-actions { width: 100% !important; }
-}
-
-/* On the smallest phones reclaim space: hide the brand tagline + user pill
-   (the email is still on the profile/menu; the logout button stays). */
-@media (max-width: 460px) {
-  .portal-brand-sub { display: none !important; }
-  .portal-user-pill { display: none !important; }
-  .portal-topnav { padding: 10px 12px !important; }
 }
 
 /* Hamburger toggle appears on phones+tablets that use the drawer (≤768px).

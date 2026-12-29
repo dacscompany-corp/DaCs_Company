@@ -209,7 +209,7 @@
         presets:   [],     // client + scope presets
         current:   null,   // the quotation open in the editor
         revisions: [],     // revisions of the current quotation
-        filters:   { status: 'all', year: 'all', search: '' },
+        filters:   { status: 'all', search: '' },
         isDirty:   false,
         unsub:     null,
         revUnsub:  null
@@ -279,8 +279,8 @@
     // Win rate deliberately ignores draft/sent — an undecided quote is not
     // a loss. Pending value excludes expired quotes: an expired price is
     // not a live opportunity.
-    function qtPipelineStats(list) {
-        const yr = new Date().getFullYear();
+    function qtPipelineStats(list, year) {
+        const yr = year || new Date().getFullYear();
         const s = { draft: 0, sent: 0, won: 0, lost: 0, expired: 0,
                     pendingValue: 0, wonValueYear: 0, winRate: 0, overdue: 0 };
         (list || []).forEach(q => {
@@ -297,11 +297,17 @@
         return s;
     }
 
-    function qtFilteredList() {
+    // The year switch (js/year-view.js): a draft or sent quotation follows until it is Won or Lost.
+    function qtInYear() {
+        const yv = window.YearView;
+        return yv ? yv.split(qtState.list, q => q.quoteDate, q => (q.status === 'won' || q.status === 'lost') ? (q.decidedAt || q.quoteDate) : null)
+                  : { shown: qtState.list, hidden: [] };
+    }
+
+    function qtFilteredList(list) {
         const f = qtState.filters, term = (f.search || '').toLowerCase();
-        return qtState.list
+        return (list || qtInYear().shown)
             .filter(q => f.status === 'all' || qtStatusOf(q) === f.status)
-            .filter(q => f.year === 'all' || String(q.quoteDate || '').startsWith(f.year))
             .filter(q => !term
                 || (q.quoteNo     || '').toLowerCase().includes(term)
                 || (q.clientName  || '').toLowerCase().includes(term)
@@ -314,9 +320,9 @@
     function qtRenderList() {
         const root = qtEl('quoteListView');
         if (!root) return;
-        const stats = qtPipelineStats(qtState.list);
-        const rows  = qtFilteredList();
-        const years = [...new Set(qtState.list.map(q => String(q.quoteDate || '').slice(0, 4)).filter(Boolean))].sort().reverse();
+        const yv = window.YearView, inYear = qtInYear();
+        const stats = qtPipelineStats(inYear.shown, yv ? yv.year() : 0);
+        const rows  = qtFilteredList(inYear.shown);
 
         root.innerHTML = `
         <div class="qt-header">
@@ -337,17 +343,13 @@
             ${qtStatCard('Lost',         stats.lost)}
             ${qtStatCard('Win rate',     stats.winRate.toFixed(0) + '%')}
             ${qtStatCard('Pending value','₱' + qtFmt(stats.pendingValue))}
-            ${qtStatCard('Won this year','₱' + qtFmt(stats.wonValueYear))}
+            ${qtStatCard(yv && yv.isPast() ? 'Won in ' + yv.year() : 'Won this year','₱' + qtFmt(stats.wonValueYear))}
         </div>
 
         <div class="qt-filters">
             <select class="qt-select" onchange="qtSetFilter('status', this.value)">
                 ${['all','draft','sent','expired','won','lost'].map(v =>
                     `<option value="${v}"${qtState.filters.status === v ? ' selected' : ''}>${v === 'all' ? 'All statuses' : v}</option>`).join('')}
-            </select>
-            <select class="qt-select" onchange="qtSetFilter('year', this.value)">
-                <option value="all">All years</option>
-                ${years.map(y => `<option value="${y}"${qtState.filters.year === y ? ' selected' : ''}>${y}</option>`).join('')}
             </select>
             <input class="qt-input qt-search" placeholder="Search no. / client / project"
                    value="${qtEscHtml(qtState.filters.search)}"
@@ -357,7 +359,7 @@
         ${rows.length ? `
         <div class="qt-panel">
             <div class="qt-section-title">Quotation Register
-                <span class="qt-section-note">${rows.length} of ${qtState.list.length} shown</span>
+                <span class="qt-section-note">${rows.length} of ${inYear.shown.length} shown</span>
             </div>
             <div class="qt-table-scroll">
                 <table class="qt-table">
@@ -375,7 +377,7 @@
         <div class="qt-empty">
             <p class="qt-empty-title">No quotations yet</p>
             <p class="qt-empty-sub">Create one to send a client an itemized estimate.</p>
-        </div>`}`;
+        </div>`}${yv ? yv.note(inYear, 'quotation', 'quotations') : ''}`;
 
         if (typeof lucide !== 'undefined') lucide.createIcons();
     }

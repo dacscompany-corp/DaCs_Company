@@ -171,7 +171,7 @@ console.log('\nThe form');
 
 test('admin.html loads linked-labor.js before the expenses module, and the form has its three parts', () => {
   ok(HTML.indexOf('js/linked-labor.js') > 0 && HTML.indexOf('js/linked-labor.js') < HTML.indexOf('js/expenses-module.js'), 'script order');
-  ok(/<div class="exp-form-group" id="lcAccountGroup" style="display:none;">/.test(HTML), 'the picker, hidden until the main owner opens New');
+  ok(/<div class="apx-q-box" id="lcAccountGroup" style="display:none;">/.test(HTML), 'the picker, hidden until the main owner opens New');
   ok(/onchange="LinkedLabor\.onFormAccountChange\(\)"/.test(HTML), 'choosing an account fills the defaults');
   ok(/id="lcReasonGroup" style="display:none;"/.test(HTML) && /id="lcReason"/.test(HTML), 'the reason box');
   ok(/id="lcBasisLockNote"/.test(HTML), 'the daily↔fixed lock note');

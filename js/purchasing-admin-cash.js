@@ -545,9 +545,12 @@
         });
     }
 
+    if (root.YearView) root.YearView.onChange(() => { ui.report = null; });
+
     // The daily report (Q18, Q20): one buyer, Philippine days, print and CSV.
     async function reportPanel(host, buyers, today, keep) {
-        const st = keep || { buyer: (buyers.find(b => b.can_buy) || buyers[0] || {}).buyer_id || '', from: today.slice(0, 8) + '01', to: today, view: 'kind' };
+        const last = root.YearView ? root.YearView.defaultDay(today) : today;   // a past year opens on its December
+        const st = keep || { buyer: (buyers.find(b => b.can_buy) || buyers[0] || {}).buyer_id || '', from: last.slice(0, 8) + '01', to: last, view: 'kind' };
         ui.report = st;
         host.innerHTML =
             '<div class="pur-report">' +

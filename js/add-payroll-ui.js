@@ -385,6 +385,7 @@
         each(form.querySelectorAll('[data-method]'), function (b) { press(b, b.getAttribute('data-method') === st.method); });
         each(form.querySelectorAll('[data-day]'), function (b) { press(b, b.getAttribute('data-day') === dayOn(f)); });
         show(mine(f, 'DayBox'), st.dayOther);
+        if (f.mode === 'add' && window.YearView) window.YearView.dateHint(f.day, f.k + 'DayBox');
         if (!f.many && $(f.day).value !== st.date) $(f.day).value = st.date;
         put(f, 'DayHint', st.from === 'company' ? 'optional' : 'needed');
 
@@ -457,6 +458,8 @@
         if (!f || !f.wired) return;
         var total = field(f, 'Total');
         if (num(total.value) > 0) window.fmtBudgetInput(total);   // Edit opens with the bare number
+        // A past year (js/year-view.js): a new payment starts at its 31 December.
+        if (f.mode === 'add' && window.YearView && window.YearView.isPast() && !val(f, 'Date')) field(f, 'Date').value = window.YearView.defaultDay('');
         fresh(f);
         if (f.who) fillFor(f, f.who);
         each($(f.modal).querySelectorAll('.apx-form, .apx-side-scroll, form'), function (el) { el.scrollTop = 0; });

@@ -3039,6 +3039,29 @@ function summary() {
   }
   console.log('All money rules hold.');
 }
+// The year switch (js/year-view.js) decides what a screen DRAWS. No figure may read it.
+{
+  const src = read('js/portal-app.compiled.js');
+  const YEAR = /YearView|_yv\b|_inYear/;
+  ['buildProject', '_projSpent', '_projEarned', '_projMargin', '_recognisedProfit', '_companyOverhead'].forEach((name) => {
+    test('the year switch is not in ' + name, () => {
+      const a = src.indexOf('function ' + name + '('), b = src.indexOf('\nfunction ', a + 1);
+      ok(a >= 0 && b > a, 'SLICE NOT FOUND: ' + name);
+      ok(!YEAR.test(src.slice(a, b)), name + ' reads the year picked: a project would lose part of its cost');
+    });
+  });
+  test('the year switch is not in the finance, allocation or sharing engines', () => {
+    ['js/project-finance.js', 'js/billing-allocation.js', 'js/pm-sharing.js', 'js/cash-advance.js']
+      .forEach((f) => ok(!YEAR.test(read(f)), f + ' reads the year picked'));
+  });
+}
+// Profit Sharing groups (0151) are a saved set of projects: a view, never an input to a figure.
+test('no money file reads a Profit Sharing group', () => {
+  ['js/portal-app.compiled.js', 'js/expenses-module.js', 'js/overhead-module.js', 'js/project-finance.js', 'js/billing-allocation.js',
+   'js/pm-sharing.js', 'js/pm-sharing-items.js', 'js/warranty-fund.js', 'js/cash-advance.js', 'js/pm-admin.js']
+    .forEach((f) => ok(!/pm_sg_|PMShareGroups|pm_sharing_groups/.test(read(f)), f + ' reads a sharing group'));
+});
+
 // Every synchronous section has already reported by now; wait for the async ones
 // before printing the totals, or a failure in them would land after the tally and
 // the run would exit 0 on a broken money rule.

@@ -3,7 +3,7 @@
    Spec: docs/superpowers/specs/2026-10-18-pm-profit-sharing-mvp-terms.md §7
    Layout: "Direction 1a — Split first" (2026-10-19).
 
-   Completed projects only. Owner-role accounts only — staff get an empty
+   Completed projects only, except on the Groups tab (S.all). Owner-role accounts only — staff get an empty
    view and nothing is fetched. Every figure comes from PMShare.project /
    PMShare.combine; hero, sum, table, detail, print and CSV all read ONE
    model. Internal allocation — never a payout or an amount owed.
@@ -14,11 +14,13 @@
      #pmSharingSummary  hero split, sum, "need a look" cards   (filter-driven)
      #pmSharingResults  unmapped notice, project table, footer (filter-driven)
    An open project replaces the whole list with #pmSharingDetail.
+   The Groups tab (js/pm-sharing-groups.js) replaces the last two with #pmSharingGroups. Its
+   total, print, PDF and CSV come from this file's sheetModel(src) / modelOf(), never a sum of its own.
    ══════════════════════════════════════════════════════════ */
 (function () {
     'use strict';
     const S = {
-        seq: 0, loading: false, error: null, data: null, results: [], asOf: null, openId: null, dateOpen: false,
+        seq: 0, loading: false, error: null, data: null, results: [], all: [], asOf: null, openId: null, dateOpen: false, tab: 'all',
         filters: { from: '', to: '', undatedOnly: false, partner: 'all', q: '' },
     };
     const esc = (s) => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
@@ -30,9 +32,10 @@
         const read = await window.PMShare.load(null);
         const mapped = new Set((read.projects || []).map(r => r.project_id));
         const snap = await db.collection('constructionProjects').get();
-        const completed = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => p.status === 'completed');
-        const projects = completed.filter(p => mapped.has(p.id));
-        const unmappedCompleted = completed.length - projects.length;   // sharing locked — surfaced as a notice
+        // Our own branches have no client money to share: never listed, read or counted here.
+        const every = window.CompanyBranch.clientJobs(snap.docs.map(d => ({ id: d.id, ...d.data() })));
+        const projects = every.filter(p => mapped.has(p.id));
+        const unmappedCompleted = every.filter(p => p.status === 'completed' && !mapped.has(p.id)).length;   // sharing locked — surfaced as a notice
         const ids = projects.map(p => p.id);
         const [pairs, reserves] = await Promise.all([
             Promise.all(projects.map(async p => {
@@ -67,18 +70,25 @@
         try {
             const d = await fetchFn();
             if (my !== S.seq) return;              // a newer load started — drop this one
-            S.data = d; S.results = toResults(d); S.asOf = new Date();
+            S.data = d; S.all = toResults(d); S.results = S.all.filter(r => !isOpen(r)); S.asOf = new Date();
         } catch (e) {
             if (my !== S.seq) return;
-            S.data = null; S.results = []; S.error = e.message || 'Load failed';
+            S.data = null; S.all = []; S.results = []; S.error = e.message || 'Load failed';
         }
         S.loading = false; render();
+        if (S.data && onGroups()) window.PMShareGroups.load();
     }
 
     // ── pure model ─────────────────────────────────────────────────────
+    // The year switch (js/year-view.js). Dates picked by hand win over it.
+    function inYear(results, f) {
+        const yv = window.YearView;
+        return yv && !f.from && !f.to && !f.undatedOnly ? yv.split(results, r => r.completionKey) : { shown: results, hidden: [] };
+    }
+    const anyDate = () => window.YearView ? 'Completed in ' + window.YearView.year() : 'Any completion date';
     function applyFilters(results, f) {
         const q = String(f.q || '').trim().toLowerCase();
-        return results.filter(r => {
+        return inYear(results, f).shown.filter(r => {
             if (f.partner === 'unassigned') { if (r.partnerEmail) return false; }
             else if (f.partner && f.partner !== 'all' && r.partnerEmail !== f.partner) return false;
             const key = r.completionKey;
@@ -92,28 +102,37 @@
             return true;
         });
     }
+    // Not completed (Groups tab only): its figures are the ones so far, and PMShare estimates the reserve at 5%.
+    const isOpen = (r) => r.status !== 'completed';
     // "Project · Address" (same as the project lists). Date + short id only when that still collides.
     const baseLabel = (r) => r.address ? r.name + ' · ' + r.address : r.name;
     function labelFor(r, all) {
         const base = baseLabel(r);
         const dup = all.filter(x => baseLabel(x) === base).length > 1;
-        return dup ? base + ' · ' + (r.completionKey || 'undated') + ' · ' + String(r.id).slice(0, 6) : base;
+        return dup ? base + ' · ' + (r.completionKey || (isOpen(r) ? 'not completed' : 'undated')) + ' · ' + String(r.id).slice(0, 6) : base;
     }
     // Status words (owner decision D-A, 2026-10-19). PRIORITY picks the ONE main pill (D-B).
     const PRIORITY = ['reserve_review', 'shortfall', 'unpaid_balance', 'changed_since_closeout', 'items_exceed_share'];
     const CHIP = { reserve_review: 'Not counted yet', shortfall: 'Loss',
                    unpaid_balance: 'Client still owes', changed_since_closeout: 'Edited after closeout',
-                   items_exceed_share: 'Items exceed share' };
-    const TONE = { ready: 'ready', reserve_review: 'review', shortfall: 'loss',
+                   items_exceed_share: 'Items exceed share',
+                   not_completed: 'Not completed', terminated: 'Terminated', minus_so_far: 'Minus so far' };
+    const TONE = { not_completed: 'changed', terminated: 'changed', minus_so_far: 'loss', ready: 'ready', reserve_review: 'review', shortfall: 'loss',
                    unpaid_balance: 'unpaid', changed_since_closeout: 'changed', items_exceed_share: 'loss' };
-    const flagsOf = (r) => PRIORITY.filter(f => (r.flags || []).indexOf(f) !== -1);
+    // A project not completed says so first, and its minus is not a loss yet.
+    function flagsOf(r) {
+        const f = PRIORITY.filter(x => (r.flags || []).indexOf(x) !== -1);
+        if (!isOpen(r)) return f;
+        return [r.status === 'terminated' ? 'terminated' : 'not_completed'].concat(f.map(x => x === 'shortfall' ? 'minus_so_far' : x));
+    }
     function mainStatus(r) { return flagsOf(r)[0] || 'ready'; }
     function chipsFor(r) {
         const c = flagsOf(r).map(f => CHIP[f]);
         return c.length ? c : ['Ready'];
     }
-    function buildModel(results, filters) {
-        const picked = applyFilters(results, filters);
+    const buildModel = (results, filters) => modelOf(applyFilters(results, filters), results);
+    // The model of any set of projects: the page's list, or the ones ticked in a group.
+    function modelOf(picked, results) {
         const c = window.PMShare.combine(picked);
         const partners = Array.from(new Set(results.map(r => r.partnerEmail).filter(Boolean))).sort();
         return { rows: c.confirmed, review: c.review, totals: c.totals, partners, all: results };
@@ -136,6 +155,9 @@
         return d.toLocaleDateString('en-PH', o);
     }
     const completedText = (r) => r.completionKey ? fmtKey(r.completionKey) : 'No completion date';
+    // The whole phrase, for a list or a sheet that can hold projects not completed yet.
+    const doneText = (r) => r.status === 'terminated' ? ('Terminated ' + fmtKey(r.completionKey)).trim()
+        : isOpen(r) ? 'Not completed yet' : (r.completionKey ? 'Completed ' : '') + completedText(r);
     const fmtWhen = (v) => {
         const d = new Date(v);
         return isNaN(d) ? '' : d.toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
@@ -188,18 +210,35 @@
         }
         if (f.from) return 'From ' + fmtKey(f.from);
         if (f.to) return 'Until ' + fmtKey(f.to);
-        return 'Any completion date';
+        return anyDate();
     }
     function headHtml() {
         const when = S.asOf ? S.asOf.toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '';
         return '<div class="pms-head"><div class="pms-head-l"><h1 class="pms-title">Profit Sharing</h1>'
-            + '<div class="pms-head-sub">Completed projects · Updated ' + esc(when) + '</div></div>'
+            + '<div class="pms-head-sub">' + (onGroups() ? 'All projects, completed or not' : 'Completed projects') + ' · Updated ' + esc(when) + '</div></div>'
             + '<div class="pms-actions">'
-            + '<button type="button" class="pms-btn" onclick="PMShareDash.print()">' + icon('printer') + 'Print</button>'
-            + '<button type="button" class="pms-btn" onclick="PMShareDash.downloadPdf()" title="Download a PDF file">' + icon('file') + 'PDF</button>'
-            + '<button type="button" class="pms-btn" onclick="PMShareDash.downloadCsv()">' + icon('download') + 'CSV</button>'
+            + (onGroups() ? ''                                   // a group has its own Print, PDF and CSV
+                : '<button type="button" class="pms-btn" onclick="PMShareDash.print()">' + icon('printer') + 'Print</button>'
+                + '<button type="button" class="pms-btn" onclick="PMShareDash.downloadPdf()" title="Download a PDF file">' + icon('file') + 'PDF</button>'
+                + '<button type="button" class="pms-btn" onclick="PMShareDash.downloadCsv()">' + icon('download') + 'CSV</button>')
             + '<button type="button" class="pms-btn pms-btn--icon" onclick="PMShareDash.load()" title="Refresh" aria-label="Refresh">' + icon('refresh') + '</button>'
             + '</div></div>';
+    }
+    // Two tabs, only when the Groups file is loaded.
+    const onGroups = () => S.tab === 'groups' && !!window.PMShareGroups;
+    function tabsHtml() {
+        if (!window.PMShareGroups) return '';
+        const tab = (id, label) => '<button type="button" class="pms-tab' + (S.tab === id ? ' is-on' : '') + '" aria-pressed="' + (S.tab === id) + '"'
+            + ' onclick="PMShareDash.showTab(\'' + id + '\')">' + label + '</button>';
+        return '<div class="pms-tabs" role="group" aria-label="Profit Sharing views">' + tab('all', 'All projects') + tab('groups', 'Groups') + '</div>';
+    }
+    function showTab(id) {
+        if (id === S.tab || !window.PMShareGroups) return;
+        if (S.tab === 'groups' && !window.PMShareGroups.leaveOk()) return;   // unsaved changes: it asks first
+        S.tab = id;
+        setDateOpen(false);
+        render();
+        if (onGroups()) window.PMShareGroups.load();
     }
     function toolbarHtml(m) {
         const f = S.filters;
@@ -366,7 +405,8 @@
             ? '<div class="pms-notice">' + un + ' completed project' + (un === 1 ? '' : 's')
               + ' not linked to a company — sharing locked (not shown).</div>'
             : '';
-        box.innerHTML = notice + tableHtml(m) + '<div class="pms-foot">' + esc(INTERNAL) + '</div>';
+        box.innerHTML = notice + tableHtml(m)
+            + (window.YearView ? window.YearView.note(inYear(S.results, S.filters), 'project', 'projects') : '') + '<div class="pms-foot">' + esc(INTERNAL) + '</div>';
     }
     // Shell: on load / error / filter-bar change / open / close.
     function render() {
@@ -388,8 +428,15 @@
             }
             S.openId = null;                         // project gone after a refresh — back to the list
         }
+        if (onGroups()) {
+            const refocus = window.PMShareGroups.holdFocus();   // a refresh must not interrupt typing
+            root.innerHTML = '<div class="pms-page">' + headHtml() + tabsHtml() + '<div id="pmSharingGroups"></div></div>';
+            window.PMShareGroups.mount(document.getElementById('pmSharingGroups'), { results: S.all, canEdit: !!S.data.read.can_edit });
+            refocus();
+            return;
+        }
         const m = buildModel(S.results, S.filters);
-        root.innerHTML = '<div class="pms-page">' + headHtml() + '<div id="pmSharingSummary" class="pms-summary"></div>'
+        root.innerHTML = '<div class="pms-page">' + headHtml() + tabsHtml() + '<div id="pmSharingSummary" class="pms-summary"></div>'
             + '<section class="pms-block">' + toolbarHtml(m) + '<div id="pmSharingResults"></div></section></div>';
         renderResults();
     }
@@ -520,15 +567,21 @@
     }
 
     // ── print + CSV: built from the SAME model as the screen ───────────
-    function metaLines() {
+    // src = { name, rows } prints a group; without it, the page as filtered.
+    const modelFor = (src) => src ? modelOf(src.rows, S.all) : buildModel(S.results, S.filters);
+    const fileName = (src, ext) => 'profit-sharing-' + (src
+        ? (String(src.name).normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'group') + '-' : '')
+        + fileDate() + '.' + ext;
+    function metaLines(src) {
         const f = S.filters;
-        const range = f.undatedOnly ? 'Undated only' : (f.from || f.to) ? (f.from || '…') + ' to ' + (f.to || '…') : 'All completion dates';
+        const range = f.undatedOnly ? 'Undated only' : (f.from || f.to) ? (f.from || '…') + ' to ' + (f.to || '…') : window.YearView ? anyDate() : 'All completion dates';
         const partner = f.partner === 'all' ? 'All partners' : f.partner === 'unassigned' ? 'Partner unassigned' : f.partner;
-        return ['Profit Sharing — completed projects',
+        const open = !!src && src.rows.some(isOpen);
+        return ['Profit Sharing — completed ' + (open ? 'and not completed ' : '') + 'projects',
                 INTERNAL,
                 'As of,' + (S.asOf ? S.asOf.toLocaleString('en-PH') : ''),
-                'Filters,' + [range, partner, f.q ? 'search "' + f.q + '"' : ''].filter(Boolean).join(' · '),
-                'Basis,Remaining cash = collected − costs; sharing balance = remaining − recorded warranty reserve; split per project'];
+                src ? 'Group,' + src.name : 'Filters,' + [range, partner, f.q ? 'search "' + f.q + '"' : ''].filter(Boolean).join(' · '),
+                'Basis,Remaining cash = collected − costs; sharing balance = remaining − recorded warranty reserve' + (open ? ' (5% estimate while not completed)' : '') + '; split per project'];
     }
     function csvCell(v) {
         if (typeof v === 'number') return Number.isFinite(v) ? String(v) : '';
@@ -542,7 +595,7 @@
                       'Reserve basis', 'Sharing balance', 'Your %', 'Your amount', 'Partner %', 'Partner amount',
                       'Your items', 'Your amount after items', 'Partner items', 'Partner amount after items', 'Client balance', 'Review'];
         const row = (r, provisional) => [labelFor(r, m.all), r.clientName, r.partnerEmail || 'Partner unassigned',
-            r.completionKey || 'Undated', peso(r.paidCents), peso(r.costCents), peso(r.remainingCents), peso(r.reserve.cents),
+            isOpen(r) ? (r.status === 'terminated' ? ('Terminated ' + r.completionKey).trim() : 'Not completed') : r.completionKey || 'Undated', peso(r.paidCents), peso(r.costCents), peso(r.remainingCents), peso(r.reserve.cents),
             provisional ? 'Provisional — not counted yet' : (r.reserve.kind === 'recorded' ? 'Recorded at closeout' : 'Estimate'),
             peso(r.balanceCents), r.ownerPct, peso(r.ownerCents), r.partnerPct, peso(r.partnerCents),
             peso(r.ownerItemsCents), peso(r.ownerAfterCents), peso(r.partnerItemsCents), peso(r.partnerAfterCents),
@@ -561,13 +614,13 @@
                     peso(t.outstandingCents), t.reviewCount + ' not counted yet (not in totals)'].map(csvCell).join(','));
         return lines.join('\r\n');
     }
-    function downloadCsv() {
+    function downloadCsv(src) {
         if (!canSee() || !S.data) return;
-        const csv = toCsv(buildModel(S.results, S.filters), metaLines());
+        const csv = toCsv(modelFor(src), metaLines(src));
         const blob = new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'profit-sharing-' + fileDate() + '.csv';
+        a.download = fileName(src, 'csv');
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     }
@@ -576,44 +629,57 @@
     // Status pill colours [background, text], shared by the printed sheet and the PDF file.
     const TONES = { ready: ['#EAF2EC', '#1A5C3A'], reserve_review: ['#FBF2DC', '#8A5F0C'], unpaid_balance: ['#FBF2DC', '#8A5F0C'],
                     shortfall: ['#F8E7E4', '#8F352C'], changed_since_closeout: ['#EEF2F6', '#44525F'],
-                    items_exceed_share: ['#F8E7E4', '#8F352C'] };
+                    items_exceed_share: ['#F8E7E4', '#8F352C'], not_completed: ['#EEF2F6', '#44525F'],
+                    terminated: ['#EEF2F6', '#44525F'], minus_so_far: ['#F8E7E4', '#8F352C'] };
     const REVIEW_NOTE = '. No warranty reserve was recorded at closeout, so this project is left out of the totals until it is.';
     // ONE model for the printed sheet AND the downloaded PDF, so the two can never show different figures.
     // Both label paidCents "Project Contract" (owner, 20 Dec 2026). The figure is still what the client paid, so it
     // equals the contract only once the project is fully paid. The screen keeps "Client paid", the CSV "Collected".
-    function sheetModel() {
-        const m = buildModel(S.results, S.filters), t = m.totals, p = P(), f = S.filters;
+    // A project not completed (a group can hold one) reads "Paid so far": its contract is not paid yet.
+    const paidLabel = (r) => isOpen(r) ? 'Paid so far' : 'Project Contract';
+    const netLabelOf = (r) => isOpen(r) ? 'Net so far' : r.balanceCents < 0 ? 'Net loss' : 'Net share';
+    function sheetModel(src) {
+        const m = modelFor(src), t = m.totals, p = P(), f = S.filters;
         const when = S.asOf ? fmtWhen(S.asOf) : '';
         const dateText = f.undatedOnly ? 'Undated only'
             : (f.from && f.to) ? fmtKey(f.from) + ' – ' + fmtKey(f.to) : f.from ? 'From ' + fmtKey(f.from) : f.to ? 'Until ' + fmtKey(f.to) : 'All dates';
         const partnerText = f.partner === 'all' ? 'All partners' : f.partner === 'unassigned' ? 'No partner' : f.partner;
+        // What the sheet is of: the page's filters, or the group's name in their place.
+        const metaRows = [['As of', when]].concat(src ? [['Group', src.name]]
+            : [['Completed', dateText], ['Partners', partnerText]].concat(f.q ? [['Search', f.q]] : []));
         const { share, ownPct, parPct } = shareSplit(t);   // same rule as the screen hero
-        const netLabel = t.netCents < 0 ? 'Net loss' : 'Net share';
-        const lossRows = m.rows.filter(r => r.balanceCents < 0).length;
+        const open = m.rows.filter(isOpen).length;
+        if (open) metaRows.push(['Not completed', open + ' of ' + plural(m.rows.length + m.review.length, 'project', 'projects')
+            + '. Figures so far, with the warranty reserve estimated at 5%.']);
+        const netLabel = open ? 'Net so far' : t.netCents < 0 ? 'Net loss' : 'Net share';
+        const minus = m.rows.filter(r => r.balanceCents < 0);
+        const lossText = !minus.length ? '' : 'Includes a ' + p.pesos(-t.shortfallCents) + (minus.some(isOpen) ? ' shortfall' : ' loss')
+            + ' on ' + plural(minus.length, 'project', 'projects') + '.';
         // by partner (confirmed rows only)
         const byPartner = new Map();
         m.rows.forEach(r => {
             const k = r.partnerEmail || '';
-            const g = byPartner.get(k) || { n: 0, cents: 0, loss: false };
-            g.n++; g.cents += r.partnerAfterCents; if (r.balanceCents < 0) g.loss = true;
+            const g = byPartner.get(k) || { n: 0, cents: 0, minus: '' };
+            g.n++; g.cents += r.partnerAfterCents; if (r.balanceCents < 0 && g.minus !== 'shortfall') g.minus = isOpen(r) ? 'shortfall' : 'loss';
             byPartner.set(k, g);
         });
         const partnerKeys = Array.from(byPartner.keys()).sort((a, b) => (a === '') - (b === '') || (a < b ? -1 : a > b ? 1 : 0));
         const partnerLines = partnerKeys.length > 1 ? partnerKeys.map(k => {
             const g = byPartner.get(k);
-            return { label: (k || 'No partner assigned') + ' · ' + plural(g.n, 'project', 'projects') + (g.loss ? ', includes a loss' : ''), cents: g.cents };
+            return { label: (k || 'No partner assigned') + ' · ' + plural(g.n, 'project', 'projects') + (g.minus ? ', includes a ' + g.minus : ''), cents: g.cents };
         }) : [];
-        const subline = (r) => (r.clientName || '') + ' · ' + (r.completionKey ? 'Completed ' : '') + completedText(r)
+        const subline = (r) => (r.clientName || '') + ' · ' + doneText(r)
             + (byPartner.size > 1 || !r.partnerEmail ? ' · ' + (r.partnerEmail || 'No partner assigned') : '');
-        return { m, t, p, f, when, dateText, partnerText, share, ownPct, parPct, netLabel, lossRows, partnerLines, subline,
+        return { m, t, p, metaRows, share, ownPct, parPct, netLabel, lossText, partnerLines, subline, open,
+                 paidLabel: open ? 'Client paid' : 'Project Contract', totalPaidLabel: open ? 'Total paid' : 'Total contract',
                  hasRows: m.rows.length + m.review.length > 0,
                  title: (r) => printTitle(r, m.all) };
     }
     const statusWord = (fl) => fl === 'ready' ? 'Ready' : CHIP[fl];
     // Layout 2a (side panel): green summary panel on the left, one block per project on the right.
-    function print() {
+    function print(src) {
         if (!canSee() || !S.data) return;
-        const { m, t, p, f, when, dateText, partnerText, share, ownPct, parPct, netLabel, lossRows, partnerLines, subline, hasRows } = sheetModel();
+        const { m, t, p, metaRows, share, ownPct, parPct, netLabel, lossText, partnerLines, subline, hasRows, paidLabel: panelPaid, totalPaidLabel } = sheetModel(src);
         const ppill = (fl) => '<span class="pill" style="background:' + TONES[fl][0] + ';color:' + TONES[fl][1] + '">' + esc(statusWord(fl)) + '</span>';
         const amt = (c) => esc(p.pesos(c)).replace('₱', '');                  // table figures: no peso sign (also after a minus)
         const partnerList = partnerLines.length ? '<div class="plist">' + partnerLines.map(l =>
@@ -621,8 +687,7 @@
 
         // ── left panel ──
         const logo = window.location.origin + '/assets/images/DACS-TRANSPARENT.png';
-        const meta = '<div class="pmeta"><span>As of</span><b>' + esc(when) + '</b><span>Completed</span><b>' + esc(dateText) + '</b>'
-            + '<span>Partners</span><b>' + esc(partnerText) + '</b>' + (f.q ? '<span>Search</span><b>' + esc(f.q) + '</b>' : '') + '</div>';
+        const meta = '<div class="pmeta">' + metaRows.map(([k, v]) => '<span>' + k + '</span><b>' + esc(v) + '</b>').join('') + '</div>';
         const brand = '<div class="brand"><div class="logo"><img id="pmsLogo" src="' + esc(logo) + '" alt="DAC\'s"></div>'
             + '<div><div class="eyebrow">DAC\'s Building Design Services</div><div class="t">Profit Sharing</div></div></div>';
         const panel = '<aside class="panel">' + brand
@@ -636,12 +701,12 @@
                   + '<div class="ln netln"><span class="k b">Net to partners</span><span class="v' + (t.partnerAfterCents < 0 ? ' negc' : '') + '">' + esc(p.pesos(t.partnerAfterCents)) + '</span></div>'
                 : '<div class="ln"><span class="k">Partners' + (share ? ' · ' + esc(p.fmtPct(parPct)) + '%' : '') + '</span><span class="v' + (t.partnerAfterCents < 0 ? ' negc' : '') + '">' + esc(p.pesos(t.partnerAfterCents)) + '</span></div>')
             + partnerList + '</div></div>'
-            + '<div class="calc"><div class="ln"><span>Project Contract</span><span class="n">' + esc(p.pesos(t.paidCents)) + '</span></div>'
+            + '<div class="calc"><div class="ln"><span>' + panelPaid + '</span><span class="n">' + esc(p.pesos(t.paidCents)) + '</span></div>'
             + '<div class="ln"><span>− Project costs</span><span class="n">' + amt(t.costCents) + '</span></div>'
             + '<div class="ln"><span>− Warranty reserve</span><span class="n">' + amt(t.reserveCents) + '</span></div>'
             + '<div class="ln tot"><span>= ' + netLabel + '</span><span class="n">' + esc(p.pesos(t.netCents)) + '</span></div></div>'
             + '<div class="hero"><div class="eyebrow">' + netLabel + '</div><div class="big">' + esc(p.pesos(t.netCents)) + '</div>'
-            + (t.shortfallCents < 0 ? '<div class="soft">' + esc('Includes a ' + p.pesos(-t.shortfallCents) + ' loss on ' + plural(lossRows, 'project', 'projects') + '.') + '</div>' : '')
+            + (lossText ? '<div class="soft">' + esc(lossText) + '</div>' : '')
             + '</div>' + meta + '</aside>';
 
         // ── project blocks ──
@@ -658,13 +723,13 @@
             return '<div class="proj"><div class="ph"><div><div class="nm">' + esc(printTitle(r, m.all)) + '</div>'
                 + '<div class="sb">' + esc(subline(r)) + '</div></div>'
                 + '<div class="pills">' + (fl.length ? fl.map(ppill).join(' ') : ppill('ready')) + '</div></div>'
-                + '<div class="row">' + cell('Project Contract', amt(r.paidCents)) + cell('Costs', amt(r.costCents)) + cell('Reserve', amt(r.reserve.cents))
-                + cell(neg ? 'Net loss' : 'Net share', amt(r.balanceCents), 'hl' + (neg ? ' negc' : ''))
+                + '<div class="row">' + cell(paidLabel(r), amt(r.paidCents)) + cell('Costs', amt(r.costCents)) + cell('Reserve', amt(r.reserve.cents))
+                + cell(netLabelOf(r), amt(r.balanceCents), 'hl' + (neg ? ' negc' : ''))
                 + shareCell('Dacs ' + esc(p.fmtPct(r.ownerPct)) + '%', r.ownerAfterCents, r.ownerItemsCents)
                 + shareCell('Partner ' + esc(p.fmtPct(r.partnerPct)) + '%', r.partnerAfterCents, r.partnerItemsCents)
                 + '</div></div>';
         };
-        const totals = '<div class="row totrow">' + cell('Total contract', amt(t.paidCents)) + cell('Total costs', amt(t.costCents)) + cell('Total reserve', amt(t.reserveCents))
+        const totals = '<div class="row totrow">' + cell(totalPaidLabel, amt(t.paidCents)) + cell('Total costs', amt(t.costCents)) + cell('Total reserve', amt(t.reserveCents))
             + cell(netLabel, amt(t.netCents), 'solid') + cell('Dacs', amt(t.ownerAfterCents), 'r green') + cell('Partners' + (t.partnerItemsCents ? ', net of expenses' : ''), amt(t.partnerAfterCents), 'r') + '</div>';
 
         const reviewHtml = m.review.length ? '<div class="avoid"><h3>Not counted yet</h3>' + m.review.map(r =>
@@ -702,7 +767,7 @@
             + '.split .k{font-weight:600;color:#3A3A3C;white-space:nowrap}.split .v{font-size:min(13pt,6cqi);font-weight:700;white-space:nowrap}.split .note{font-size:8.5pt;color:#6C6C70}'
             + '.split .sep{border-top:1px solid #EEEEEE;padding-top:6px;display:flex;flex-direction:column;gap:2px}'
             + '.bar{display:flex;height:6px;background:#9DC9B4}.bar div{background:#1A5C3A}.bar.empty{background:#E5E5E5}'
-            + '.plist{display:grid;grid-template-columns:1fr auto;gap:2px 10px;font-size:8.5pt;margin-top:4px}'
+            + '.plist{display:grid;grid-template-columns:minmax(0,1fr) auto;overflow-wrap:anywhere;gap:2px 10px;font-size:8.5pt;margin-top:4px}'
             + '.pmeta{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;font-size:8.5pt;color:#CFE3D7}.pmeta b{color:#fff;font-weight:600}'
             + '.main{min-width:0;display:grid;grid-template-columns:repeat(3,minmax(min-content,1fr)) minmax(min-content,1.15fr) minmax(min-content,0.9fr) minmax(min-content,1.3fr);column-gap:10px;align-content:start}.main>*{grid-column:1/-1}'
             + '.mh{display:flex;justify-content:space-between;align-items:baseline;padding-bottom:6px;border-bottom:2px solid #1C1C1E;break-after:avoid}'
@@ -768,7 +833,7 @@
         setTimeout(go, 1500);
     }
 
-    // ── Download PDF: a real file, layout 2a on Legal (8.5 × 14) landscape, scaled to fill it ──
+    // ── Download PDF: a real file, layout 2a on A4 landscape (owner, 28 Dec 2026), scaled to fill it ──
     // Print / PDF goes through the browser's dialog; this saves the file straight away, the way the
     // invoice and PM report downloads do. Drawn from sheetModel(), so every figure matches the print.
     // jsPDF and the Roboto faces (jsPDF's own fonts have no ₱) load on first use only. If the font
@@ -826,7 +891,7 @@
     }
     const fileDate = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 
-    async function downloadPdf() {
+    async function downloadPdf(src) {
         if (!canSee() || !S.data || pdfBusy) return;
         pdfBusy = true;
         try {
@@ -834,26 +899,27 @@
             try { jsPDF = await ensureJsPdf(); }
             catch (e) { toast('Could not load the PDF generator. Check your internet connection and try again.', true); return; }
             const [font, logo] = await Promise.all([ensurePdfFont(), pdfImg(window.location.origin + '/assets/images/DACS-TRANSPARENT.png')]);
-            const model = sheetModel();
-            // Legal (8.5 × 14 in) landscape, filled: the sheet is laid out in "virtual mm" and the
+            const model = sheetModel(src);
+            // A4 landscape, filled: the sheet is laid out in "virtual mm" and the
             // unit is scaled so the content grows to the paper. The largest scale that still fits ONE
-            // page wins; when it cannot fit one page even at 1×, a standard scale runs onto more pages.
-            const probe = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'legal' });
+            // page, with every column inside it, wins; when it cannot fit one page even at 1×, a standard
+            // scale runs onto more pages (1× when the columns need the room).
+            const probe = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
             registerPdfFonts(probe, font);
-            const fitsOnePage = (s) => drawSheet(probe, model, font, null, { s: 1, pw: LEGAL_W / s, ph: LEGAL_H / s, measureOnly: true }).onePage;
-            let s = PDF_SCALE_MULTI;
-            for (let c = PDF_SCALE_MAX; c >= 1 - 1e-9; c -= 0.025) if (fitsOnePage(c)) { s = c; break; }
-            const doc = new jsPDF({ orientation: 'landscape', unit: 72 / 25.4 * s, format: 'legal' });
+            const at = (s) => drawSheet(probe, model, font, null, { s: 1, pw: A4_W / s, ph: A4_H / s, measureOnly: true });
+            let s = at(PDF_SCALE_MULTI).wideEnough ? PDF_SCALE_MULTI : 1;
+            for (let c = PDF_SCALE_MAX; c >= 1 - 1e-9; c -= 0.025) { const f = at(c); if (f.onePage && f.wideEnough) { s = c; break; } }
+            const doc = new jsPDF({ orientation: 'landscape', unit: 72 / 25.4 * s, format: 'a4' });
             registerPdfFonts(doc, font);
-            drawSheet(doc, model, font, logo, { s, pw: LEGAL_W / s, ph: LEGAL_H / s });
-            doc.save('profit-sharing-' + fileDate() + '.pdf');
+            drawSheet(doc, model, font, logo, { s, pw: A4_W / s, ph: A4_H / s });
+            doc.save(fileName(src, 'pdf'));
         } catch (e) {
             toast('Could not make the PDF: ' + (e && e.message || e), true);
         } finally { pdfBusy = false; }
     }
 
-    const LEGAL_W = 355.6, LEGAL_H = 215.9;      // 14 × 8.5 in, landscape, in mm
-    const PDF_SCALE_MAX = 1.5;                   // never larger than this, however short the sheet
+    const A4_W = 297, A4_H = 210;                // landscape, in mm
+    const PDF_SCALE_MAX = 1.25;                  // never larger than this, however short the sheet: the green panel needs the width
     const PDF_SCALE_MULTI = 1.1;                 // the scale used when the sheet needs more than one page
     function registerPdfFonts(doc, font) {
         if (!font) return;
@@ -863,7 +929,7 @@
     // Draws the sheet in "virtual mm" on a pw × ph page; the doc's unit carries the scale (o.s), and font
     // sizes (points) are multiplied by it so text grows with everything else. Every block is measured
     // first (a "dry" pass that only advances y), so a background can go under its content and a project
-    // block never splits across two pages. measureOnly draws nothing and reports whether it fits one page.
+    // block never splits across two pages. measureOnly draws nothing and reports whether it fits one page and its columns fit the width.
     function drawSheet(doc, d, font, logo, o) {
         const { m, t, p } = d;
         const F = font ? 'Roboto' : 'helvetica';
@@ -892,8 +958,7 @@
 
         // ── left panel (page 1) ──
         function meta(x, y, w) {
-            const rows = [['As of', d.when], ['Completed', d.dateText], ['Partners', d.partnerText]].concat(d.f.q ? [['Search', d.f.q]] : []);
-            rows.forEach(([k, v]) => {
+            d.metaRows.forEach(([k, v]) => {
                 set(7, 'bold', WHITE);
                 const lines = wrap(v, w - 18);
                 text(lines, x + 18, y);
@@ -908,7 +973,8 @@
             fill(WHITE, x, y, 11, 11, 1.8);
             if (logo && !dry) {
                 const k = Math.min(8.5 / logo.w, 8.5 / logo.h);
-                doc.addImage(logo.url, 'PNG', x + 5.5 - logo.w * k / 2, y + 5.5 - logo.h * k / 2, logo.w * k, logo.h * k);
+                // FAST = compressed, same pixels. Without it the 2048 px logo alone is 17 MB.
+                doc.addImage(logo.url, 'PNG', x + 5.5 - logo.w * k / 2, y + 5.5 - logo.h * k / 2, logo.w * k, logo.h * k, undefined, 'FAST');
             }
             set(5.8, 'bold', SOFT); text("DAC'S BUILDING DESIGN SERVICES", x + 14, y + 3.8, { charSpace: 0.25 });
             set(15, 'bold', WHITE, 'times'); text('Profit Sharing', x + 14, y + 9.8);
@@ -957,7 +1023,7 @@
 
             // the worked-out lines
             rule('#5F8C73', x, y, x + w, 0.2);
-            [['Project Contract', peso(t.paidCents)], ['− Project costs', amt(t.costCents)], ['− Warranty reserve', amt(t.reserveCents)]].forEach(([k, v], i) => {
+            [[d.paidLabel, peso(t.paidCents)], ['− Project costs', amt(t.costCents)], ['− Warranty reserve', amt(t.reserveCents)]].forEach(([k, v], i) => {
                 if (i) rule('#3C7455', x, y, x + w, 0.2);
                 set(8.5, 'normal', WHITE); text(k, x, y + 4.6); right(v, x + w, y + 4.6);
                 y += 6.6;
@@ -972,7 +1038,7 @@
             set(size, 'bold', WHITE);
             while (W(peso(t.netCents)) > w && size > 12) set(--size, 'bold', WHITE);
             y += lh(size) * 0.95; text(peso(t.netCents), x, y);
-            if (t.shortfallCents < 0) { y += 5; set(8, 'normal', SOFT); text('Includes a ' + peso(-t.shortfallCents) + ' loss on ' + plural(d.lossRows, 'project', 'projects') + '.', x, y); }
+            if (d.lossText) { y += 5; set(8, 'normal', SOFT); const lines = wrap(d.lossText, w); text(lines, x, y); y += (lines.length - 1) * lh(8); }
             y += 8;
             return meta(x, y, w) + 5;
         }
@@ -982,11 +1048,11 @@
         const shareCell = (k, after, items) => items
             ? { k, right: true, brk: { share: amt(after + items), items: '(' + amt(items) + ')', net: amt(after) }, neg: after < 0 }
             : { k, right: true, v: amt(after), neg: after < 0 };
-        const rowCells = (r) => [{ k: 'Project Contract', v: amt(r.paidCents) }, { k: 'Costs', v: amt(r.costCents) }, { k: 'Reserve', v: amt(r.reserve.cents) },
-            { k: r.balanceCents < 0 ? 'Net loss' : 'Net share', v: amt(r.balanceCents), hl: true, neg: r.balanceCents < 0 },
+        const rowCells = (r) => [{ k: paidLabel(r), v: amt(r.paidCents) }, { k: 'Costs', v: amt(r.costCents) }, { k: 'Reserve', v: amt(r.reserve.cents) },
+            { k: netLabelOf(r), v: amt(r.balanceCents), hl: true, neg: r.balanceCents < 0 },
             shareCell('Dacs ' + p.fmtPct(r.ownerPct) + '%', r.ownerAfterCents, r.ownerItemsCents),
             shareCell('Partner ' + p.fmtPct(r.partnerPct) + '%', r.partnerAfterCents, r.partnerItemsCents)];
-        const totalCells = [{ k: 'Total contract', v: amt(t.paidCents) }, { k: 'Total costs', v: amt(t.costCents) }, { k: 'Total reserve', v: amt(t.reserveCents) },
+        const totalCells = [{ k: d.totalPaidLabel, v: amt(t.paidCents) }, { k: 'Total costs', v: amt(t.costCents) }, { k: 'Total reserve', v: amt(t.reserveCents) },
             { k: d.netLabel, v: amt(t.netCents), solid: true }, { k: 'Dacs', v: amt(t.ownerAfterCents), right: true, green: true },
             { k: 'Partners' + (t.partnerItemsCents ? ', net of expenses' : ''), v: amt(t.partnerAfterCents), right: true }];
         const cellWidth = (c, bold) => {
@@ -1096,7 +1162,7 @@
             }
         }
 
-        if (o.measureOnly) return { onePage: pages === 1 && TOP + panelH <= BOTTOM };
+        if (o.measureOnly) return { onePage: pages === 1 && TOP + panelH <= BOTTOM, wideEnough: colW.reduce((a, b) => a + b, CG * 5) <= MW + 0.01 };
 
         // ── page numbers, only when there is more than one page ──
         for (let i = 1; pages > 1 && i <= pages; i++) {
@@ -1115,6 +1181,9 @@
 
     window.PMShareDash = { init, load, render, applyFilters, buildModel, labelFor, chipsFor, mainStatus, setFilter,
                            toggleDates, clearDates, _state: S, _setFetch: (fn) => { fetchFn = fn || defaultFetch; } };
-    Object.assign(window.PMShareDash, { open, close, renderDetail, csvCell, toCsv, metaLines, print, downloadCsv, downloadPdf });
+    Object.assign(window.PMShareDash, { open, close, renderDetail, csvCell, toCsv, metaLines, print, downloadCsv, downloadPdf,
+                           showTab, sheetModel });
+    // The same words, labels and pills for the Groups tab.
+    window.PMShareDash.ui = { esc, icon, pillsFor, labelFor, doneText, isOpen, shortText, flagsOf, itemsSub, plural, clampPct, inYear };
     window.initPMSharingDashboard = init;
 })();

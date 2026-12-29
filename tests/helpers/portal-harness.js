@@ -76,7 +76,7 @@ function text(tree) {
   return typeof tree === 'object' ? text(tree.children) : String(tree);
 }
 function button(tree, label) {
-  return nodes(tree).find(n => n.type === 'button' && (text(n).trim() === label || n.props.title === label));
+  return nodes(tree).find(n => n.type === 'button' && (text(n).trim() === label || n.props.title === label || n.props['aria-label'] === label));
 }
 // A button that carries a second line under its name ("Add a file" + what it does).
 function choice(tree, label) {

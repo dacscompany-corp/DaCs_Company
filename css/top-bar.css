@@ -1,0 +1,180 @@
+/* ════════════════════════════════════════════════════════════════════
+   The office portal's top bar: sections, their pages, year, bell, account.
+   Layout A, approved 28 Dec 2026.
+   Spec: docs/superpowers/specs/2026-12-28-top-bar-redesign-design.md
+
+   This file holds EVERY rule of the bar and is linked last in admin.html.
+   Do not add .portal-* rules to the other stylesheets: they used to be
+   spread over four of them. Behaviour: js/admin.js (PORTAL CHROME).
+   The year button: css/year-view.css. The bell's list: construction-module.css.
+   ════════════════════════════════════════════════════════════════════ */
+
+/* ── The bar ──
+   contain: the bar takes the page's width and never sets it. Without it the
+   full row of sections counts as the page's minimum width, so on a smaller
+   window the page grew sideways and nothing folded into More. */
+.portal-topnav, .portal-modules-row { contain: inline-size; }
+.portal-topnav {
+  display: flex; align-items: center; gap: 24px; min-height: 64px; padding: 0 24px; box-sizing: border-box;
+  background: #fff; border-bottom: 1px solid #F0F0EE;
+}
+.portal-brand { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.portal-brand-mark {
+  width: 38px; height: 38px; box-sizing: border-box; border: 1px solid #E5E5E5; border-radius: 10px;
+  background: #fff; display: grid; place-items: center; overflow: hidden;
+}
+.portal-brand-mark img { width: 33px; height: 33px; object-fit: contain; }
+.portal-brand-name { font-family: var(--serif); font-size: 18px; font-weight: 700; color: #1C1C1E; white-space: nowrap; }
+
+/* ── Sections ──
+   The row takes the space that is left and never scrolls: _fitTabs()
+   (js/admin.js) folds what does not fit into More. overflow is hidden only
+   for the moment before the first measure; the padding keeps the green shape's shadow
+   and the focus rings whole. */
+.portal-primary-tabs {
+  position: relative; flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 2px;
+  padding: 12px 4px; margin: 0 -4px; overflow: hidden;
+}
+.portal-ptab {
+  position: relative; z-index: 1; display: flex; align-items: center; height: 38px; padding: 0 11px;
+  border: 0; border-radius: 10px; background: transparent; cursor: pointer; flex-shrink: 0; white-space: nowrap;
+  font-family: var(--sans); font-size: 14px; font-weight: 600; color: #55555A;
+  transition: color .24s ease, background .18s ease, transform .16s ease;
+}
+.portal-ptab[hidden] { display: none; }
+.portal-ptab:hover, .portal-more[aria-expanded="true"] { background: #E9F3ED; color: #1A5C3A; }
+.portal-ptab:active { transform: scale(.97); }
+.portal-ptab.active, .portal-ptab.active:hover { background: transparent; color: #fff; }
+/* The red counts turn white on the green, so they stay readable there. */
+.portal-ptab.active .sv-count--tab, .portal-ptab.active .rm { background: #fff; color: #C0392B; }
+.portal-more { gap: 4px; padding-right: 8px; }
+.portal-more svg { width: 16px; height: 16px; }
+.portal-more .sv-count { margin-left: 2px; }
+
+/* One green shape travels to the open section (_movePtabPill). Its two edges move at
+   different speeds: the front one leaves first and the back one catches up, so the
+   shape stretches towards the section and settles on it. Moving right, the right edge
+   is the front; .pill-left swaps them. */
+.portal-ptab-pill {
+  --front: .26s cubic-bezier(.3, .8, .3, 1); --back: .5s cubic-bezier(.3, 1, .3, 1);
+  position: absolute; top: 50%; left: var(--ptab-l, 0); right: var(--ptab-r, 100%); z-index: 0;
+  height: var(--ptab-h, 38px); transform: translateY(-50%); border-radius: 10px; opacity: 0; pointer-events: none;
+  background: linear-gradient(180deg, #247A4E, #1A5C3A);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 3px 10px rgba(26, 92, 58, .24);
+  transition: right var(--front), left var(--back), opacity .2s ease;
+}
+.portal-primary-tabs.pill-left .portal-ptab-pill { transition: left var(--front), right var(--back), opacity .2s ease; }
+.portal-primary-tabs.pill-ready .portal-ptab-pill { opacity: 1; }
+.portal-primary-tabs.pill-instant .portal-ptab-pill { transition: none; }
+
+/* ── Year, bell, account ── */
+.portal-topnav-tools { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
+.portal-topnav .cons-notification-bell { padding: 0; border-radius: 10px; }
+.portal-topnav .cons-notification-bell:hover { background: none; }
+.portal-icon-btn {
+  position: relative; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 10px; background: transparent;
+  display: grid; place-items: center; color: #3A3A3C; cursor: pointer; transition: background .15s;
+}
+.portal-icon-btn:hover { background: #F2F3F0; }
+.portal-icon-dot {
+  position: absolute; top: 3px; right: 3px; min-width: 16px; height: 16px; padding: 0 4px; box-sizing: content-box;
+  display: grid; place-items: center; border: 2px solid #fff; border-radius: 999px; background: #C0392B; color: #fff;
+  font-size: 10px; font-weight: 700;
+}
+.portal-acct { position: relative; }
+.portal-acct-btn {
+  width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: #1A5C3A; color: #fff; cursor: pointer;
+  display: grid; place-items: center; font-family: var(--sans); font-size: 14px; font-weight: 700; transition: background .15s;
+}
+.portal-acct-btn:hover { background: #134428; }
+.portal-menu {
+  position: absolute; top: calc(100% + 8px); right: 0; z-index: 1200; width: 256px; max-width: calc(100vw - 32px); box-sizing: border-box;
+  padding: 6px; background: #fff; border: 1px solid #E5E5E5; border-radius: 14px; box-shadow: 0 14px 36px rgba(28, 28, 30, .14);
+  font-family: var(--sans);
+}
+.portal-menu[hidden] { display: none; }
+.portal-menu-who { margin-bottom: 6px; padding: 10px 12px 12px; border-bottom: 1px solid #EEEEEE; font-size: 13px; color: #5F5F64; }
+.portal-menu-who span { display: block; margin-top: 2px; font-size: 14px; font-weight: 600; color: #1C1C1E; overflow-wrap: anywhere; }
+.portal-menu-item {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 9px;
+  background: none; cursor: pointer; font-family: var(--sans); font-size: 14px; font-weight: 600; color: #1C1C1E; text-align: left;
+}
+.portal-menu-item:hover { background: #F2F3F0; }
+
+/* ── The More menu and the phone's section list (on <body>, _navMenuOpen) ── */
+.portal-nav-menu { box-sizing: border-box; overflow-y: auto; overscroll-behavior: contain; border-radius: 14px; box-shadow: 0 14px 36px rgba(28, 28, 30, .14); }
+.portal-nav-menu .sv-menu-item { gap: 12px; min-height: 44px; padding: 0 12px; font-size: 14px; font-weight: 600; }
+.portal-nav-menu .sv-menu-item svg { width: 18px; height: 18px; color: #1A5C3A; flex-shrink: 0; }
+.portal-nav-menu .sv-menu-item > span:first-of-type { flex: 1; }
+.portal-nav-menu .sv-menu-item.is-on { background: #EAF2EC; color: #1A5C3A; font-weight: 600; }
+
+/* ── The open section's pages: words, the open one underlined ──
+   They start under the first section, not in the corner under the logo: --pages-x is
+   where the sections start (_movePtabPill). The 3px is a section's wider side padding. */
+.portal-modules-row {
+  background: #fff !important; min-height: 47px; padding: 0 24px 0 calc(var(--pages-x, 40px) + 3px); box-sizing: border-box; border-bottom: 1px solid #E5E5E5;
+}
+.portal-modules-track { display: flex; flex-wrap: wrap; gap: 0 4px; }
+.portal-module-link {
+  display: flex; align-items: center; gap: 6px; height: 46px; padding: 2px 12px 0; box-sizing: border-box; flex-shrink: 0;
+  border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; white-space: nowrap;
+  font-family: var(--sans); font-size: 14px; font-weight: 500; color: #55555A; transition: color .15s;
+}
+.portal-module-link:hover { color: #1A5C3A; }
+.portal-module-link.active-link { border-bottom-color: #1A5C3A; color: #1A5C3A; font-weight: 600; }
+.portal-module-link svg { width: 15px; height: 15px; flex-shrink: 0; }
+
+/* ── The phone's section button ── */
+.portal-section-picker { display: none; }
+
+.portal-ptab:focus-visible, .portal-icon-btn:focus-visible, .portal-acct-btn:focus-visible, .portal-menu-item:focus-visible,
+.portal-module-link:focus-visible, .portal-section-picker:focus-visible, .portal-nav-menu .sv-menu-item:focus-visible {
+  outline: 2px solid #1A5C3A; outline-offset: 2px;
+}
+.portal-module-link:focus-visible, .portal-nav-menu .sv-menu-item:focus-visible { outline-offset: -2px; }
+
+/* Most laptops: a little tighter. At 1520px (the owner's screen) all ten sections still fit
+   with two-digit red counts on five of them and the page's scrollbar showing. */
+@media (min-width: 761px) and (max-width: 1640px) {
+  .portal-topnav { gap: 14px; padding: 0 20px; }
+  .portal-ptab { padding: 0 8px; }
+  .portal-more { padding-right: 5px; }
+  .portal-modules-row { padding: 0 20px 0 var(--pages-x, 40px); }
+}
+
+/* Small tablets: the logo alone, so the sections keep the room. */
+@media (min-width: 761px) and (max-width: 900px) {
+  .portal-topnav { gap: 16px; }
+  .portal-brand-text { display: none; }
+}
+
+/* Phones: logo, year, bell and account; the section button; the pages, swiped sideways. */
+@media (max-width: 760px) {
+  .portal-topnav { flex-wrap: wrap; gap: 0 8px; padding: 0 16px 8px; }
+  .portal-brand { height: 60px; }
+  .portal-brand-name { font-size: 17px; }
+  .portal-primary-tabs { display: none; }
+  .portal-topnav-tools { gap: 4px; }
+  .portal-icon-btn, .portal-acct-btn { width: 44px; height: 44px; }
+  .portal-icon-dot { top: 5px; right: 5px; }
+  .portal-topnav .cons-notification-dropdown { right: -48px; width: calc(100vw - 32px); max-width: 340px; }
+  .portal-section-picker {
+    order: 3; flex: 1 0 100%; display: flex; align-items: center; gap: 12px; height: 48px; padding: 0 14px; box-sizing: border-box;
+    border: 0; border-radius: 12px; background: #EAF2EC; color: #1A5C3A; cursor: pointer; text-align: left;
+    font-family: var(--sans); font-size: 16px; font-weight: 600;
+  }
+  .portal-section-picker[hidden] { display: none; }
+  .portal-section-picker svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .portal-section-picker span { flex: 1; }
+  .portal-nav-menu .sv-menu-item { min-height: 48px; font-size: 15px; }
+  .portal-nav-menu .sv-menu-item svg { width: 20px; height: 20px; }
+  .portal-modules-row { padding: 0 4px; }
+  .portal-modules-track { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .portal-modules-track::-webkit-scrollbar { display: none; }
+}
+@media (max-width: 359px) { .portal-brand-text { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-ptab-pill, .portal-primary-tabs.pill-left .portal-ptab-pill { transition: opacity .2s ease; }
+  .portal-ptab:active { transform: none; }
+}

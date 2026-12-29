@@ -594,12 +594,13 @@ function renderTree(role) {
     ciSub: _RP_E._pmRpCiSub, ciAcc: _RP_E._pmRpCiAcc, grand: _RP_E._pmRpGrand,
     acc: _RP_E._pmRpAcc, pct: _RP_E._pmRpPct } };
   const f = new Function('_esc', 'window', '_fmt', '_pmRpRoman', '_pmRpAlpha',
-                         'RP_STATES', '_pmRpUnitPrice',
+                         '_pmRpWho', 'RP_STATES', '_pmRpUnitPrice',
     'return (' + treeSrc.replace(/^function _pmRpCostItemsHtml/, 'function') + ')')(
       (v) => String(v == null ? '' : v), win,
       (n) => '\u20B1' + Number(n || 0).toFixed(2),
       (n) => ['I', 'II', 'III'][n] || String(n + 1),
       (n) => String.fromCharCode(65 + n),
+      () => 'Client',
       ['normal', 'optional', 'waived', 'removed'],
       (li) => li.unitPrice || '');
   return f({ costItems: [

@@ -103,6 +103,15 @@
     };
     const _mode = () => MODES[_termMode] || MODES.terminate;
 
+    // A company branch (js/company-branch.js) is our own job: closing it records its cost and
+    // nothing else. No final invoice, no warranty reserve, no message, no client account.
+    const _branch = (p) => window.CompanyBranch.is(p);
+    const BRANCH_TITLE = 'Close this branch. No final bill.';
+    const BRANCH_NOTE  = 'You can reopen this branch later from Edit Project.';
+    // The list knows a project only by its id, so it reads which ones are branches.
+    let _branchIds = new Set();
+    const _ofBranch = (r) => _branchIds.has(r.projectId);
+
     const _trUid = () =>
         (window.currentDataUserId)
         || (window.auth && window.auth.currentUser && window.auth.currentUser.uid)
@@ -165,6 +174,10 @@
         }
         if (_trUnsub) { _trUnsub(); _trUnsub = null; }
 
+        db.collection('constructionProjects').where('isBranch', '==', true).get()
+            .then(snap => { _branchIds = new Set(snap.docs.map(d => d.id)); if (_branchIds.size && _allRequests.length) _renderList(); })
+            .catch(err => console.warn('Company branches:', err.message));
+
         _trUnsub = db.collection('terminationRequests')
             .orderBy('requestedAt', 'desc')
             .limit(100)
@@ -216,7 +229,13 @@
 
         // 'completed' / 'terminated' filter on outcome; 'pending' / 'rejected'
         // on status. Legacy rows have no outcome and read as terminated.
-        const filtered = _filter === 'all' ? _allRequests : _allRequests.filter(r => {
+        // The year switch (js/year-view.js): one still to decide follows into the next year.
+        const yv = window.YearView;
+        const inYear = yv ? yv.split(_allRequests, r => r.requestedAt, r => r.status === 'pending' ? null : (r.decidedAt || r.requestedAt))
+                          : { shown: _allRequests, hidden: [] };
+        const note = yv ? yv.note(inYear, 'closed-out project', 'closed-out projects') : '';
+        const noteRow = note ? `<tr><td colspan="6">${note}</td></tr>` : '';
+        const filtered = _filter === 'all' ? inYear.shown : inYear.shown.filter(r => {
             if (_filter === 'completed')  return r.status === 'approved' && r.outcome === 'completed';
             if (_filter === 'terminated') return r.status === 'approved' && r.outcome !== 'completed';
             return r.status === _filter;
@@ -226,19 +245,19 @@
             tbody.innerHTML = `
                 <tr><td colspan="6" style="padding:36px 14px;text-align:center;color:#9ca3af;font-size:13.5px;">
                     No ${_filter === 'all' ? 'closed-out projects' : _esc(_filter) + ' projects'} yet.
-                </td></tr>`;
+                </td></tr>${noteRow}`;
             return;
         }
 
         tbody.innerHTML = filtered.map(r => `
             <tr style="border-top:1px solid #e5e7eb;cursor:pointer;" onclick="trView('${_esc(r.id)}')">
                 <td style="padding:14px;font-size:13px;color:#374151;">${_fmtDate(r.requestedAt)}<div style="font-size:11px;color:#9ca3af;margin-top:2px;">by ${_esc(_raisedBy(r))}</div></td>
-                <td style="padding:14px;font-size:13.5px;font-weight:600;color:#111827;">${_esc(r.clientName || '—')}<div style="font-size:11.5px;font-weight:400;color:#6b7280;margin-top:2px;">${_esc(r.clientEmail || '')}</div></td>
+                <td style="padding:14px;font-size:13.5px;font-weight:600;color:#111827;">${_esc(r.clientName || '—')}<div style="font-size:11.5px;font-weight:400;color:#6b7280;margin-top:2px;">${_ofBranch(r) ? 'Company branch' : _esc(r.clientEmail || '')}</div></td>
                 <td style="padding:14px;font-size:13px;color:#374151;">${_esc(r.projectName || '—')}</td>
-                <td style="padding:14px;font-size:13.5px;color:#111827;font-weight:600;text-align:right;">${_fmtPHP(r.grandTotal)}</td>
-                <td style="padding:14px;font-size:13.5px;color:#15803d;font-weight:600;text-align:right;">${_fmtPHP(r.remainingBalance)}</td>
+                <td style="padding:14px;font-size:13.5px;color:#111827;font-weight:600;text-align:right;">${_fmtPHP(_ofBranch(r) ? r.directCost : r.grandTotal)}</td>
+                <td style="padding:14px;font-size:13.5px;color:#15803d;font-weight:600;text-align:right;">${_ofBranch(r) ? '—' : _fmtPHP(r.remainingBalance)}</td>
                 <td style="padding:14px;text-align:right;">${_statusPill(r)}</td>
-            </tr>`).join('');
+            </tr>`).join('') + noteRow;
     }
 
     function _renderEmpty(msg) {
@@ -258,12 +277,12 @@
         const body = document.getElementById('tr-detail-body');
         if (!body) return;
 
-        const isPending = req.status === 'pending';
+        const isPending = req.status === 'pending', branch = _ofBranch(req);
         body.innerHTML = `
             <div style="margin-bottom:18px;">
-                <div style="font-size:11.5px;color:#6b7280;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:4px;">Client</div>
+                <div style="font-size:11.5px;color:#6b7280;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:4px;">${window.CompanyBranch.who({ isBranch: branch })}</div>
                 <div style="font-size:16px;font-weight:600;color:#111827;font-family:'Playfair Display',serif;">${_esc(req.clientName || '—')}</div>
-                <div style="font-size:13px;color:#6b7280;">${_esc(req.clientEmail || '')}</div>
+                <div style="font-size:13px;color:#6b7280;">${branch ? 'Company branch' : _esc(req.clientEmail || '')}</div>
             </div>
             <div style="margin-bottom:18px;">
                 <div style="font-size:11.5px;color:#6b7280;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:4px;">Project</div>
@@ -282,7 +301,7 @@
 
             <div style="border-top:1px solid #e5e7eb;padding-top:16px;margin-top:8px;">
                 <div style="font-size:11.5px;color:#6b7280;text-transform:uppercase;letter-spacing:0.08em;font-weight:600;margin-bottom:10px;">Cost Breakdown</div>
-                ${_breakdownRows(req)}
+                ${_breakdownRows(req, branch)}
             </div>
 
             <div style="margin-top:18px;display:flex;align-items:center;gap:10px;">
@@ -309,7 +328,8 @@
 
     // Shared cost table — same shape for the stored record and the live
     // pre-termination preview.
-    function _breakdownRows(c) {
+    // A branch has a cost and nothing else: no fee, nothing paid, nothing due.
+    function _breakdownRows(c, branch) {
         const row = (label, val, opts) => {
             const o = opts || {};
             return `<div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13.5px;">
@@ -332,15 +352,15 @@
             ${row('Total Labor', c.totalLabor)}
             ${row('Total Materials', c.totalMaterials)}
             ${other > 0 ? row('Site Overhead & Other', other) : ''}
-            ${row('Management Fee', c.managementFee)}
-            <div style="display:flex;justify-content:space-between;padding:8px 0;font-size:14px;border-top:1px solid #e5e7eb;margin-top:4px;"><span style="color:#111827;font-weight:700;font-family:'Playfair Display',serif;">Grand Total</span><span style="color:#111827;font-weight:700;">${_fmtPHP(c.grandTotal)}</span></div>
-            ${row('Already Paid', c.totalPaid, { color: '#15803d', prefix: '− ' })}
+            ${branch ? '' : row('Management Fee', c.managementFee)}
+            <div style="display:flex;justify-content:space-between;padding:8px 0;font-size:14px;border-top:1px solid #e5e7eb;margin-top:4px;"><span style="color:#111827;font-weight:700;font-family:'Playfair Display',serif;">${branch ? 'Total Cost' : 'Grand Total'}</span><span style="color:#111827;font-weight:700;">${_fmtPHP(branch ? c.directCost : c.grandTotal)}</span></div>
+            ${branch ? '' : `${row('Already Paid', c.totalPaid, { color: '#15803d', prefix: '− ' })}
             <div style="display:flex;justify-content:space-between;padding:10px 0;font-size:15px;border-top:2px solid #111827;margin-top:6px;"><span style="color:#111827;font-weight:700;font-family:'Playfair Display',serif;">Final Balance Due</span><span style="color:#1A5C3A;font-weight:700;">${_fmtPHP(c.remainingBalance)}</span></div>
             ${over > 0 ? `
             <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:10px;padding:11px 13px;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;">
                 <span style="font-size:12.5px;color:#9a3412;line-height:1.5;"><b>Client has overpaid.</b> They paid more than this project came to — this amount is refundable or creditable, and is <b>not</b> invoiced.</span>
                 <span style="flex:none;font-size:15px;font-weight:700;color:#9a3412;">${_fmtPHP(over)}</span>
-            </div>` : ''}`;
+            </div>` : ''}`}`;
     }
 
     window.trCloseDetail = function () {
@@ -513,7 +533,7 @@
                     </span>
                     <span class="trdc-pick-side">
                       <span class="trdc-pick-status">${_esc(p.status || 'active')}</span>
-                      ${p.budget ? `<span class="trdc-pick-budget">${_fmtPHP(p.budget)}</span>` : ''}
+                      ${_branch(p) ? '<span class="trdc-pick-budget">Company branch</span>' : p.budget ? `<span class="trdc-pick-budget">${_fmtPHP(p.budget)}</span>` : ''}
                     </span>
                   </button>`).join('')}
               </div>`,
@@ -566,16 +586,16 @@
               <div class="trdc-fields">
                 ${_field('Where', p.address)}
                 ${_field('Started', _fmtDay(p.startDate))}
-                ${_field('Agreed budget', p.budget ? _fmtPHP(p.budget) : '', true)}
-                ${_field('Work billed', _termCalc.weekCount + ' ' + (_termCalc.weekCount === 1 ? 'entry' : 'entries'))}
-                ${_field('Client', p.clientEmail)}
+                ${_branch(p) ? '' : _field('Agreed budget', p.budget ? _fmtPHP(p.budget) : '', true)}
+                ${_field(_branch(p) ? 'Work recorded' : 'Work billed', _termCalc.weekCount + ' ' + (_termCalc.weekCount === 1 ? 'entry' : 'entries'))}
+                ${_branch(p) ? '' : _field('Client', p.clientEmail)}
                 ${_field('Project ID', shortId ? '…' + shortId : '')}
               </div>
             </div>`;
     }
 
     // ── "The money" column ──────────────────────────────────
-    function _moneyColumn(c, m) {
+    function _moneyColumn(c, m, p) {
         const owed     = Number(c.remainingBalance) || 0;
         const overpaid = Math.max(0, (Number(c.totalPaid) || 0) - (Number(c.grandTotal) || 0));
         // Site overhead sits inside directCost but not in labor or materials,
@@ -584,6 +604,21 @@
 
         const brow = (label, val) =>
             `<div class="trdc-brow"><span>${_esc(label)}</span><span class="trdc-brow-amt">${_fmtPHP(val)}</span></div>`;
+
+        if (_branch(p)) return `
+            <div class="trdc-money">
+              <div class="trdc-eyebrow">The money</div>
+              <div class="trdc-hero">
+                <div class="trdc-hero-label">Total cost</div>
+                <div class="trdc-hero-amount">${_fmtPHP(c.directCost)}</div>
+                <div class="trdc-hero-note">Our own branch, so nobody is billed.</div>
+              </div>
+              <div class="trdc-rows">
+                ${brow('Labour', c.totalLabor)}
+                ${brow('Materials', c.totalMaterials)}
+                ${other > 0 ? brow('Site overhead', other) : ''}
+              </div>
+            </div>`;
 
         return `
             <div class="trdc-money">
@@ -667,33 +702,38 @@
     window.trPickProject = async function (id) {
         const p = _termProjects.find(x => x.id === id);
         if (!p) return;
-        _termProject = p;
+        _termProject = p; _termCalc = null;
 
-        const m = _mode();
+        const m = _mode(), branch = _branch(p);
+        const title = branch ? BRANCH_TITLE : m.confirmTitle;
         _renderCard({
-            title:    m.confirmTitle,
+            title,
             subtitle: m.confirmSub,
-            body:     `<div class="trdc-state">Working out the final balance…</div>`,
+            body:     `<div class="trdc-state">${branch ? 'Adding up the cost…' : 'Working out the final balance…'}</div>`,
             actions:  _ghostBtn('Back', 'trBackToPicker()'),
         });
 
         try {
-            _termCalc = await _computeCloseout(id);
+            const calc = await _computeCloseout(id);
+            if (_termProject !== p) return;   // went back and picked another one: these figures are not for it
+            // Nobody owes anything for a branch: an old test payment or a fee left on a day does not count.
+            _termCalc = branch ? { ...calc, managementFee: 0, grandTotal: calc.directCost, totalPaid: 0, remainingBalance: 0 } : calc;
         } catch (e) {
+            if (_termProject !== p) return;
             _renderCard({
-                title:    m.confirmTitle,
+                title,
                 subtitle: m.confirmSub,
-                body:     `<div class="trdc-state trdc-state-bad">Could not work out the final balance: ${_esc(e.message || e)}</div>`,
+                body:     `<div class="trdc-state trdc-state-bad">${branch ? 'Could not add up the cost: ' : 'Could not work out the final balance: '}${_esc(e.message || e)}</div>`,
                 actions:  _ghostBtn('Back', 'trBackToPicker()'),
             });
             return;
         }
 
         _renderCard({
-            title:    m.confirmTitle,
+            title,
             subtitle: m.confirmSub,
-            body:     `<div class="trdc-split">${_jobColumn(p, m)}${_moneyColumn(_termCalc, m)}</div>`,
-            note:     m.footNote,
+            body:     `<div class="trdc-split">${_jobColumn(p, m)}${_moneyColumn(_termCalc, m, p)}</div>`,
+            note:     branch ? BRANCH_NOTE : m.footNote,
             actions:  _ghostBtn('Not yet', 'trBackToPicker()') +
                       `<button type="button" class="trdc-btn trdc-btn-go" id="tr-terminate-go" onclick="trConfirmCloseout()">${_esc(m.confirmVerb)}</button>`,
         });
@@ -711,7 +751,9 @@
         if (go) { go.disabled = true; go.textContent = 'Working…'; }
 
         try {
-            const clientUid = p.clientUid || await _resolveClientUid(p.clientEmail);
+            const branch = _branch(p);
+            const clientUid = branch ? null : p.clientUid || await _resolveClientUid(p.clientEmail);
+            const clientEmail = branch ? '' : p.clientEmail || '';
             const now = firebase.firestore.FieldValue.serverTimestamp();
 
             // The closeout record. Admin-raised, so it lands already decided —
@@ -719,7 +761,7 @@
             // a completion rather than a termination.
             const ref = await db.collection('terminationRequests').add({
                 clientUid,
-                clientEmail      : p.clientEmail || '',
+                clientEmail,
                 clientName       : p.clientName || '',
                 projectId        : p.id,
                 projectName      : p.projectName || '',
@@ -743,7 +785,7 @@
                 projectId       : p.id,
                 projectName     : p.projectName || '',
                 clientName      : p.clientName || '',
-                clientEmail     : p.clientEmail || '',
+                clientEmail,
                 clientUid,
                 remainingBalance: c.remainingBalance,
                 outcome         : m.outcome,
@@ -759,7 +801,7 @@
             // this point, so a register hiccup must not surface as "closeout
             // failed" or roll anything back. It is a tracking record, and the
             // Warranty Fund screen can re-snapshot a missing project later.
-            if (m.outcome === 'completed' && typeof window.wfRecordCloseout === 'function') {
+            if (!branch && m.outcome === 'completed' && typeof window.wfRecordCloseout === 'function') {
                 try {
                     await window.wfRecordCloseout({
                         projectId  : p.id,
@@ -776,7 +818,7 @@
             }
 
             window.trCloseCloseout();
-            alert(`Project ${m.past}.${c.remainingBalance > 0 ? ' Final invoice for ' + _fmtPHP(c.remainingBalance) + ' issued to the client.' : ''}`);
+            alert(branch ? `Branch ${m.past}. No final bill.` : `Project ${m.past}.${c.remainingBalance > 0 ? ' Final invoice for ' + _fmtPHP(c.remainingBalance) + ' issued to the client.' : ''}`);
         } catch (e) {
             console.error('closeout error:', e);
             alert(`Could not close out the project: ` + (e.message || e));
@@ -870,13 +912,18 @@
         if (decision === 'reject') update.rejectedReason = reason || '';
 
         try {
+            // The job may have become one of our own branches since the client asked: nobody is billed
+            // or messaged for it. Read before anything is written, so a failed read changes nothing.
+            const job = req.projectId ? await db.collection('constructionProjects').doc(req.projectId).get() : null;
+            const branch = !!job && job.exists && _branch(job.data());
+            const about = { ...req, id, ...(branch ? { clientUid: null, remainingBalance: 0 } : {}) };
             await db.collection('terminationRequests').doc(id).update(update);
 
             if (decision === 'approve') {
                 // Legacy rows are always terminations — a client request was
                 // only ever "I want out", never "this finished".
-                await _applyCloseout({ ...req, id, outcome: 'terminated' });
-            } else if (req.clientUid) {
+                await _applyCloseout({ ...about, outcome: 'terminated' });
+            } else if (about.clientUid) {
                 await db.collection('notifications').doc(req.clientUid).collection('items').add({
                     type:      'termination_rejected',
                     message:   `Your project termination request was not approved.${reason ? ' Reason: ' + reason : ''}`,
@@ -894,7 +941,9 @@
 
     window.trApprove = function (id) {
         if (_trStaff()) { alert('Only the owner can approve a termination.'); return; }
-        if (!confirm('Approve this termination request? The client will be notified.')) return;
+        const req = _allRequests.find(r => r.id === id);
+        if (!confirm(req && _ofBranch(req) ? 'Approve this termination request? It is a company branch: no final bill and no message.'
+            : 'Approve this termination request? The client will be notified.')) return;
         _decide(id, 'approve');
     };
 

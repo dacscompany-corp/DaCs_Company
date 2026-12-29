@@ -400,9 +400,10 @@
     // ── The New / Edit Labor Contract form ──────────────────────────
     // New + main owner + labor: the optional account picker. Edit: the reason
     // box, and the daily option locked once the contract is signed or paid.
-    let _formContract = null;
+    let _formContract = null, _formTurn = 0;
     async function formOpened(c, payroll) {
         _formContract = c || null;
+        const turn = ++_formTurn;   // an answer that comes after another opening is dropped
         const grp = document.getElementById('lcAccountGroup');
         const sel = document.getElementById('lcAccount');
         const note = document.getElementById('lcAccountNote');
@@ -410,13 +411,13 @@
         const rIn = document.getElementById('lcReason');
         if (rIn) rIn.value = '';
         if (note) { note.textContent = ''; note.style.display = 'none'; }
-        if (sel) sel.innerHTML = '<option value="">— Not linked (typed name only) —</option>';
+        if (sel) sel.innerHTML = '<option value="">No, keep it in the office only</option>';
         if (grp) grp.style.display = 'none';
         const est = !!c && isEstablished(c, payroll);
         if (rg) rg.style.display = c ? '' : 'none';
         const rLbl = document.getElementById('lcReasonLabel');
-        if (rLbl) rLbl.textContent = est ? 'Reason for this change (required: this contract is signed or paid)'
-                                         : 'Reason for this change (optional)';
+        if (rLbl) rLbl.textContent = est ? 'Needed when the agreement changes: this contract is signed or paid.'
+                                         : 'Optional.';
         // Daily ↔ fixed is locked once established (Q4).
         document.querySelectorAll('input[name="lcShape"]').forEach(r => {
             const lockIt = est && ((r.value === 'daily') !== (c.payBasis === 'daily'));
@@ -432,7 +433,8 @@
         if (!isMainOwnerNow() || !grp || !sel) return;
         try {
             const list = await candidates();
-            sel.innerHTML = '<option value="">— Not linked (typed name only) —</option>' + (list || []).map(p =>
+            if (turn !== _formTurn) return;
+            sel.innerHTML = '<option value="">No, keep it in the office only</option>' + (list || []).map(p =>
                 '<option value="' + esc(p.id) + '" data-no="' + esc(p.worker_no) + '" data-name="' + esc(p.name) + '" data-trade="' + esc(p.position) + '">'
                 + esc(p.name) + ' · ' + esc(workerNo(p.worker_no)) + (p.position ? ' — ' + esc(p.position) : '') + '</option>').join('');
             grp.style.display = '';

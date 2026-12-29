@@ -56,6 +56,15 @@ function cmFeePct() {
     return (v == null || v === '' || isNaN(v)) ? 15 : Number(v);
 }
 function cmFeeRate() { return cmFeePct() / 100; }
+// A company branch (js/company-branch.js) is DAC's and the partners' own job: costs only. The
+// partner sees it with a tag; the client portal does not list it.
+function cmIsBranch(p) { return window.CompanyBranch.is(p === undefined ? cmProjectData : p); }
+// The project's budget as a screen may show it. A branch has none, whatever was typed in the box.
+function cmBudget(p) {
+    const j = p === undefined ? cmProjectData : p;
+    return !j || cmIsBranch(j) ? 0 : Number(j.budget) || 0;
+}
+const CM_BRANCH_TAG = '<span style="display:inline-block;vertical-align:middle;font-size:12px;font-weight:700;color:#5b5bd6;background:#eef1fd;border-radius:20px;padding:4px 12px;letter-spacing:0;white-space:nowrap;">Company branch</span>';
 // A specific bill's effective fee % — derived from the bill itself (a snapshot),
 // so it stays correct even if the project's rate changed after the bill was issued.
 function cmBillPct(b) {
@@ -261,15 +270,16 @@ async function cmLoadProjectData(user) {
                 .get();
             docs = snap.docs;
         }
-        cmProjects = docs.map(d => ({ id: d.id, ...d.data() }));
+        const listed = (list) => cmIsPartner() ? list : window.CompanyBranch.clientJobs(list);
+        cmProjects = listed(docs.map(d => ({ id: d.id, ...d.data() })));
         // Safety net for legacy projects saved with a mixed-case clientEmail /
         // partnerEmail (before emails were normalized): match case-insensitively.
         if (!cmProjects.length) {
             const all = await db.collection('constructionProjects').get();
-            cmProjects = all.docs
+            cmProjects = listed(all.docs
                 .map(d => ({ id: d.id, ...d.data() }))
                 .filter(p => (p.clientEmail || '').toLowerCase() === emailLc
-                          || (cmIsPartner() && (p.partnerEmail || '').toLowerCase() === emailLc));
+                          || (cmIsPartner() && (p.partnerEmail || '').toLowerCase() === emailLc)));
         }
         // Newest first so the picker and default selection feel natural.
         cmProjects.sort((a, b) => {
@@ -511,8 +521,8 @@ function cmRenderPickerCard(p) {
     const initials = cmEsc(cmPickerInitials(p.projectName || p.clientName));
     const location = cmEsc(p.location || p.address || p.clientName || '—');
     const status   = cmEsc(p.status || 'Active');
-    const budget   = Number(p.budget) || 0;
-    const budgetBlock = budget > 0 ? `
+    const budget   = cmBudget(p);
+    const budgetBlock = cmIsBranch(p) ? CM_BRANCH_TAG : budget > 0 ? `
           <div>
             <div style="font-size:10.5px;font-weight:700;color:#aeb4c2;letter-spacing:.06em;text-transform:uppercase;">Project Budget</div>
             <div style="font-family:'Barlow',sans-serif;font-size:22px;font-weight:800;color:#1a1d24;margin-top:2px;">${cmFmt(budget)}</div>
@@ -1993,7 +2003,7 @@ window.cmCloseMilestoneModal = function(e) {
 
 function populateBilling() {
     // Populate bsum-total from project budget
-    const budget = cmProjectData?.budget || 0;
+    const budget = cmBudget();
     const totalEl = document.getElementById('bsum-total');
     if (totalEl) totalEl.textContent = cmFmt(budget);
 
@@ -2830,7 +2840,7 @@ function cmBoqAccNet(costItems, discount) {
 }
 
 function cmComputeKPIs() {
-    const budget       = Number(cmProjectData?.budget) || 0;
+    const budget       = cmBudget();
     // Partners see direct costs only (no 15% mgmt fee); clients see the
     // fee-inclusive total due.
     const totalExpenses= cmWeeklyBills.reduce((s, b) => {
@@ -2952,7 +2962,7 @@ function cmRenderKPIPerformance() {
             status : k.weeklyGrowth == null ? 'neutral' : k.weeklyGrowth > 0 ? 'green' : k.weeklyGrowth === 0 ? 'yellow' : 'red',
             icon   : '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>'
         }
-    ];
+    ].filter(c => !cmIsBranch() || !['Budget Utilization Rate', 'Cost Variance'].includes(c.label));
 
     grid.innerHTML = cards.map(c => {
         const sc = SC[c.status];
@@ -3219,8 +3229,9 @@ window.cmOvApplyRange = function() {
     setAmt('cm-ov-labor',     bd.labor);
     setAmt('cm-ov-materials', bd.materials);
     setAmt('cm-ov-combined',  bd.combined);
+    setAmt('cm-ov-overhead',  bd.overhead);
     // Keep the "% of budget" pills in sync with the range-filtered amounts.
-    const _ovBudget = Number(cmProjectData && cmProjectData.budget) || 0;
+    const _ovBudget = cmBudget();
     const setBpct = (id, val) => {
         const el = document.getElementById(id); if (!el) return;
         if (_ovBudget <= 0) { el.textContent = ''; return; }
@@ -3235,12 +3246,15 @@ window.cmOvApplyRange = function() {
     setCnt('cm-ov-labor-cnt',     bd.laborCount);
     setCnt('cm-ov-materials-cnt', bd.matCount);
     setCnt('cm-ov-combined-cnt',  bd.combinedCount);
+    setCnt('cm-ov-overhead-cnt',  bd.overheadCount);
     setPct('cm-ov-labor-pct',     bd.laborPct);
     setPct('cm-ov-materials-pct', bd.matPct);
     setPct('cm-ov-combined-pct',  bd.combinedPct);
+    setPct('cm-ov-overhead-pct',  bd.overheadPct);
     setSeg('cm-ov-seg-labor',     bd.laborPct,    bd.labor > 0);
     setSeg('cm-ov-seg-materials', bd.matPct,      bd.materials > 0);
     setSeg('cm-ov-seg-combined',  bd.combinedPct, bd.combined > 0);
+    setSeg('cm-ov-seg-overhead',  bd.overheadPct, bd.overhead > 0);
 
     const note = document.getElementById('cm-ov-range-note');
     if (note) {
@@ -3391,7 +3405,8 @@ function cmRenderOverview() {
         (cmCurrentProfile.fullName || '').split(' ')[0])) || 'there';
 
     const partner = cmIsPartner();   // monitoring/view-only: no 15% fee, no payments
-    const ovContract = Number(cmProjectData?.budget) || 0;   // agreed project contract value
+    const branch = cmIsBranch();     // our own job: its costs, and nothing about a contract, cash or budget
+    const ovContract = cmBudget();   // agreed project contract value
 
     // Latest WEEK figures — daily bills rolled into a Sun–Sat week so the cadence
     // card matches the Weekly Summary (was showing a single day as a 7-day "week").
@@ -3491,7 +3506,7 @@ function cmRenderOverview() {
     // ── Direct cost breakdown card (purple hero theme: period selector + proportion bar + 3 split boxes) ──
     const ovSelStyle = "font-size:12px !important;font-weight:700 !important;color:#5b5bd6 !important;border:none !important;border-radius:10px !important;padding:8px 32px 8px 14px !important;background-color:#fff !important;background-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235b5bd6' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E\") !important;background-repeat:no-repeat !important;background-position:right 12px center !important;-webkit-appearance:none !important;-moz-appearance:none !important;appearance:none !important;cursor:pointer;box-shadow:0 2px 6px rgba(20,25,40,0.12);";
     // % of the PROJECT BUDGET consumed by a category (categoryAmount / budget).
-    const ovBudget = Number(cmProjectData && cmProjectData.budget) || 0;
+    const ovBudget = cmBudget();
     const ovBudgetPctText = (val) => {
         if (ovBudget <= 0) return '';
         const p = (Number(val) || 0) / ovBudget * 100;
@@ -3537,19 +3552,21 @@ function cmRenderOverview() {
         <div style="display:flex;height:16px;gap:3px;margin-bottom:16px;background:rgba(255,255,255,0.15);border-radius:99px;padding:0;">
             <div id="cm-ov-seg-labor"     style="width:${ovBd.laborPct}%;background:#5fd0a0;border-radius:99px;${ovBd.labor    > 0 ? 'min-width:6px;' : ''}transition:width .25s ease;"></div>
             <div id="cm-ov-seg-materials" style="width:${ovBd.matPct}%;background:#f5c560;border-radius:99px;${ovBd.materials > 0 ? 'min-width:6px;' : ''}transition:width .25s ease;"></div>
-            <div id="cm-ov-seg-combined"  style="width:${ovBd.combinedPct}%;background:#c3adf0;border-radius:99px;${ovBd.combined > 0 ? 'min-width:6px;' : ''}transition:width .25s ease;"></div>
+            <div id="cm-ov-seg-combined"  style="width:${ovBd.combinedPct}%;background:#c3adf0;border-radius:99px;${ovBd.combined > 0 ? 'min-width:6px;' : ''}transition:width .25s ease;"></div>${branch && ovBd.overhead > 0 ? `
+            <div id="cm-ov-seg-overhead"  style="width:${ovBd.overheadPct}%;background:#f5a08c;border-radius:99px;min-width:6px;transition:width .25s ease;"></div>` : ''}
         </div>
         <div class="cm-bd-legend" style="display:flex;gap:13px;flex-wrap:wrap;">
             ${ovLegendBox('Labor',             '#5fd0a0', 'cm-ov-labor',     'cm-ov-labor-pct',     ovBd.labor,     ovBd.laborPct,     ovBd.laborCount,     'cm-ov-labor-cnt')}
             ${ovLegendBox('Materials',         '#f5c560', 'cm-ov-materials', 'cm-ov-materials-pct', ovBd.materials, ovBd.matPct,       ovBd.matCount,       'cm-ov-materials-cnt')}
-            ${ovLegendBox('Out Source', '#c3adf0', 'cm-ov-combined',  'cm-ov-combined-pct',  ovBd.combined,  ovBd.combinedPct,  ovBd.combinedCount,  'cm-ov-combined-cnt')}
+            ${ovLegendBox('Out Source', '#c3adf0', 'cm-ov-combined',  'cm-ov-combined-pct',  ovBd.combined,  ovBd.combinedPct,  ovBd.combinedCount,  'cm-ov-combined-cnt')}${branch && ovBd.overhead > 0 ? `
+            ${ovLegendBox('Overhead', '#f5a08c', 'cm-ov-overhead', 'cm-ov-overhead-pct', ovBd.overhead, ovBd.overheadPct, ovBd.overheadCount, 'cm-ov-overhead-cnt')}` : ''}
         </div>
     </div>`;
 
     host.innerHTML = `
     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:26px;">
         <div>
-            <div style="font-size:28px;font-weight:800;letter-spacing:-0.02em;color:#1a1d24;">Overview</div>
+            <div style="font-size:28px;font-weight:800;letter-spacing:-0.02em;color:#1a1d24;">Overview${branch ? ' ' + CM_BRANCH_TAG : ''}</div>
             <div style="font-size:14px;color:#8b91a0;margin-top:3px;">Hello, ${cmEsc(first)}. Here's where the project stands today.</div>
         </div>
         <button id="cm-push-bell" onclick="cmPushToggle()" style="display:none;align-self:center;border:1px solid #e5e7eb;border-radius:10px;padding:9px 14px;background:#fff;color:#374151;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap;">🔔 Notify me daily</button>
@@ -3559,6 +3576,17 @@ function cmRenderOverview() {
     <!-- Partner: breakdown hero LEFT + KPI cards RIGHT on desktop; stacks (cards → breakdown) on mobile. -->
     <div class="cm-ov-row1 cm-ov-partner-grid" style="display:grid;gap:24px;align-items:stretch;">
         <div class="ov-cards" style="display:flex;flex-direction:column;gap:24px;justify-content:space-between;">
+            ${branch ? `
+            <div style="${card}flex:1;">
+                <div style="font-size:13px;color:#8b91a0;font-weight:600;">Total cost</div>
+                <div style="font-size:34px;font-weight:800;margin-top:8px;letter-spacing:-0.02em;color:#1a1d24;">${cmFmt(ovBd.direct)}</div>
+                <div style="font-size:12px;color:#8b91a0;margin-top:6px;">Everything spent on this branch so far</div>
+            </div>
+            <div style="${card}flex:1;">
+                <div style="font-size:13px;color:#8b91a0;font-weight:600;">Latest week</div>
+                <div style="font-size:30px;font-weight:800;margin-top:6px;letter-spacing:-0.01em;color:#1a1d24;">${latestWk ? cmFmt(direct) : '—'}</div>
+                <div style="font-size:12px;color:#8b91a0;margin-top:6px;">${latestWk ? 'Week of ' + cmEsc(range) : 'No costs recorded yet'}</div>
+            </div>` : `
             <div style="${card}">
                 <div style="font-size:13px;color:#8b91a0;font-weight:600;">Project Contract</div>
                 <div style="font-size:34px;font-weight:800;margin-top:8px;letter-spacing:-0.02em;color:#1a1d24;">${ovContract > 0 ? cmFmt(ovContract) : '—'}</div>
@@ -3577,7 +3605,7 @@ function cmRenderOverview() {
                 <div style="font-size:13px;color:#8b91a0;font-weight:600;">Remaining cash receipt</div>
                 <div style="font-size:30px;font-weight:800;margin-top:6px;letter-spacing:-0.01em;color:${ovNet >= 0 ? '#3f9960' : '#b91c1c'};">${ovNet < 0 ? '−' : ''}${cmFmt(Math.abs(ovNet))}</div>
                 <div style="font-size:12px;color:#8b91a0;margin-top:6px;">${ovNet >= 0 ? 'paid over cash received' : 'direct cost over collections'}</div>
-            </div>
+            </div>`}
         </div>
         <div class="ov-breakdown">${breakdownCard}</div>
     </div>
@@ -3780,6 +3808,7 @@ function cmWeekGroups() {
                      : statuses.some(s => s === 'Partial') ? 'Partial'
                      : 'Submitted';
         return { key, bills: list, rep: list[list.length - 1], range: cmWeekRangeLabel(key),
+                 ovh: Math.max(0, Math.round((dir - lab - mat) * 100) / 100),   // site overhead: in the direct cost only
                  lab, mat, cmb, matP: Math.max(0, mat - cmb), dir, fee, tot, status };
     });
     groups.sort((a, b) => b.key.localeCompare(a.key));   // newest week first
@@ -3827,6 +3856,8 @@ function cmRenderWeekly() {
     const range     = latest ? latest.range : '—';
     const status    = latest ? latest.status : '';
     const partner   = cmIsPartner();   // monitoring/view-only: no 15% fee
+    const branch    = cmIsBranch();    // our own job: nobody is billed, so a week has a cost and no status
+    const overhead  = branch && latest ? latest.ovh : 0;
     // Week-picker dropdown options (newest first) — selecting one shows that week above.
     const wkOpts = weeks.map(w => {
         const a = latest && w.key === latest.key;
@@ -3844,8 +3875,8 @@ function cmRenderWeekly() {
             <td style="padding:14px 0;text-align:right;">${cmFmt(w.matP)}</td>
             <td style="padding:14px 0;text-align:right;">${w.cmb ? cmFmt(w.cmb) : '<span style="color:#c4c9d4;">—</span>'}</td>
             ${partner ? '' : `<td style="padding:14px 0;text-align:right;color:#5b5bd6;">${cmFmt(w.fee)}</td>`}
-            <td style="padding:14px 0;text-align:right;font-weight:700;">${cmFmt(partner ? w.dir : w.tot)}</td>
-            <td style="padding:14px 0;text-align:right;"><span style="font-size:11px;font-weight:700;background:${st[2]};color:${st[1]};padding:3px 10px;border-radius:20px;">${st[0]}</span></td>
+            ${branch ? `<td style="padding:14px 0;text-align:right;">${w.ovh ? cmFmt(w.ovh) : '<span style="color:#c4c9d4;">—</span>'}</td>` : ''}<td style="padding:14px 0;text-align:right;font-weight:700;">${cmFmt(partner ? w.dir : w.tot)}</td>
+            ${branch ? '' : `<td style="padding:14px 0;text-align:right;"><span style="font-size:11px;font-weight:700;background:${st[2]};color:${st[1]};padding:3px 10px;border-radius:20px;">${st[0]}</span></td>`}
         </tr>`;
     }).join('') || `<tr><td colspan="${partner?6:7}" style="padding:18px 0;color:#aeb4c2;font-size:13px;">No weekly records yet.</td></tr>`;
 
@@ -3856,11 +3887,11 @@ function cmRenderWeekly() {
             <span style="width:4px;height:30px;border-radius:3px;background:#5b5bd6;flex:none;"></span>
             <div style="flex:1;min-width:0;">
                 <div style="font-size:14px;font-weight:700;color:#1a1d24;">Week of ${cmEsc(w.range)}</div>
-                <div style="font-size:12px;color:#aeb4c2;">${cmFmt(tot)} · ${cmEsc(w.status)}</div>
+                <div style="font-size:12px;color:#aeb4c2;">${cmFmt(tot)}${branch ? '' : ' · ' + cmEsc(w.status)}</div>
             </div>
             <button onclick="cmWeekSOA('${cmEsc(w.key)}')" style="font-size:12.5px;font-weight:700;color:#fff;background:#5b5bd6;border:none;border-radius:9px;padding:9px 16px;cursor:pointer;flex:none;">Generate</button>
         </div>`;
-    }).join('') || `<div style="padding:18px 0;color:#aeb4c2;font-size:13px;border-top:1px solid #f0f1f5;">No submitted weeks yet.</div>`;
+    }).join('') || `<div style="padding:18px 0;color:#aeb4c2;font-size:13px;border-top:1px solid #f0f1f5;">${branch ? 'No costs recorded yet.' : 'No submitted weeks yet.'}</div>`;
 
     // Top KPI strip. Partners no longer see the revolving fund / difference here
     // (revolving fund is admin-only); their Labor / Materials / Out Source / Direct
@@ -3879,7 +3910,7 @@ function cmRenderWeekly() {
     <div style="display:flex;align-items:flex-end;justify-content:space-between;margin-bottom:26px;flex-wrap:wrap;gap:14px;">
         <div>
             <div style="font-size:28px;font-weight:800;letter-spacing:-0.02em;color:#1a1d24;">Weekly Summary</div>
-            <div style="font-size:14px;color:#8b91a0;margin-top:3px;">${partner ? 'Total labor and materials recorded each week.' : 'Total labor and materials per week. The ' + cmFeePct() + '% management fee and grand total are computed automatically.'}</div>
+            <div style="font-size:14px;color:#8b91a0;margin-top:3px;">${branch ? 'What this branch cost each week.' : partner ? 'Total labor and materials recorded each week.' : 'Total labor and materials per week. The ' + cmFeePct() + '% management fee and grand total are computed automatically.'}</div>
         </div>
         ${latest ? `<div class="cm-dd" id="cm-wk-dd" style="position:relative;">
             <button type="button" class="cm-dd-btn cm-dd-btn-light" onclick="cmDdToggle('cm-wk-dd',event)">
@@ -3897,15 +3928,16 @@ function cmRenderWeekly() {
                 <div style="font-size:15px;font-weight:800;color:#1a1d24;">${isLatest ? 'This week' : 'Selected week'}</div>
                 ${isLatest ? '' : `<button onclick="cmWeekSelect(null)" style="font-size:11.5px;font-weight:700;color:#5b5bd6;background:#eef1fd;border:none;border-radius:8px;padding:4px 10px;cursor:pointer;">← Back to latest</button>`}
             </div>
-            <div style="font-size:12.5px;color:#8b91a0;margin-top:2px;margin-bottom:22px;">${latest ? 'Week of ' + cmEsc(range) : 'No bill submitted yet'}</div>
+            <div style="font-size:12.5px;color:#8b91a0;margin-top:2px;margin-bottom:22px;">${latest ? 'Week of ' + cmEsc(range) : branch ? 'No costs recorded yet' : 'No bill submitted yet'}</div>
             ${topGrid}
             <div style="margin-top:22px;background:#f7f8fb;border-radius:15px;padding:20px 22px;">
                 <div style="display:flex;justify-content:space-between;padding:9px 0;font-size:14px;"><span style="color:#6b7180;">${partner ? 'Labor' : 'Direct costs'}</span><span style="font-weight:700;">${cmFmt(partner ? labor : direct)}</span></div>
                 <div style="display:flex;justify-content:space-between;padding:9px 0;font-size:14px;border-top:1px solid #ebedf2;"><span style="color:#6b7180;">${partner ? 'Materials' : 'Management fee · ' + cmBillPct(latest && latest.rep) + '%'}</span><span style="font-weight:700;${partner?'':'color:#5b5bd6;'}">${cmFmt(partner ? matPure : fee)}</span></div>
-                ${partner && combined > 0 ? `<div style="display:flex;justify-content:space-between;padding:9px 0;font-size:14px;border-top:1px solid #ebedf2;"><span style="color:#6b7180;">Out Source</span><span style="font-weight:700;">${cmFmt(combined)}</span></div>` : ''}
+                ${partner && combined > 0 ? `<div style="display:flex;justify-content:space-between;padding:9px 0;font-size:14px;border-top:1px solid #ebedf2;"><span style="color:#6b7180;">Out Source</span><span style="font-weight:700;">${cmFmt(combined)}</span></div>` : ''}${overhead > 0 ? `
+                <div style="display:flex;justify-content:space-between;padding:9px 0;font-size:14px;border-top:1px solid #ebedf2;"><span style="color:#6b7180;">Overhead</span><span style="font-weight:700;">${cmFmt(overhead)}</span></div>` : ''}
                 <div style="display:flex;justify-content:space-between;align-items:center;padding:13px 0 4px;font-size:14px;border-top:1px solid #ebedf2;margin-top:4px;"><span style="font-weight:700;">${partner ? 'Direct total' : 'Grand total'}</span><span style="font-weight:800;font-size:24px;letter-spacing:-0.01em;">${cmFmt(partner ? direct : total)}</span></div>
             </div>
-            ${latest ? `<div style="margin-top:18px;font-size:12.5px;color:#8b91a0;">Status: <strong style="color:${status==='Paid'?'#3f9960':status==='Overdue'?'#b91c1c':'#5b5bd6'};">${cmEsc(status)}</strong> · recorded daily</div>` : ''}
+            ${latest && branch ? '<div style="margin-top:18px;font-size:12.5px;color:#8b91a0;">Recorded daily</div>' : latest ? `<div style="margin-top:18px;font-size:12.5px;color:#8b91a0;">Status: <strong style="color:${status==='Paid'?'#3f9960':status==='Overdue'?'#b91c1c':'#5b5bd6'};">${cmEsc(status)}</strong> · recorded daily</div>` : ''}
         </div>
         <div style="display:flex;flex-direction:column;gap:20px;">
             ${partner ? '' : `<div style="${card}">
@@ -3914,14 +3946,14 @@ function cmRenderWeekly() {
             </div>`}
             <div style="${card}">
                 <div style="font-size:14px;font-weight:800;margin-bottom:8px;color:#1a1d24;">Cost notice</div>
-                <div style="font-size:12.5px;color:#8b91a0;line-height:1.55;">Prices may vary with market conditions and material availability. All figures reflect actual recorded costs at billing time.</div>
+                <div style="font-size:12.5px;color:#8b91a0;line-height:1.55;">Prices may vary with market conditions and material availability. ${branch ? 'All figures are the actual costs recorded each day.' : 'All figures reflect actual recorded costs at billing time.'}</div>
             </div>
         </div>
     </div>
 
     <div style="${card.replace('padding:24px','padding:24px 24px 8px')}margin-top:24px;">
         <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px;">
-            <div style="font-size:14px;font-weight:800;color:#1a1d24;">Submitted weeks</div>
+            <div style="font-size:14px;font-weight:800;color:#1a1d24;">${branch ? 'Recorded weeks' : 'Submitted weeks'}</div>
             <div style="font-size:11.5px;color:#aeb4c2;">Tap a week to view its details above</div>
         </div>
         <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;">
@@ -3932,8 +3964,8 @@ function cmRenderWeekly() {
                 <th style="text-align:right;padding:11px 0;">Materials</th>
                 <th style="text-align:right;padding:11px 0;">Out Source</th>
                 ${partner ? '' : '<th style="text-align:right;padding:11px 0;">Fee</th>'}
-                <th style="text-align:right;padding:11px 0;">Total</th>
-                <th style="text-align:right;padding:11px 0;">Status</th>
+                ${branch ? '<th style="text-align:right;padding:11px 0;">Overhead</th>' : ''}<th style="text-align:right;padding:11px 0;">Total</th>
+                ${branch ? '' : '<th style="text-align:right;padding:11px 0;">Status</th>'}
             </tr></thead>
             <tbody style="font-size:14px;color:#1a1d24;">${rows}</tbody>
         </table>
@@ -3942,7 +3974,7 @@ function cmRenderWeekly() {
 
     <div style="${card}margin-top:24px;">
         <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:4px;">
-            <div style="font-size:14px;font-weight:800;color:#1a1d24;">Statements of account</div>
+            <div style="font-size:14px;font-weight:800;color:#1a1d24;">${branch ? 'Weekly cost statements' : 'Statements of account'}</div>
             <div style="font-size:11.5px;color:#aeb4c2;">Per week · all categories · PDF</div>
         </div>
         ${soaRows}
@@ -3951,14 +3983,14 @@ function cmRenderWeekly() {
 
 // ── Statement of Account (per week, all categories) ───────────────
 // Collect every line entry in one week's bill (labor / materials / mat+labor).
-function _cmWeekRows(b) {
+function _cmWeekRows(b, withOverhead) {
     const out = [];
-    const catName = t => t === 'both' ? 'Out Source' : t === 'materials' ? 'Materials' : 'Labor';
+    const catName = t => t === 'overhead' ? 'Overhead' : t === 'both' ? 'Out Source' : t === 'materials' ? 'Materials' : 'Labor';
     const metaOf = (t, e) => t === 'labor' ? (Number(e.days) ? Number(e.days) + (Number(e.days) === 1 ? ' day' : ' days') : '')
         : t === 'materials' ? (Number(e.qty) ? Number(e.qty) + ' ' + (e.unit || 'pcs') : '')
-        : 'supply & install';
+        : t === 'overhead' ? '' : 'supply & install';
     if (Array.isArray(b.entries) && b.entries.length) {
-        ['labor', 'materials', 'both'].forEach(t => {
+        ['labor', 'materials', 'both', ...(withOverhead ? ['overhead'] : [])].forEach(t => {
             b.entries.filter(e => e.type === t).forEach(e => {
                 const m = metaOf(t, e);
                 out.push({ date: b.weekEndingDate, desc: catName(t) + ' · ' + (e.details || '—') + (m ? ' · ' + m : ''), amount: Number(e.amount) || 0 });
@@ -3971,6 +4003,7 @@ function _cmWeekRows(b) {
         if (b.labor) out.push({ date: b.weekEndingDate, desc: 'Labor · total', amount: Number(b.labor) || 0 });
         if (matPure) out.push({ date: b.weekEndingDate, desc: 'Materials · total', amount: matPure });
         if (c)       out.push({ date: b.weekEndingDate, desc: 'Out Source · supply & install', amount: c });
+        if (withOverhead && Number(b.overhead)) out.push({ date: b.weekEndingDate, desc: 'Overhead · total', amount: Number(b.overhead) });
     }
     return out;
 }
@@ -3982,7 +4015,11 @@ window.cmWeekSOA = function(weekKey) {
     const rangeLabel = group.range;
     const label = 'Week of ' + rangeLabel;
     // Every line across all daily bills in the week, each date-stamped (bills sorted oldest→newest).
-    const rows = group.bills.flatMap(b => _cmWeekRows(b));
+    const branch = cmIsBranch();   // a cost statement: every cost line, overhead too, so it totals the week's cost
+    const rows = group.bills.flatMap(b => _cmWeekRows(b, branch));
+    const docTitle = branch ? 'COST STATEMENT' : 'STATEMENT OF ACCOUNT';
+    const who      = window.CompanyBranch.who(cmProjectData);
+    const from     = branch ? "DAC'S partner portal" : "DAC'S client portal";
     const total = rows.reduce((s, r) => s + r.amount, 0);
     const client   = cmProjectData.clientName || cmProjectData.projectName || '—';
     const project  = cmProjectData.projectName || '—';
@@ -3992,7 +4029,7 @@ window.cmWeekSOA = function(weekKey) {
     const descOf = r => r.desc;
     const fmtN = n => Math.round(Number(n) || 0).toLocaleString('en-US');
     const period = rangeLabel;
-    const ref = 'SOA-WK-' + (group.key ? String(group.key).replace(/-/g, '') : String(rows.length).padStart(3, '0'));
+    const ref = (branch ? 'COST-WK-' : 'SOA-WK-') + (group.key ? String(group.key).replace(/-/g, '') : String(rows.length).padStart(3, '0'));
 
     const rowsHtml = rows.length
         ? rows.map((r, i) => `<tr style="background:${i % 2 ? '#f4f8f5' : '#fff'};">
@@ -4050,12 +4087,12 @@ window.cmWeekSOA = function(weekKey) {
           <div class="head">
             <div class="company">DAC'S BUILDING DESIGN SERVICES</div>
             <div class="subtitle">Building Design &middot; Construction Management${location ? ' &middot; ' + cmEsc(location) : ''}</div>
-            <div class="doctitle">STATEMENT OF ACCOUNT</div>
+            <div class="doctitle">${docTitle}</div>
             <div class="docsub">${cmEsc(label)} &middot; weekly statement</div>
           </div>
           <div class="meta">
             <div><div class="meta-l">Project</div><div class="meta-v">${cmEsc(project)}</div></div>
-            <div><div class="meta-l">Client</div><div class="meta-v">${cmEsc(client)}</div></div>
+            <div><div class="meta-l">${who}</div><div class="meta-v">${cmEsc(client)}</div></div>
             <div><div class="meta-l">Period</div><div class="meta-v">${cmEsc(period)}</div></div>
             <div><div class="meta-l">Ref no.</div><div class="meta-v mono">${cmEsc(ref)}</div></div>
           </div>
@@ -4064,7 +4101,7 @@ window.cmWeekSOA = function(weekKey) {
             <tbody>${rowsHtml}</tbody>
             <tfoot><tr><td class="lbl" colspan="2">Total (PHP)</td><td class="tot">${fmtN(total)}</td></tr></tfoot>
           </table>
-          <div class="note">Amounts in PHP. This statement lists every recorded entry for the ${cmEsc(label.toLowerCase())}. Generated ${cmEsc(today)} &middot; DAC'S client portal.</div>
+          <div class="note">Amounts in PHP. This statement lists every recorded entry for the ${cmEsc(label.toLowerCase())}. Generated ${cmEsc(today)} &middot; ${from}.</div>
         </div>
         <div class="foot">
           <button class="btn-print" onclick="window.print()">Print</button>
@@ -4082,11 +4119,11 @@ window.cmWeekSOA = function(weekKey) {
           doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(123,138,130);
           doc.text("Building Design - Construction Management" + (D.location ? " - " + D.location : ""), pw/2, 24, {align:'center'});
           doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(20,83,45);
-          doc.text("STATEMENT OF ACCOUNT", pw/2, 33, {align:'center'});
+          doc.text("${docTitle}", pw/2, 33, {align:'center'});
           doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(123,138,130);
           doc.text(D.label + " - weekly statement", pw/2, 38, {align:'center'});
           doc.setFontSize(7.5); doc.setTextColor(150,160,152);
-          doc.text("PROJECT", 14, 50); doc.text("CLIENT", pw/2, 50);
+          doc.text("PROJECT", 14, 50); doc.text("${who.toUpperCase()}", pw/2, 50);
           doc.text("PERIOD", 14, 63); doc.text("REF NO.", pw/2, 63);
           doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(26,38,32);
           doc.text(String(D.project), 14, 56); doc.text(String(D.client), pw/2, 56);
@@ -4105,7 +4142,7 @@ window.cmWeekSOA = function(weekKey) {
           });
           var fy = doc.lastAutoTable.finalY + 8;
           doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(150,160,152);
-          doc.text(doc.splitTextToSize("Amounts in PHP. This statement lists every recorded entry for the " + D.label.toLowerCase() + ". Generated " + D.today + " - DAC'S client portal.", pw - 28), 14, fy);
+          doc.text(doc.splitTextToSize("Amounts in PHP. This statement lists every recorded entry for the " + D.label.toLowerCase() + ". Generated " + D.today + " - ${from}.", pw - 28), 14, fy);
           doc.save(D.fname);
         }
       <\/script>
@@ -4264,7 +4301,7 @@ function cmRenderFinancialKPIs() {
         s + (b.materials || 0) + (b.delivery || 0) + (b.consumables || 0) + (b.other || 0), 0);
     const totalLabor    = cmWeeklyBills.reduce((s, b) => s + (b.labor || 0), 0);
     const totalExpenses = totalMaterials + totalLabor;
-    const budget        = cmProjectData?.budget || 0;
+    const budget        = cmBudget();
 
     // Performance data
     const k = cmComputeKPIs();
@@ -4301,7 +4338,7 @@ function cmRenderFinancialKPIs() {
         {
             label: 'Total Material Costs',
             value: cmFmt(totalMaterials),
-            sub:   cmWeeklyBills.length + ' billing period(s)',
+            sub:   cmWeeklyBills.length + (cmIsBranch() ? ' day(s) recorded' : ' billing period(s)'),
             ...PALETTE.blue,
             icon:  '<path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/>'
         },
@@ -4351,7 +4388,7 @@ function cmRenderFinancialKPIs() {
             ...sc(cvStatus),
             icon:  '<line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="16"/>'
         }
-    ];
+    ].filter(c => !cmIsBranch() || !['Project Budget', 'Budget Status', 'Cost Variance'].includes(c.label));
 
     const isDark = document.body.classList.contains('dark-mode');
 
@@ -5026,7 +5063,7 @@ window.cmDownloadAgreementPdf = async function(opts) {
                 { label: isPartner ? 'Partner' : 'Client', value: clientName },
                 { label: 'Project',        value: (proj && proj.projectName) || '' },
                 { label: 'Start Date',     value: (proj && proj.startDate) || '' },
-                { label: 'Contract Value', value: (proj && proj.budget != null) ? 'PHP ' + Number(proj.budget).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '' }
+                { label: 'Contract Value', value: (proj && proj.budget != null && !cmIsBranch(proj)) ? 'PHP ' + Number(proj.budget).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '' }
             ]
         });
         return;

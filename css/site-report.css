@@ -8,15 +8,19 @@
 
    Hidden in sr-mode (ids and classes from admin.html):
      #portalPrimaryTabs      the primary tabs row
+     #portalSectionPicker    the phone's section button
      #portalModulesRow       the module pills
      #consNotificationBell   the notification bell
      .sidebar, #sidebarOverlay, .mobile-sidebar-toggle   the sidebar and its backdrop and button
      #pageTitle, .dashboard-header                        the page title bar (not in the markup today)
-   Kept: .portal-brand, .portal-user-pill (#userEmail) and #logoutBtnTop, the Sign out button.
+   Kept: the logo and the round account button (its menu holds #userEmail and #logoutBtnTop, Log out).
    ════════════════════════════════════════════════════════════════════ */
 body.sr-mode #portalPrimaryTabs,
+body.sr-mode #portalSectionPicker,
 body.sr-mode #portalModulesRow,
 body.sr-mode #consNotificationBell,
+body.sr-mode #yearViewHost,
+body.sr-mode #yearViewStrip,
 body.sr-mode .sidebar,
 body.sr-mode #sidebarOverlay,
 body.sr-mode .mobile-sidebar-toggle,
@@ -26,7 +30,6 @@ body.sr-mode .dashboard-header { display: none !important; }
 /* No sidebar column: the page uses the full width of the phone. */
 body.sr-mode { background: #F6F7F4; }
 body.sr-mode .main-content { margin-left: 0 !important; }
-body.sr-mode .portal-topnav { padding: 10px 14px; }
 body.sr-mode #siteReportView { padding: 0; max-width: 640px; margin: 0 auto; }
 
 /* ════════════════════════════════════════════════════════════════════

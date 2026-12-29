@@ -39,7 +39,7 @@ const PM_ENTRY_TYPES = ['labor', 'materials', 'both', 'overhead'];
 function _pmEntryType(v) { return PM_ENTRY_TYPES.indexOf(v) >= 0 ? v : 'labor'; }
 let _pmWeekStagedReceipts = [];  // [{ file, dataUrl, url }] staged in the add-row, attached to the next line
 let _pmWeekEditEntryId   = null;  // id of the entry currently loaded into the add-row for editing
-let _pmWeekViewFilter    = 'all'; // entry list view filter: 'all' | 'labor' | 'materials'
+let _pmWeekViewFilter    = 'all'; // kind shown on an open past bill: 'all' or one of PM_ENTRY_TYPES
 let _pmWeekViewDay       = null;  // null = editable builder; a bill id = read-only past view
 
 // ── Init ────────────────────────────────────────────────
@@ -97,16 +97,35 @@ function _pmInitWorkspace() {
     const statusBadge = { pending_agreement:'pm-badge-pending', ready:'pm-badge-client', active:'pm-badge-paid', 'on-hold':'pm-badge-partial', completed:'pm-badge-client', terminated:'pm-badge-terminated' };
     const statusLabel = { pending_agreement:'Pending Agreement', ready:'Ready to Start', active:'Active', 'on-hold':'On Hold', completed:'Completed', terminated:'Terminated' };
     const el = document.getElementById('ws-status-badge');
-    if (el) el.innerHTML = `<span class="pm-badge ${statusBadge[p.status]||'pm-badge-paid'}">${statusLabel[p.status]||'Active'}</span>`;
+    const branch = CompanyBranch.is(p);
+    if (el) el.innerHTML = (branch ? _pmBranchTag() : '') + `<span class="pm-badge ${statusBadge[p.status]||'pm-badge-paid'}">${statusLabel[p.status]||'Active'}</span>`;
+    // Our own branch: hides every [data-pm-client-only] part of the workspace (the Money tab, "By client").
+    document.getElementById('pmWorkspaceView').classList.toggle('is-branch', branch);
     // Reflect this project's nightly-notification state on the bell toggle.
     if (window.pmPushRefreshBell) pmPushRefreshBell(p.id, p.clientName || p.projectName || 'this project');
     // Load the active tab's data
+    const openTab = (document.querySelector('.pm-ws-panel.active') || { id: '' }).id.replace('ws-panel-', '');
+    if (_pmWsTabFor(openTab, p) !== openTab) _pmWsShowTab(_pmWsTabFor(openTab, p));
     const activePanel = document.querySelector('.pm-ws-panel.active');
     if (activePanel) _pmLoadWsPanel(activePanel.id);
     if (window.lucide) lucide.createIcons();
 }
 
+// A branch has no Money tab: every way in (an old link, the project switcher, a page
+// left open on it) lands on Overview instead.
+function _pmWsTabFor(tab, p) { return tab === 'money' && CompanyBranch.is(p) ? 'overview' : tab; }
+
+// Mark one tab as the open one: the computer's tabs, the phone's bottom bar and the panel.
+function _pmWsShowTab(tab) {
+    document.querySelectorAll('.pm-ws-tab, .pm-mnav-item').forEach(t =>
+        t.classList.toggle('active', t.id === 'pm-ws-tab-' + tab || t.id === 'pm-mnav-' + tab));
+    document.querySelectorAll('.pm-ws-panel').forEach(pn =>
+        pn.classList.toggle('active', pn.id === 'ws-panel-' + tab));
+}
+
 window.pmWsTab = function(tab, btn) {
+    if (!_pmWeekLeaveOk()) return;
+    tab = _pmWsTabFor(tab, _pmActiveProject);
     // Sync the active highlight on BOTH the desktop top tabs and the mobile bottom nav.
     document.querySelectorAll('.pm-ws-tab, .pm-mnav-item').forEach(t => t.classList.remove('active'));
     document.querySelectorAll('.pm-ws-panel').forEach(p => p.classList.remove('active'));
@@ -165,13 +184,14 @@ async function _pmLoadOverview() {
     const root = document.getElementById('pm-ov-root');
     if (!root || typeof db === 'undefined') return;
     const pid = _pmActiveProject.id;
+    const branch = CompanyBranch.is(_pmActiveProject);   // no payments, no sharing: not even read
     try {
         const base = db.collection('constructionProjects').doc(pid);
         const [msSnap, billsSnap, paySnap, share] = await Promise.all([
             base.collection('milestones').get(),
             base.collection('weeklyBills').get(),
-            db.collection('paymentRequests').where('constructionProjectId', '==', pid).get(),
-            _pmCanSeeShare() ? _pmLoadShareFor(pid) : Promise.resolve(null),
+            branch ? Promise.resolve({ docs: [] }) : db.collection('paymentRequests').where('constructionProjectId', '==', pid).get(),
+            _pmCanSeeShare() && !branch ? _pmLoadShareFor(pid) : Promise.resolve(null),
         ]);
         const ms    = msSnap.docs.map(d => ({ id: d.id, ...d.data() }));
         const bills = billsSnap.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -179,7 +199,7 @@ async function _pmLoadOverview() {
         _pmOvBills = bills;
         _pmOvReqs  = reqs;
         _pmOvShare = share;
-        _pmOvContractVal = Number(_pmActiveProject.budget) || 0;
+        _pmOvContractVal = branch ? 0 : Number(_pmActiveProject.budget) || 0;
         _pmOvProgressVal = _pmOvProgress(ms);
         root.innerHTML = _pmOvHtml(_pmActiveProject, ms, bills, reqs);
     } catch(e) {
@@ -273,6 +293,10 @@ function _pmShareTexts(m, share) {
 }
 
 function _pmOvHtml(p, ms, bills, reqs) {
+    // Our own branch (js/company-branch.js): one figure, Total cost so far, with the cost
+    // breakdown, the cost trend and the recent days. No budget, payment, reserve or sharing part.
+    const branch = CompanyBranch.is(p);
+    const dayCost = b => window.PMShare.directCost([b]);
     // ── metrics ──
     const progress    = _pmOvProgress(ms);
     const paid        = _pmOvPaid(reqs);
@@ -313,10 +337,11 @@ function _pmOvHtml(p, ms, bills, reqs) {
     const weeks = bills.filter(b => b.weekEndingDate)
         .sort((a, b) => a.weekEndingDate.localeCompare(b.weekEndingDate))
         .slice(-8);
-    const maxAmt = Math.max(1, ...weeks.map(w => w.grandTotal || 0));
+    const barAmt = w => branch ? dayCost(w) : (w.grandTotal || 0);   // a branch: the cost, never a fee
+    const maxAmt = Math.max(1, ...weeks.map(barAmt));
     const bars = weeks.length
         ? weeks.map(w => {
-            const amt = w.grandTotal || 0;
+            const amt = barAmt(w);
             const h = Math.max(6, Math.round(amt / maxAmt * 118));
             return `<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:7px;height:100%;justify-content:flex-end;">
               <span class="num" style="font:600 9.5px 'IBM Plex Sans';color:#9b9a94;">${_pmOvShort(amt)}</span>
@@ -324,7 +349,7 @@ function _pmOvHtml(p, ms, bills, reqs) {
               <span style="font:500 10px 'IBM Plex Sans';color:#9b9a94;">${_esc(_pmShortDate(w.weekEndingDate))}</span>
             </div>`;
           }).join('')
-        : '<div style="flex:1;text-align:center;align-self:center;font:400 12px \'IBM Plex Sans\';color:#a8a79f;">No weekly bills yet.</div>';
+        : `<div style="flex:1;text-align:center;align-self:center;font:400 12px 'IBM Plex Sans';color:#a8a79f;">${branch ? 'No costs yet.' : 'No weekly bills yet.'}</div>`;
 
     const donutBg = donutTotal > 0
         ? `conic-gradient(#157a52 0% ${donutPaidPct}%, #b4453a ${donutPaidPct}% 100%)`
@@ -393,6 +418,14 @@ function _pmOvHtml(p, ms, bills, reqs) {
         : '<div style="padding:24px 20px;text-align:center;font:400 12px \'IBM Plex Sans\';color:#a8a79f;">No payment requests yet.</div>';
 
     const vall = (tab, tabBtnId) => `<button onclick="pmWsTab('${tab}', document.getElementById('${tabBtnId}'))" class="pm-ov-vall" style="background:#fff;border:1px solid #e2e1dc;border-radius:8px;padding:6px 12px;font:600 11.5px 'IBM Plex Sans';color:#5b5a55;cursor:pointer;">View all</button>`;
+    // A branch's second list: its last five days of costs.
+    const dayRows = bills.filter(b => b.weekEndingDate)
+        .sort((a, b) => b.weekEndingDate.localeCompare(a.weekEndingDate)).slice(0, 5).map(b => `
+          <div style="display:flex;align-items:center;gap:12px;padding:13px 20px;border-bottom:1px solid #f3f2ef;">
+            <div style="flex:1;min-width:0;font:600 12.5px 'IBM Plex Sans';color:#1c1c1a;">${_esc(_pmOvWeekLabel(b.weekEndingDate))}</div>
+            <div class="num" style="font:700 12.5px 'IBM Plex Sans';color:#1c1c1a;">${_fmt(dayCost(b))}</div>
+          </div>`).join('')
+        || '<div style="padding:24px 20px;text-align:center;font:400 12px \'IBM Plex Sans\';color:#a8a79f;">No costs yet.</div>';
     const lists = `
     <div class="pm-ov-lists" style="display:flex;gap:16px;flex-wrap:wrap;align-items:flex-start;">
       <div style="flex:1;min-width:320px;border:1px solid #e7e6e2;border-radius:16px;background:#fff;overflow:hidden;">
@@ -403,9 +436,9 @@ function _pmOvHtml(p, ms, bills, reqs) {
       </div>
       <div style="flex:1;min-width:320px;border:1px solid #e7e6e2;border-radius:16px;background:#fff;overflow:hidden;">
         <div style="display:flex;align-items:center;justify-content:space-between;padding:17px 20px 13px;">
-          <div style="font:600 14px 'IBM Plex Sans';">Recent payment requests</div>${vall('money', 'pm-ws-tab-money')}
+          <div style="font:600 14px 'IBM Plex Sans';">${branch ? 'Recent days' : 'Recent payment requests'}</div>${branch ? vall('week', 'pm-ws-tab-week') : vall('money', 'pm-ws-tab-money')}
         </div>
-        <div style="border-top:1px solid #f0efec;">${reqRows}</div>
+        <div style="border-top:1px solid #f0efec;">${branch ? dayRows : reqRows}</div>
       </div>
     </div>`;
 
@@ -483,7 +516,7 @@ function _pmOvHtml(p, ms, bills, reqs) {
     <div style="display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px;">
       <div>
         <div style="font:800 23px 'IBM Plex Sans';letter-spacing:-.02em;color:#1c1c1a;">Overview</div>
-        <div style="font:400 13px 'IBM Plex Sans';color:#8a8983;margin-top:3px;">Cost-Plus contract · ${_pmFeePct()}% management fee</div>
+        <div style="font:400 13px 'IBM Plex Sans';color:#8a8983;margin-top:3px;">${branch ? 'Company branch · costs only' : `Cost-Plus contract · ${_pmFeePct()}% management fee`}</div>
       </div>
       <div style="display:flex;align-items:center;gap:10px;">
         <button type="button" onclick="pmOvPrintReport()" style="display:inline-flex;align-items:center;gap:7px;background:#fff;color:#3a3a36;border:1.5px solid #d8d7d0;border-radius:9px;padding:9px 14px;font:700 12.5px 'IBM Plex Sans';cursor:pointer;white-space:nowrap;" title="Print this Overview as a report">
@@ -501,7 +534,7 @@ function _pmOvHtml(p, ms, bills, reqs) {
     </div>`;
 
     // Contract value (confidential) lives on the construction-project doc itself.
-    const contractValue = Number(p.budget) || 0;
+    const contractValue = branch ? 0 : Number(p.budget) || 0;
     // Both Direct cost and Remaining cash receipt are shown as a % of the
     // Project Budget — always the SAME denominator (contractValue), so the two
     // percentages track how much of the budget has been spent vs. is still
@@ -513,7 +546,7 @@ function _pmOvHtml(p, ms, bills, reqs) {
     };
     // Warranty reserve + sharing balance — lifetime figures from the shared
     // calculation (js/pm-sharing.js). Owner-role only: staff get neither card.
-    const showShare = _pmCanSeeShare();
+    const showShare = _pmCanSeeShare() && !branch;
     const shareTx = showShare ? _pmShareTexts(_pmShareModel(p, bills, reqs, _pmOvShare), _pmOvShare) : null;
 
     // ── KPI strip: design layout (gauge + icon cards) on TINTED colour cards ───
@@ -556,7 +589,11 @@ function _pmOvHtml(p, ms, bills, reqs) {
     const subFooter = (text) =>
         `<div style="font:500 11px 'IBM Plex Sans';color:#9a9992;margin-top:7px;">${text}</div>`;
 
-    const ovTiles = `
+    const ovTiles = branch ? `
+    <div style="background:#eef2f6;border:1px solid #dbe3ea;border-radius:18px;padding:22px 24px;margin-bottom:14px;">
+      <div id="pm-ov-branch-label" style="font:600 13px 'IBM Plex Sans';color:#5b6b7e;">Total cost so far</div>
+      <div class="num" id="pm-ov-kpi-totalcost" style="font:700 28px 'IBM Plex Sans';color:#334155;margin-top:8px;">${_fmt(totalCost)}</div>
+    </div>` : `
     <style>@media (max-width:820px){.pm-ov-kpigrid{grid-template-columns:1fr!important;}.pm-ov-metricgrid{grid-template-columns:repeat(2,1fr)!important;}}@media (max-width:520px){.pm-ov-metricgrid{grid-template-columns:1fr!important;}}</style>
     <div class="pm-ov-kpigrid" style="display:grid;grid-template-columns:236px 1fr;gap:14px;align-items:stretch;margin-bottom:14px;">
       <div style="background:#eef2f6;border:1px solid #dbe3ea;border-radius:18px;padding:26px 22px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;">
@@ -589,6 +626,7 @@ function _pmOvHtml(p, ms, bills, reqs) {
     // Rendered as a colored pill so the budget % stands out. `color` = the
     // category bar color; `bg`/`bd` are its soft tint + border.
     const _budgetPctLabel = (val, id, color, bg, bd) => {
+        if (branch) return '';
         color = color || '#0f6342'; bg = bg || '#eaf4ef'; bd = bd || '#c6e6d5';
         return `<span id="${id}" style="display:inline-block;font:700 11px 'IBM Plex Sans';color:${color};background:${bg};border:1px solid ${bd};border-radius:999px;padding:2px 9px;margin-left:10px;white-space:nowrap;">${_budgetPctText(val)}</span>`;
     };
@@ -665,14 +703,14 @@ function _pmOvHtml(p, ms, bills, reqs) {
     const ovTrend = `
     <div style="flex:1.6;min-width:340px;border:1px solid #e7e6e2;border-radius:16px;background:#fff;padding:20px 22px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
-        <div style="font:600 14.5px 'IBM Plex Sans';">Billing trend</div>
-        <span style="font:400 11px 'IBM Plex Sans';color:#9b9a94;">last ${weeks.length} week${weeks.length === 1 ? '' : 's'}</span>
+        <div style="font:600 14.5px 'IBM Plex Sans';">${branch ? 'Cost trend' : 'Billing trend'}</div>
+        <span style="font:400 11px 'IBM Plex Sans';color:#9b9a94;">last ${weeks.length} ${branch ? 'day' : 'week'}${weeks.length === 1 ? '' : 's'}</span>
       </div>
       <div style="display:flex;align-items:flex-end;gap:10px;height:130px;">${bars}</div>
     </div>`;
 
     return ovHeader + ovTiles
-        + `<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:stretch;margin-bottom:14px;">${ovBreakdown}${ovDonut}</div>`
+        + `<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:stretch;margin-bottom:14px;">${ovBreakdown}${branch ? '' : ovDonut}</div>`
         + `<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:stretch;margin-bottom:16px;">${ovTrend}</div>`
         + lists;
 }
@@ -881,6 +919,7 @@ window.pmOvApplyRange = function() {
     const netCash = paid - directCost;
     const netColor = netCash >= 0 ? '#0f6342' : '#8f352c';
     // Contract value is range-independent — re-set so it stays correct.
+    _pmSet('pm-ov-branch-label', mode === 'all' ? 'Total cost so far' : 'Cost in this period');   // a branch's one figure
     const cv = document.getElementById('pm-ov-kpi-contract');
     if (cv) cv.textContent = _pmOvContractVal > 0 ? _fmt(_pmOvContractVal) : '—';
 
@@ -1228,7 +1267,7 @@ function _pmDvReportParts(m, ctx) {
     const close = `<div class="close">
     <div class="sign">
       <div><b>DACS System</b><span>Prepared by, Finance Department</span></div>
-      <div><b>Client / Partner</b><span>Received by, sign and date</span></div>
+      <div><b>${ctx.branch ? 'Partner' : 'Client / Partner'}</b><span>Received by, sign and date</span></div>
     </div>
     <div class="foot">All amounts are in Philippine pesos.</div>
   </div>`;
@@ -1343,7 +1382,8 @@ window.pmOvPrintReport = function() {
     const peso  = n => '&#8369;' + Number(n || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
     const round = n => '&#8369;' + Math.round(Number(n) || 0).toLocaleString('en-PH');
 
-    const contractValue = Number(p.budget) || 0;
+    const branch = CompanyBranch.is(p);         // our own branch: its costs and nothing else
+    const contractValue = branch ? 0 : Number(p.budget) || 0;
     const paid = _pmOvPaid(reqs);
     // Total spend — same figure the on-screen KPI uses (directCostTotal already
     // folds in overhead, so this is every peso spent, counted once).
@@ -1351,7 +1391,7 @@ window.pmOvPrintReport = function() {
     const bd = _pmOvBreakdown(bills);
     const netCash = paid - directCost;
     // Same lifetime sharing figures as the on-screen cards (owner-role only).
-    const showShare = _pmCanSeeShare();
+    const showShare = _pmCanSeeShare() && !branch;
     const shareTx = showShare ? _pmShareTexts(_pmShareModel(p, bills, reqs, _pmOvShare), _pmOvShare) : null;
     const entries = (bd.laborCount || 0) + (bd.matCount || 0) + (bd.combinedCount || 0) + (bd.overheadCount || 0);
     const weeks = _pmOvWeekGroups().length;
@@ -1407,9 +1447,10 @@ window.pmOvPrintReport = function() {
 
     const w = window.open('', '_blank', 'width=900,height=1180');
     if (!w) { alert('Please allow pop-ups to print the report.'); return; }
+    const reportName = branch ? 'Branch Cost Report' : 'Project Financial Overview Report';
 
     w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">
-<title>Project Financial Overview Report — ${esc(projectLbl)}</title>
+<title>${reportName} — ${esc(projectLbl)}</title>
 <style>
   *{box-sizing:border-box;margin:0;padding:0;}
   body{background:#eceeec;color:#1f2420;font-family:Helvetica,Arial,sans-serif;-webkit-font-smoothing:antialiased;}
@@ -1438,25 +1479,25 @@ window.pmOvPrintReport = function() {
   </div>
 
   <div style="margin-top:20px;">
-    <div style="font:700 30px Helvetica,Arial,sans-serif;letter-spacing:-.01em;">Project Financial Overview Report</div>
-    <div style="font:400 14px Helvetica,Arial,sans-serif;color:#6b6d68;margin-top:8px;">${esc(projectLbl)} &middot; Cost-Plus Contract &bull; ${esc(_pmFeePct())}% Management Fee</div>
+    <div style="font:700 30px Helvetica,Arial,sans-serif;letter-spacing:-.01em;">${reportName}</div>
+    <div style="font:400 14px Helvetica,Arial,sans-serif;color:#6b6d68;margin-top:8px;">${esc(projectLbl)} &middot; ${branch ? 'Company branch' : `Cost-Plus Contract &bull; ${esc(_pmFeePct())}% Management Fee`}</div>
   </div>
 
-  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px;">
+  ${branch ? `<div style="margin-top:18px;">${kpi('Total Cost So Far', round(directCost), '#eef0f3', '#d6dde4', '#44525f', 'Everything recorded on this branch')}</div>` : `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:18px;">
     ${kpi('Paid', round(paid), '#eaf4ef', '#c6e6d5', '#1f2420', pctText(paid))}
     ${kpi('Total Cost', round(directCost), '#eef0f3', '#d6dde4', '#44525f', 'Direct ' + round(pureDirect) + ' + indirect ' + round(bd.overhead || 0))}
     ${kpi('Indirect Cost', round(bd.overhead || 0), '#f7f1ed', '#e6d7cd', '#7a5a48', 'Site running &amp; support costs')}
     ${kpi('Remaining Cash Receipt', (leftPos ? '' : '&minus;') + round(Math.abs(netCash)), '#fbf3e2', '#f0e2c5', leftCol, pctText(netCash))}
     ${showShare ? kpi('Warranty Reserve', shareTx.reserveValue, '#fbf2dc', '#ecd8a6', '#9a6c12', shareTx.reserveSub, true) : ''}
     ${showShare ? kpi(shareTx.balanceLabel, shareTx.balanceValue, '#eaf4ef', '#c6e6d5', shareTx.balanceColor, [shareTx.splitLine, shareTx.itemsNote, shareTx.caption].filter(Boolean).join(' · '), true) : ''}
-  </div>
+  </div>`}
   ${showShare && _pmOvShare && !_pmOvShare.error && (_pmOvShare.items || []).length ? `
   <div style="margin-top:14px;">
     <div style="font:700 12px 'IBM Plex Sans';color:#1f2420;margin-bottom:4px;">Personal items (come off one person's share only)</div>
     ${window.PMShareItems ? window.PMShareItems.panelHtml(_pmOvShare.items, false, { print: true }) : ''}
   </div>` : ''}
 
-  ${contractValue > 0 ? `
+  ${branch ? '' : contractValue > 0 ? `
   <div style="display:flex;align-items:center;gap:14px;margin-top:16px;">
     <div style="flex:1;height:22px;border-radius:6px;background:#eef0ec;display:flex;overflow:hidden;">
       <div style="width:${pctBudget(directCost).toFixed(1)}%;background:#157a52;"></div>
@@ -1483,7 +1524,7 @@ window.pmOvPrintReport = function() {
   </div>
 
   <div style="font:400 11.5px Helvetica,Arial,sans-serif;color:#8a8c86;margin-top:18px;">
-    This report summarizes the project&rsquo;s financial status based on available data for the selected period.
+    ${branch ? 'This report lists what this branch has cost so far.' : 'This report summarizes the project&rsquo;s financial status based on available data for the selected period.'}
     All amounts are in Philippine Peso (PHP).
   </div>
 
@@ -1497,13 +1538,13 @@ window.pmOvPrintReport = function() {
     </div>
     <div>
       <div style="height:38px;"></div>
-      <div style="border-top:1px solid #1f2420;padding-top:7px;font:700 13px Helvetica,Arial,sans-serif;">Client / Partner</div>
+      <div style="border-top:1px solid #1f2420;padding-top:7px;font:700 13px Helvetica,Arial,sans-serif;">${branch ? 'Partner' : 'Client / Partner'}</div>
       <div style="font:400 11.5px Helvetica,Arial,sans-serif;color:#8a8c86;margin-top:3px;">Received by &middot; sign and date</div>
     </div>
   </div>
 
   <div style="display:flex;justify-content:space-between;margin-top:12px;font:400 10.5px Helvetica,Arial,sans-serif;color:#a9aba5;">
-    <span>DAC&rsquo;s Building Design Services &middot; for the client and partner of this project</span>
+    <span>DAC&rsquo;s Building Design Services &middot; for the ${branch ? 'partner' : 'client and partner'} of this project</span>
     <span>Page 1 of 1</span>
   </div>
 
@@ -1746,6 +1787,7 @@ function _pmDvReportNow() {
         m: _pmDvModel(_pmOvFilterBills(mode), _pmDvFilter, _pmDvQuery),
         ctx: {
             project:    proj.projectName || proj.clientName || '',
+            branch:     CompanyBranch.is(proj),
             rangeLabel: _pmDvRangeLabel(mode),
             isAllTime:  mode === 'all',
             printed:    new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric' }),
@@ -1950,9 +1992,11 @@ async function _pmLoadProjectsList() {
         const partners = _pmPartnerProfiles(_pmProjects);
         // Each project's last work day (the grid's order and groups), one read.
         const lastWork = _pmLastWorkDays().then(days => { _pmLastBillDays = days; });
+        // What our own branches cost so far (js/company-branch.js), one read for all of them.
+        const branchSpent = _pmBranchSpent(_pmProjects).then(spent => { _pmBranchSpentBy = spent; });
         // The inbox counts, the partner accounts, the bill dates and each card's
         // progress are independent: run them side by side, never one after another.
-        await Promise.all([inboxCounts, lastWork, ..._pmProjects.map(p => _pmComputeProjectMetrics(p, partners))]);
+        await Promise.all([inboxCounts, lastWork, branchSpent, ..._pmProjects.map(p => _pmComputeProjectMetrics(p, partners))]);
         _pmRenderProjectCards(_pmProjects);
         _pmWatchInboxCounts();   // keep the "to encode" marks live from here on
     } catch(e) {
@@ -2180,6 +2224,42 @@ async function _pmLastWorkDays() {
     return days;
 }
 
+// What each company branch cost so far, by the shared cost rule (PMShare.directCost):
+// { projectId: pesos }. ONE read for all branches together, paged like the read above;
+// none at all without a branch, and none for staff, who are not shown the figure.
+// Never rejects: null means it could not be read, and the card says "Not available".
+let _pmBranchSpentBy = {};
+async function _pmBranchSpent(projects) {
+    const ids = CompanyBranch.branches(projects).map(p => p.id);
+    if (!ids.length || window.currentUserRole === 'staff') return {};
+    const bills = {};
+    ids.forEach(id => { bills[id] = []; });
+    const PAGE = 1000;
+    try {
+        for (let from = 0; ; from += PAGE) {
+            const { data, error } = await window.sbClient.from('weekly_bills')
+                .select('project_id, labor, materials, management_fee, grand_total, direct_cost_total')
+                .in('project_id', ids)
+                .order('id', { ascending: true })
+                .range(from, from + PAGE - 1);
+            if (error) throw new Error(error.message || 'read failed');
+            const rows = data || [];
+            rows.forEach(r => {
+                if (bills[r.project_id]) bills[r.project_id].push({
+                    labor: r.labor, materials: r.materials, managementFee: r.management_fee,
+                    grandTotal: r.grand_total, directCostTotal: r.direct_cost_total });
+            });
+            if (rows.length < PAGE) break;
+        }
+    } catch (e) {
+        console.warn('PM: branch costs read failed', e.message || e);
+        return null;
+    }
+    return Object.fromEntries(ids.map(id => [id, window.PMShare.directCost(bills[id])]));
+}
+// The mark on every screen that shows a branch.
+const _pmBranchTag = () => '<span class="pm-branch-tag">Company branch</span>';
+
 // Sort the projects into the three groups. Sets p._lastWork = { day, fromBills }
 // for the card line; changes nothing else.
 function _pmGroupProjects(projects, todayKey, lastBillDays) {
@@ -2211,6 +2291,7 @@ function _pmFilterDefs() {
         { key: 'active', label: 'Active' },
         { key: 'idle',   label: `No work in ${PM_IDLE_DAYS} days` },
         { key: 'done',   label: 'Completed' },
+        { key: 'branch', label: 'Branches' },     // whatever their status
         { key: 'all',    label: 'All' },
     ];
 }
@@ -2220,11 +2301,12 @@ function _pmSearchText(p) {
 function _pmGridQuery(view) {
     return String((view || _pmGridView).q || '').trim().toLowerCase();
 }
-function _pmCardShown(group, text, view) {
+function _pmCardShown(group, text, view, branch) {
     const v = view || _pmGridView;
     const q = _pmGridQuery(v);
     if (q) return String(text || '').includes(q);
-    return v.filter === 'all' || v.filter === group;
+    if (group === 'other') return false;   // in another year: only a search finds it
+    return v.filter === 'all' || (v.filter === 'branch' ? !!branch : v.filter === group);
 }
 function _pmGridResultText(n, view) {
     const v = view || _pmGridView;
@@ -2234,6 +2316,7 @@ function _pmGridResultText(n, view) {
     switch (v.filter) {
         case 'idle': return `Showing ${n} ${word} with no work in the last ${PM_IDLE_DAYS} days`;
         case 'done': return `Showing ${n} completed ${word} · most recently closed first`;
+        case 'branch': return `Showing ${n} company ${n === 1 ? 'branch' : 'branches'}`;
         case 'all':  return `Showing all ${n} ${word}`;
         default:     return `Showing ${n} active ${word} · most recent work first`;
     }
@@ -2253,7 +2336,7 @@ function _pmApplyGridView(grid) {
     const searching = !!_pmGridQuery(view);
     let n = 0;
     grid.querySelectorAll('[data-pm-card]').forEach(c => {
-        const show = _pmCardShown(c.getAttribute('data-pm-group'), c.getAttribute('data-pm-text') || '', view);
+        const show = _pmCardShown(c.getAttribute('data-pm-group'), c.getAttribute('data-pm-text') || '', view, c.getAttribute('data-pm-branch') === '1');
         c.hidden = !show;
         if (show) n++;
     });
@@ -2344,7 +2427,7 @@ function _pmNeedsALook(groups, todayKey) {
     };
     const rows = [];
     groups.active.forEach(p => {
-        if (!(Number(p.budget) > 0)) rows.push({ id: p.id, html: `<b>${_esc(name(p))}</b> has no budget yet.`, action: 'edit', label: 'Add budget' });
+        if (!(Number(p.budget) > 0) && !CompanyBranch.is(p)) rows.push({ id: p.id, html: `<b>${_esc(name(p))}</b> has no budget yet.`, action: 'edit', label: 'Add budget' });
     });
     groups.active.forEach(p => {
         const lw = p._lastWork || {};
@@ -2396,17 +2479,26 @@ function _pmToggleCardMenu(btn) {
     if (open && menu) { const first = menu.querySelector('button'); if (first) first.focus(); }
 }
 
-function _pmRenderProjectCards(projects) {
+function _pmYearStart(p) { return window.YearView.earliest(p.startDate, p.createdAt); }
+function _pmYearEnd(p) { return p.status === 'completed' || p.status === 'terminated' ? p.terminatedAt : null; }
+function _pmRenderProjectCards(allProjects) {
     const grid = document.getElementById('pm-cards-grid');
     if (!grid) return;
+    // The year switch (js/year-view.js): the counts and groups are of the year picked;
+    // the rest are drawn hidden so the search still looks through every year.
+    const yv = window.YearView;
+    const inYear = yv ? yv.split(allProjects, _pmYearStart, _pmYearEnd) : { shown: allProjects, hidden: [] };
+    const projects = inYear.shown;
     const todayEl = document.getElementById('pmProjectsToday');
     if (todayEl) todayEl.textContent = new Date().toLocaleDateString('en-PH', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-    if (!projects.length) {
+    if (!allProjects.length) {
         grid.innerHTML = '<div class="pmg-empty"><p class="pmg-empty-title">No projects yet</p><p class="pmg-empty-sub">Press <strong>New project</strong> above to add your first one.</p></div>';
         return;
     }
     const todayKey = _pmDayKey(Date.now());
     const groups = _pmGroupProjects(projects, todayKey, _pmLastBillDays);
+    const branchCount = CompanyBranch.branches(projects).length;
+    if (_pmGridView.filter === 'branch' && !branchCount) _pmGridView = { ..._pmGridView, filter: 'active' };   // its button is gone
     const view = _pmGridView;
     const staff = window.currentUserRole === 'staff';
     // Render uses data-pm-id on the card + data-pm-action on each button.
@@ -2417,7 +2509,7 @@ function _pmRenderProjectCards(projects) {
     // delegated handler below (attached once via _handlerAttached flag).
     // A closed-out project's card is dimmed so a finished job reads as finished.
     let shownCount = 0;
-    const card = (p, group) => {
+    const card = (p, group, otherYear) => {
         const m      = p._m || { progressPct: 0 };
         const pct    = Math.max(0, Math.min(100, Number(m.progressPct) || 0));
         const budget = Number(p.budget) || 0;
@@ -2426,7 +2518,9 @@ function _pmRenderProjectCards(projects) {
         const lw     = p._lastWork || {};
         const tip    = closed ? '' : lw.fromBills ? `Latest daily bill: ${_pmDayShort(lw.day)}` : lw.day ? 'No daily bills yet: counted from the day the project was added' : '';
         const text   = _pmSearchText(p);
-        const shown  = _pmCardShown(group, text, view);
+        const branch = CompanyBranch.is(p);
+        const shown  = _pmCardShown(otherYear ? 'other' : group, text, view, branch);
+        const from   = yv ? yv.fromTag(_pmYearStart(p)) : '';
         if (shown) shownCount++;
         const title  = p.projectName || p.clientName || 'Unnamed project';
         const signed = p._partner || p._partnerProfile;
@@ -2439,17 +2533,20 @@ function _pmRenderProjectCards(projects) {
         } else {
             agree = `<span class="pmg-agree-wait" title="The partner has not signed the Partnership Agreement yet">${_PMG_ICON.clock}Agreement not signed yet</span>`;
         }
-        const budgetHtml = budget > 0
+        const spent = branch ? (_pmBranchSpentBy || {})[p.id] : null;
+        const budgetHtml = branch
+            ? (spent == null ? '<span class="pmg-budget-none">Not available</span>' : `<span class="pmg-budget-value num">${_esc(_pmPesoWhole(spent))}</span>`)
+            : budget > 0
             ? `<span class="pmg-budget-value num">${_esc(_pmPesoWhole(budget))}</span>`
             : closed ? '<span class="pmg-budget-none">Not set</span>'
                      : '<button type="button" class="pmg-link" data-pm-action="edit">+ Add budget</button>';
-        return `<article class="pmg-card${closed ? ' pmg-card--closed' : ''}" data-pm-id="${_esc(p.id)}" data-pm-card data-pm-group="${group}" data-pm-text="${_esc(text)}"${shown ? '' : ' hidden'}>
+        return `<article class="pmg-card${closed ? ' pmg-card--closed' : ''}" data-pm-id="${_esc(p.id)}" data-pm-card data-pm-group="${otherYear ? 'other' : group}" data-pm-text="${_esc(text)}"${branch ? ' data-pm-branch="1"' : ''}${shown ? '' : ' hidden'}>
           <div class="pmg-card-head">
             <div class="pmg-avatar" aria-hidden="true">${_esc(_pmInitials(p.clientName || title))}</div>
             <div class="pmg-names">
               <h3 class="pmg-title">${_esc(title)}</h3>
               ${p.address ? `<p class="pmg-meta">${_PMG_ICON.pin}<span>${_esc(p.address)}</span></p>` : ''}
-              ${p.projectName ? `<p class="pmg-meta">${_PMG_ICON.user}<span>${_esc(p.clientName || 'Unnamed client')}</span></p>` : ''}
+              ${p.projectName ? `<p class="pmg-meta">${_PMG_ICON.user}<span>${_esc(p.clientName || (branch ? 'Unnamed' : 'Unnamed client'))}</span></p>` : ''}
             </div>
             <div class="pmg-menu-wrap">
               <button type="button" class="pmg-more" data-pm-action="menu" aria-expanded="false" aria-label="More options for ${_esc(title)}">${_PMG_ICON.dots}</button>
@@ -2461,15 +2558,16 @@ function _pmRenderProjectCards(projects) {
             </div>
           </div>
           <div class="pmg-status-row">
-            <span class="pmg-pill pmg-pill--${st.tone}"${tip ? ` title="${_esc(tip)}"` : ''}><span class="pmg-dot" aria-hidden="true"></span>${_esc(st.text)}</span>
+            <span class="pmg-pill pmg-pill--${st.tone}"${tip ? ` title="${_esc(tip)}"` : ''}><span class="pmg-dot" aria-hidden="true"></span>${_esc(st.text)}</span>${branch ? '\n            ' + _pmBranchTag() : ''}
+            ${from ? `<span class="pmg-pill pmg-pill--gray">${_esc(from)}</span>` : ''}
             ${_pmInboxBadgeHtml(p._inboxPending)}
           </div>
-          <div class="pmg-budget"><span class="pmg-budget-label">Project budget</span>${budgetHtml}</div>
+          ${branch && staff ? '' : `<div class="pmg-budget"><span class="pmg-budget-label">${branch ? 'Spent so far' : 'Project budget'}</span>${budgetHtml}</div>`}
           <div class="pmg-progress">
             <div class="pmg-progress-top"><span>Progress</span><strong>${pct}% done</strong></div>
             <div class="pmg-bar" role="progressbar" aria-label="Progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><div class="pmg-bar-fill" style="width:${pct}%"></div></div>
           </div>
-          <div class="pmg-agree">${agree}</div>
+          <div class="pmg-agree">${branch ? '' : agree}</div>
           <button type="button" class="pmg-open" data-pm-action="open">Open project${_PMG_ICON.arrow}</button>
         </article>`;
     };
@@ -2478,14 +2576,15 @@ function _pmRenderProjectCards(projects) {
     const active  = groups.active;
     const monday  = _pmWeekMonday(todayKey);
     const week    = active.filter(p => p._lastWork && p._lastWork.fromBills && p._lastWork.day >= monday).length;
-    const budgets = active.filter(p => Number(p.budget) > 0);
+    const billed  = CompanyBranch.clientJobs(active);          // our own branches have no budget
+    const budgets = billed.filter(p => Number(p.budget) > 0);
     const total   = budgets.reduce((s, p) => s + Number(p.budget), 0);
     const looks   = _pmNeedsALook(groups, todayKey);
     const stat = (label, value, note, cls) => `<div class="pmg-stat${cls ? ' ' + cls : ''}"><span class="pmg-stat-label">${label}</span><span class="pmg-stat-value num">${value}</span><span class="pmg-stat-note">${note}</span></div>`;
     const summary = `<div class="pmg-stats">
         ${stat('Active projects', active.length, `Had work in the last ${PM_IDLE_DAYS} days`)}
         ${stat('Worked on this week', week, `Since Monday, ${_esc(_pmDayShort(monday))}`)}
-        ${staff ? '' : stat('Budget of active projects', _esc(_pmPesoWhole(total)), `${budgets.length} of ${active.length} have a budget set`)}
+        ${staff ? '' : stat('Budget of active projects', _esc(_pmPesoWhole(total)), `${budgets.length} of ${billed.length} have a budget set`)}
         ${looks.length ? stat('Need a look', looks.length, 'Open the list below', 'pmg-stat--warn') : stat('Need a look', 0, 'All clear')}
       </div>`;
 
@@ -2497,15 +2596,17 @@ function _pmRenderProjectCards(projects) {
       </details>`;
 
     // Cards: Active (newest work first), then Not active, then Completed.
+    const others = _pmGroupProjects(inYear.hidden, todayKey, _pmLastBillDays);
     const cards = groups.active.map(p => card(p, 'active'))
-        .concat(groups.idle.map(p => card(p, 'idle')), groups.done.map(p => card(p, 'done'))).join('');
+        .concat(groups.idle.map(p => card(p, 'idle')), groups.done.map(p => card(p, 'done')),
+                ...['active', 'idle', 'done'].map(g => others[g].map(p => card(p, g, true)))).join('');
 
-    // Filter buttons — only when something is not Active; a group with nothing
-    // in it gets no button.
-    const counts    = { active: groups.active.length, idle: groups.idle.length, done: groups.done.length, all: projects.length };
+    // Filter buttons — only when something is not Active or is our own branch; a
+    // group with nothing in it gets no button.
+    const counts    = { active: groups.active.length, idle: groups.idle.length, done: groups.done.length, branch: branchCount, all: projects.length };
     const searching = !!_pmGridQuery(view);
     const waiting   = list => list.reduce((s, p) => s + (Number(p._inboxPending) || 0), 0);
-    const filters = (counts.idle + counts.done) === 0 ? '' : `<div class="pmg-filters" role="group" aria-label="Which projects to show">${
+    const filters = (counts.idle + counts.done + counts.branch) === 0 ? '' : `<div class="pmg-filters" role="group" aria-label="Which projects to show">${
         _pmFilterDefs().filter(f => f.key === 'active' || f.key === 'all' || counts[f.key] > 0).map(f => {
             const on = !searching && view.filter === f.key;
             const mark = (f.key === 'idle' || f.key === 'done') ? _pmFilterInboxHtml(f.key, waiting(groups[f.key])) : '';
@@ -2523,7 +2624,7 @@ function _pmRenderProjectCards(projects) {
              <p class="pmg-empty-title" data-pm-empty-title>${_esc(e.title)}</p>
              <p class="pmg-empty-sub" data-pm-empty-sub>${_esc(e.sub)}</p>
              <button type="button" class="pmg-btn" data-pm-clear-search${e.clear ? '' : ' hidden'}>Clear search</button>
-           </div>`;
+           </div>${yv ? yv.note(inYear, 'project', 'projects') : ''}`;
 
     if (!grid._handlerAttached) {
         grid._handlerAttached = true;
@@ -2589,7 +2690,7 @@ function _pmRenderProjectCards(projects) {
 // of per-project draft state only has to be reset here.
 function _pmResetWeekDraft() {
     _pmWeekDate = null; _pmWeekBills = []; _pmWeekEntries = []; _pmWeekEditingId = null; _pmWeekCat = 'labor'; _pmWeekStagedReceipts = []; _pmWeekEditEntryId = null; _pmWeekViewFilter = 'all'; _pmWeekViewDay = null;
-    _pmWeekLoadedSig = null;
+    _pmWeekLoadedSig = null; _pmWeekRemoved = null;
 }
 
 window.pmOpenProject = function(p) {
@@ -2722,6 +2823,7 @@ function _pmSwitchRender() {
         const sub = [p.projectName, p.address].map(s => String(s || '').trim()).filter(Boolean).join(' · ');
         return `<button type="button" class="pm-ws-switch-item${cur ? ' is-current' : ''}" role="option" aria-selected="${cur}" data-id="${_esc(p.id)}">` +
             `<span class="pm-ws-switch-text"><span class="pm-ws-switch-name">${_esc(p.clientName || p.projectName || 'Untitled project')}</span>` +
+            (CompanyBranch.is(p) ? _pmBranchTag() : '') +
             (sub ? `<span class="pm-ws-switch-sub">${_esc(sub)}</span>` : '') + '</span>' +
             (cur ? '<i data-lucide="check" class="pm-ws-switch-check"></i>' : '') +
             '</button>';
@@ -2756,6 +2858,7 @@ window.pmWsSwitchTo = function(id) {
     const next = (_pmProjects || []).find(p => p.id === id);
     if (!next) return;
     if (_pmActiveProject && next.id === _pmActiveProject.id) { _pmSwitchClose(true); return; }
+    if (_pmWeekSaving) { _pmToast(_pmWeekW().waitSaving, true); return; }
     if (_pmWeekHasUnsaved()) {
         const name = next.clientName || next.projectName || 'the other project';
         const ok = confirm(`This project has Daily Expenses entries for ${_pmFriLabel(_pmWeekDate)} that are not saved yet.\n\n` +
@@ -2765,18 +2868,14 @@ window.pmWsSwitchTo = function(id) {
     _pmSwitchClose(false);
     // Stay on the open tab (the data sub-page belongs to Overview).
     const activeTab = document.querySelector('.pm-ws-tab.active');
-    const tab = activeTab ? activeTab.id.replace('pm-ws-tab-', '') : 'overview';
+    const tab = _pmWsTabFor(activeTab ? activeTab.id.replace('pm-ws-tab-', '') : 'overview', next);
     const keepDay = _pmWeekDate;
     pmWeekCancelEdit();                       // clears a half-typed line and its receipt
-    const mc = document.getElementById('pm-week-matcat'); if (mc) mc.value = '';
     _pmActiveProject = next;
     localStorage.setItem('pm_selected_project', next.id);
     _pmResetWeekDraft();
     _pmWeekDate = keepDay;                    // same day on the next project
-    document.querySelectorAll('.pm-ws-tab, .pm-mnav-item').forEach(t =>
-        t.classList.toggle('active', t.id === 'pm-ws-tab-' + tab || t.id === 'pm-mnav-' + tab));
-    document.querySelectorAll('.pm-ws-panel').forEach(pn =>
-        pn.classList.toggle('active', pn.id === 'ws-panel-' + tab));
+    _pmWsShowTab(tab);
     switchView('pmWorkspace');                // same path as opening it from the grid
 };
 
@@ -2787,7 +2886,9 @@ let _pmWeekLoadedFor = null;     // project whose saved bills loaded OK; null = 
 function _pmWeekSig(entries) {
     return JSON.stringify((entries || []).map(e => [
         e.type, e.details || '', Number(e.amount) || 0, Number(e.days) || 0, Number(e.qty) || 0,
-        e.unit || '', e.category || '', e.contractId || '', (e.receipts || []).length,
+        e.unit || '', e.category || '', e.contractId || '',
+        // WHICH photos, not how many: a photo swapped for another one is a change.
+        (e.receipts || []).map(r => (typeof r === 'string' ? r : r.url) || 'new'),
     ]));
 }
 function _pmWeekHasTypedLine() {
@@ -2802,6 +2903,48 @@ function _pmWeekHasUnsaved() {
     if (!panel || !panel.classList.contains('active')) return false;
     if (_pmWeekHasTypedLine()) return true;
     return _pmWeekLoadedSig !== null && _pmWeekSig(_pmWeekEntries) !== _pmWeekLoadedSig;
+}
+
+// Costs on the open day's bill that the client has not got (a line loaded back
+// into the form counts: what was changed there is not on the bill yet).
+function _pmWeekLinesUnsent() {
+    return !!_pmWeekEditEntryId || (_pmWeekLoadedSig !== null && _pmWeekSig(_pmWeekEntries) !== _pmWeekLoadedSig);
+}
+// Asked by the day arrows and the project's tabs: both reload the day, which
+// drops costs that were never sent. True = go ahead.
+function _pmWeekLeaveOk() {
+    const panel = document.getElementById('ws-panel-week');
+    if (!panel || !panel.classList.contains('active')) return true;
+    if (_pmWeekSaving) { _pmToast(_pmWeekW().waitSaving, true); return false; }
+    if (!_pmWeekLinesUnsent()) return true;
+    return confirm(_pmWeekW().leave(_pmFriLabel(_pmWeekDate)));
+}
+let _pmWeekSaving = false;       // a bill is on its way: nothing on it may move
+let _pmWeekLoadFailed = false;   // the saved bills could not be read
+let _pmWeekRemoved = null;       // { entry, at } — the cost the Undo bar can put back
+// draft = no bill saved for this day · changed = saved, but the client has another
+// version · total = same costs, but the client's total is another one (the fee was
+// changed since) · sent = the client has exactly this.
+function _pmWeekBillState() {
+    if (!_pmActiveProject) return 'none';
+    if (_pmWeekLoadFailed) return 'failed';
+    if (_pmWeekLoadedFor !== _pmActiveProject.id) return 'loading';
+    const bill = _pmWeekEditingId ? _pmWeekBills.find(b => b.id === _pmWeekEditingId) : null;
+    if (!bill) return 'draft';
+    if (_pmWeekSig(_pmWeekEntries) !== _pmWeekLoadedSig) return 'changed';
+    // A branch has no fee: a day still carrying one from before the switch is simply saved.
+    if (CompanyBranch.is(_pmActiveProject)) return 'sent';
+    return Math.abs(_pmWeekTotals().grand - (Number(bill.grandTotal) || 0)) < 0.5 ? 'sent' : 'total';
+}
+// Says why the bill can't be changed right now. False = it can.
+function _pmWeekMustWait() {
+    const st = _pmWeekBillState(), w = _pmWeekW();
+    const why = _pmWeekSaving ? w.waitSaving
+        : st === 'none' ? 'Open a project first.'
+        : st === 'loading' ? w.waitLoading
+        : st === 'failed' ? w.waitFailed : '';
+    if (why) _pmToast(why, true);
+    return !!why;
 }
 
 // ── Terms & Conditions PDF (per-project) ─────────────────────────
@@ -2944,6 +3087,40 @@ async function _pmShareOpenForm(projectId) {
     }
 }
 
+// ── Company branch (0152): the switch at the top of the project form ──
+// Owner accounts only, and only while the job is open; the database refuses
+// anything else (cproj_branch_guard). The form only HIDES the billing boxes, so
+// switching back off shows what is on file.
+let _pmFormBranch = { saved: false, closed: false, statusWas: '' };
+
+function _pmFormIsBranch() {
+    const box = document.getElementById('pmProjectIsBranch');
+    if (window.currentUserRole !== 'owner' || !box || _pmFormBranch.closed) return _pmFormBranch.saved;
+    return !!box.checked;
+}
+function _pmFormShowBranch(on) {
+    const modal = document.getElementById('pmProjectModal');
+    if (modal) modal.classList.toggle('is-branch', !!on);
+    _pmSet('pmProjectNameLabel', on ? 'Branch owner' : 'Client Name');
+    // Nobody signs an agreement for our own branch.
+    const pending = document.getElementById('pmProjectStatusPending');
+    if (pending) { pending.hidden = !!on; pending.disabled = !!on; }
+    const status = document.getElementById('pmProjectStatus');
+    if (on && status.value === 'pending_agreement') { _pmFormBranch.statusWas = status.value; status.value = 'active'; }
+    else if (!on && _pmFormBranch.statusWas) { status.value = _pmFormBranch.statusWas; _pmFormBranch.statusWas = ''; }
+}
+function _pmFormOpenBranch(p) {
+    _pmFormBranch = { saved: CompanyBranch.is(p), closed: !!p && (p.status === 'completed' || p.status === 'terminated'), statusWas: '' };
+    const row = document.getElementById('pmBranchRow');
+    if (row && window.currentUserRole !== 'owner') row.remove();
+    const box = document.getElementById('pmProjectIsBranch');
+    if (box) { box.checked = _pmFormBranch.saved; box.disabled = _pmFormBranch.closed; }
+    const locked = document.getElementById('pmBranchLocked');
+    if (locked) locked.hidden = !_pmFormBranch.closed;
+    _pmFormShowBranch(_pmFormBranch.saved);
+}
+window.pmFormBranchChanged = function() { _pmFormShowBranch(_pmFormIsBranch()); };
+
 window.pmOpenProjectModal = function() {
     document.getElementById('pmProjectModalTitle').textContent = 'Add Construction Project';
     document.getElementById('pmProjectId').value        = '';
@@ -2963,6 +3140,7 @@ window.pmOpenProjectModal = function() {
     document.getElementById('pmProjectEndDate').value    = '';
     document.getElementById('pmProjectFeePct').value     = '15';
     ['err-pmProjectClientName','err-pmProjectName'].forEach(_pmClearErr);
+    _pmFormOpenBranch(null);
     _pmShareOpenForm(null);
     _pmInputtedBy('pmProjectModalTitle', null);   // 0147
     document.getElementById('pmProjectModal').style.display = 'flex';
@@ -2990,6 +3168,7 @@ window.pmEditProject = function(p) {
     const _tpiE = document.getElementById('pmProjectTermsPdfInput'); if (_tpiE) _tpiE.value = '';
     _pmRenderTermsPdfState();
     ['err-pmProjectClientName','err-pmProjectName'].forEach(_pmClearErr);
+    _pmFormOpenBranch(p);
     _pmShareOpenForm(p.id);
     _pmInputtedBy('pmProjectModalTitle', p);   // 0147
     document.getElementById('pmProjectModal').style.display = 'flex';
@@ -3009,6 +3188,19 @@ async function _pmShareSaveAfter(projectId, shareReq) {
         return 'Project saved; sharing not saved — still ' + P.fmtPct(100 - shareReq.before) + '/' + P.fmtPct(shareReq.before)
              + '. ' + P.errorText(e.message);
     }
+}
+
+// Turning the switch on for a job with payments on file: they stay, but stop being
+// counted, so say how much first. Payments that cannot be read stop the save.
+async function _pmBranchPaymentsOk(projectId) {
+    let paid;
+    try {
+        const snap = await db.collection('paymentRequests').where('constructionProjectId', '==', projectId).get();
+        paid = window.PMShare.paid(snap.docs.map(d => d.data()));
+    } catch (e) {
+        throw new Error('Could not check this project’s payments. Nothing was saved. Please try again.');
+    }
+    return !(paid > 0) || confirm(`This project has ${_pmPesoWhole(paid)} of payments on record. They stay on file but will not be counted while this is a company branch.`);
 }
 
 window.pmSaveProject = async function() {
@@ -3031,15 +3223,18 @@ window.pmSaveProject = async function() {
     if (managementFeePct > 100) managementFeePct = 100;
     const partnerTermsEl = document.getElementById('pmProjectPartnerTerms');
     const partnerTerms   = partnerTermsEl ? partnerTermsEl.value.trim() : '';
+    const isBranch   = _pmFormIsBranch();
+    const branchChanged = isBranch !== _pmFormBranch.saved;
+    if (isBranch) managementFeePct = 0;            // no client, so no fee
 
     let valid = true;
-    if (!clientName)  { _pmShowErr('err-pmProjectClientName','Client name is required.'); valid = false; }
+    if (!clientName)  { _pmShowErr('err-pmProjectClientName', isBranch ? 'Branch owner is required.' : 'Client name is required.'); valid = false; }
     if (!projectName) { _pmShowErr('err-pmProjectName','Project name is required.');      valid = false; }
     // Sharing split — validated BEFORE anything is saved, saved AFTER the
     // project (it needs the id). Never part of `data`: the split lives in its
     // own private table, and changing it never re-bills (spec §6.1).
     let shareReq = null;
-    if (_pmShareForm && _pmShareForm.canEdit) {
+    if (!isBranch && _pmShareForm && _pmShareForm.canEdit) {
         _pmClearErr('err-pmSharePct');
         const ro = window.PMShare.parsePct(document.getElementById('pmShareOwnerPct').value);
         const r = window.PMShare.parsePct(document.getElementById('pmSharePartnerPct').value);
@@ -3060,7 +3255,18 @@ window.pmSaveProject = async function() {
     const data = { clientName, projectName, clientEmail, partnerEmail, folderId, status, startDate, address, budget, plannedEndDate, managementFeePct,
                    partnerTerms,
                    updatedAt: firebase.firestore.FieldValue.serverTimestamp() };
+    // The switch goes out only when it was changed, and only from an owner account
+    // (_pmFormIsBranch), so any other save of a job is never refused because of it.
+    if (branchChanged) data.isBranch = isBranch;
 
+    if (isBranch) {
+        if (data.status === 'pending_agreement') data.status = 'active';
+        // The hidden boxes: what is on file stays on file. A new branch starts without them,
+        // whatever was typed before the switch was turned on.
+        if (projectId) { delete data.budget; delete data.clientEmail; delete data.partnerTerms; }
+        else { data.budget = 0; data.clientEmail = ''; data.partnerTerms = ''; }
+        _pmTermsPdfFile = null;
+    } else
     // Terms PDF: if the admin removed it (no new file + no kept url), clear the
     // fields; otherwise keep the existing url (a newly-picked file is uploaded
     // after we know the project id, then written below).
@@ -3080,6 +3286,7 @@ window.pmSaveProject = async function() {
     const btn = document.querySelector('#pmProjectModal .pm-btn-primary');
     btn.disabled = true; btn.textContent = 'Saving…';
     try {
+        if (projectId && isBranch && branchChanged && !(await _pmBranchPaymentsOk(projectId))) return;
         if (projectId) {
             await db.collection('constructionProjects').doc(projectId).update(data);
             // A newly-picked Terms PDF is uploaded now that we have the project id.
@@ -3090,7 +3297,10 @@ window.pmSaveProject = async function() {
                     .update({ partnerTermsPdfUrl: up.url, partnerTermsPdfName: up.name });
             }
             // Keep the active-project copy in sync so This Week uses the new rate.
-            if (_pmActiveProject && _pmActiveProject.id === projectId) _pmActiveProject.managementFeePct = managementFeePct;
+            if (_pmActiveProject && _pmActiveProject.id === projectId) {
+                _pmActiveProject.managementFeePct = managementFeePct;
+                _pmActiveProject.isBranch = isBranch;
+            }
             let reBilled = 0;
             if (feeChanged) {
                 try { reBilled = await _pmRecomputeUnpaidBills(projectId, managementFeePct); }
@@ -3098,6 +3308,7 @@ window.pmSaveProject = async function() {
             }
             const shareMsg = await _pmShareSaveAfter(projectId, shareReq);
             if (shareMsg) _pmToast(shareMsg, true);
+            else if (isBranch && branchChanged) _pmToast('Saved as a company branch');
             else if (feeChanged && reBilled > 0) _pmToast(`Fee set to ${managementFeePct}% · re-billed ${reBilled} unpaid week${reBilled > 1 ? 's' : ''}`);
             else _pmToast('Project saved');
             if (_pmActiveProject && _pmActiveProject.id === projectId && document.getElementById('pm-ov-root')
@@ -3119,7 +3330,7 @@ window.pmSaveProject = async function() {
         pmCloseModal('pmProjectModal');
         _pmLoadProjectsList();
     } catch(e) {
-        _pmToast('Save failed: ' + (window.PMShare ? window.PMShare.errorText(e.message) : e.message), true);
+        _pmToast('Save failed: ' + (CompanyBranch.refusal(e.message) || (window.PMShare ? window.PMShare.errorText(e.message) : e.message)), true);
     } finally {
         btn.disabled = false;
         btn.innerHTML = '<i data-lucide="save" style="width:14px;height:14px;"></i> Save Project';
@@ -3408,6 +3619,7 @@ const PM_FEE_PCT = 15;   // management fee — default; editable per project
 
 // Active project's management fee %, falling back to the 15% default.
 function _pmFeePct() {
+    if (CompanyBranch.is(_pmActiveProject)) return 0;   // our own branch: never a fee
     const v = _pmActiveProject && _pmActiveProject.managementFeePct;
     return (v == null || v === '' || isNaN(v)) ? PM_FEE_PCT : Number(v);
 }
@@ -3440,7 +3652,112 @@ function _pmShiftDateStr(dateStr, days) {
     return _pmDateStr(d);
 }
 
+// ── The words of this page ──────────────────────────────────────────
+// A client job makes a bill and sends it to the client. Our own branch
+// (js/company-branch.js) only saves the day's costs: same table, same fields,
+// same status, other words. `page` = the fixed words of admin.html, by id.
+const _PMW_TIP = (add, last) => `1) Pick the day with the arrows.
+2) Choose what you paid for: Labor, Materials, Out Source or Overhead.
+3) Answer the questions, and add a photo of the receipt if you have one.
+4) ${add}
+5) ${last}`;
+const _PMW_WORDS = {
+    client: {
+        page: {
+            'pmd-page-sub': 'Write down what you paid today, then send the bill to the client.',
+            'pmd-bar-label': 'Bill so far:', 'pmd-bar-link': 'See bill',
+            'pmd-bill-word': 'Bill for', 'pmd-pays-label': 'Client pays',
+            'pmd-past-title': 'Past bills', 'pmd-past-help': 'See what you sent on other days', 'pmd-month-label': 'Sent this month',
+            'pmd-soa-in-labor': 'in all bills', 'pmd-soa-in-materials': 'in all bills', 'pmd-soa-in-both': 'in all bills',
+            'pmd-add-text': 'Add to the bill',
+        },
+        tip: _PMW_TIP("Press 'Add to the bill'. The cost shows on the bill and the total updates by itself.",
+            "When every cost of the day is on the bill, press 'Send bill to client'."),
+        addAmount: a => `Add ${a} to the bill`,
+        added: name => name + ' is on the bill',
+        empty: 'Nothing on this bill yet. Each cost you add shows here.',
+        count: n => n + ' bill' + (n === 1 ? '' : 's'), noPast: 'No bills sent yet.',
+        // [mark, button, note]; `was` = the total saved now
+        state: {
+            none:    () => ['No project', 'Send bill to client', ''],
+            loading: () => ['Loading…', 'Send bill to client', ''],
+            failed:  () => ['Not loaded', 'Send bill to client', 'The saved bills did not load.'],
+            draft:   (was, any) => ['Not sent yet', any ? 'Send bill to client' : 'Send a bill with no costs', 'The client sees this bill only after you send it.'],
+            changed: was => ['Change not sent', 'Send the change to client', 'The client still sees the old bill, ' + was + ', until you send this.'],
+            total:   was => ['Different total', 'Send the new total', 'The client’s bill is ' + was + ', from when the fee was different. Send this only if the client should pay the new total.'],
+            sent:    () => ['Sent to client', 'Sent', 'The client can see this bill now. You can still change it and send it again.'],
+        },
+        saving: 'Sending…', savingPhotos: 'Sending photos…',
+        waitSaving: 'The bill is still being sent. Please wait a moment.',
+        waitLoading: 'The bills are still loading. Please wait a moment.',
+        waitFailed: 'The saved bills did not load. Press "Try again" first.',
+        leave: day => `Some costs for ${day} are not sent yet.\n\nLeave anyway? They will be lost.`,
+        typing: 'The cost you are typing is not on the bill yet.\n\nLeave it out and change this one?',
+        notLoaded: 'The saved bills have not loaded yet. Please refresh the page and try again.',
+        typedOnly: 'You typed a cost that is not on the bill yet. Press "Add to the bill" first, or clear it to send a bill with no costs.',
+        typedToo: 'The cost in the form is not on the bill yet.\n\nSend the bill without it?',
+        saved: 'Bill sent to client', changeSaved: 'Change sent to client', savedBut: 'Bill sent', notSaved: 'The bill was not sent: ',
+        pastTitle: 'Bill for', pastHelp: 'Already sent. To change it, press Back, then go to this day with the arrows.', pastPrint: 'Print this bill',
+        daily: 'Daily bill',
+        soa: { title: 'Statement of Account', of: kind => kind + ' Statement of Account', code: 'SOA', who: 'Client', all: 'All bills', across: 'across all daily bills' },
+    },
+    branch: {
+        page: {
+            'pmd-page-sub': "Write down what you paid today, then save the day's costs.",
+            'pmd-bar-label': 'Total so far:', 'pmd-bar-link': 'See the day',
+            'pmd-bill-word': 'Costs for', 'pmd-pays-label': 'Total for the day',
+            'pmd-past-title': 'Past days', 'pmd-past-help': 'See what you saved on other days', 'pmd-month-label': 'Saved this month',
+            'pmd-soa-in-labor': 'in all days', 'pmd-soa-in-materials': 'in all days', 'pmd-soa-in-both': 'in all days',
+            'pmd-add-text': 'Add to the day',
+        },
+        tip: _PMW_TIP("Press 'Add to the day'. The cost shows in the list and the total updates by itself.",
+            "When every cost of the day is in the list, press 'Save the day's costs'."),
+        addAmount: a => `Add ${a} to the day`,
+        added: name => name + ' is added',
+        empty: 'No costs on this day yet. Each cost you add shows here.',
+        count: n => n + ' day' + (n === 1 ? '' : 's'), noPast: 'No days saved yet.',
+        state: {
+            none:    () => ['No project', "Save the day's costs", ''],
+            loading: () => ['Loading…', "Save the day's costs", ''],
+            failed:  () => ['Not loaded', "Save the day's costs", 'The saved days did not load.'],
+            draft:   (was, any) => any ? ['Not saved yet', "Save the day's costs", 'These costs are not saved yet.']
+                                       : ['Not saved yet', 'Save a day with no costs', 'Nothing is saved for this day yet.'],
+            changed: was => ['Change not saved', 'Save the change', 'The saved total is still ' + was + ' until you save this.'],
+            sent:    () => ['Saved', 'Saved', 'These costs are saved. You can still change them and save again.'],
+        },
+        saving: 'Saving…', savingPhotos: 'Saving photos…',
+        waitSaving: 'The day is still being saved. Please wait a moment.',
+        waitLoading: 'The saved days are still loading. Please wait a moment.',
+        waitFailed: 'The saved days did not load. Press "Try again" first.',
+        leave: day => `Some costs for ${day} are not saved yet.\n\nLeave anyway? They will be lost.`,
+        typing: 'The cost you are typing is not added yet.\n\nLeave it out and change this one?',
+        notLoaded: 'The saved days have not loaded yet. Please refresh the page and try again.',
+        typedOnly: 'You typed a cost that is not added yet. Press "Add to the day" first, or clear it to save a day with no costs.',
+        typedToo: 'The cost in the form is not added yet.\n\nSave the day without it?',
+        saved: 'Costs saved', changeSaved: 'Change saved', savedBut: 'Costs saved', notSaved: 'The costs were not saved: ',
+        pastTitle: 'Costs for', pastHelp: 'Already saved. To change it, press Back, then go to this day with the arrows.', pastPrint: 'Print this day',
+        daily: 'Costs of',
+        soa: { title: 'Cost statement', of: kind => kind + ' cost statement', code: 'COST', who: 'Branch owner', all: 'All days', across: 'across all days' },
+    },
+};
+function _pmWeekWords(p) { return _PMW_WORDS[CompanyBranch.is(p) ? 'branch' : 'client']; }
+const _pmWeekW = () => _pmWeekWords(_pmActiveProject);
+
+// Put the open project's words on the page. Runs whenever the tab loads a project.
+function _pmWeekPageWords() {
+    const w = _pmWeekW();
+    Object.keys(w.page).forEach(id => _pmSet(id, w.page[id]));
+    const tip = document.getElementById('pmd-help-tip');
+    if (tip) tip.setAttribute('data-tip', w.tip);
+}
+// What a saved day adds up to: the client's bill, or for a branch its costs (a day
+// marked paid before the switch keeps its old fee on file; the fee is never shown).
+function _pmWeekDayTotal(bill) {
+    return CompanyBranch.is(_pmActiveProject) ? window.PMShare.directCost([bill]) : Number(bill.grandTotal) || 0;
+}
+
 async function _pmLoadWeekBuilder() {
+    _pmWeekPageWords();
     _pmStatementShow(false);   // re-entering the tab always shows the builder, not a stale statement
     if (!_pmActiveProject) {
         _pmWeekBills = []; _pmWeekEntries = []; _pmWeekEditingId = null;
@@ -3454,19 +3771,23 @@ async function _pmLoadWeekBuilder() {
     }
     _pmWeekViewDay = null;            // always land on the editable builder
     const loadingFor = _pmActiveProject.id;
-    _pmWeekLoadedFor = null;
+    _pmWeekLoadedFor = null; _pmWeekLoadFailed = false;
     if (!_pmWeekDate) _pmWeekDate = _pmToday();
+    _pmWeekSyncBill();                // "Loading…" until the saved bills are here
     try {
         const snap = await db.collection('constructionProjects')
             .doc(_pmActiveProject.id)
             .collection('weeklyBills')
             .orderBy('weekEndingDate', 'desc')
             .get();
+        // Another project was opened while this answer was on its way.
+        if (!_pmActiveProject || _pmActiveProject.id !== loadingFor) return;
         _pmWeekBills = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         _pmWeekLoadedFor = loadingFor;
     } catch(e) {
         console.warn('PM week load:', e.message);
-        _pmWeekBills = [];
+        if (!_pmActiveProject || _pmActiveProject.id !== loadingFor) return;
+        _pmWeekBills = []; _pmWeekLoadFailed = true;
     }
     _pmWeekSyncDraft();
     _pmWeekRenderHistory();
@@ -3478,8 +3799,11 @@ async function _pmLoadWeekBuilder() {
 
 // Load the saved bill for the selected Friday into the draft (or start empty).
 function _pmWeekSyncDraft() {
-    // Switching the loaded bill cancels any in-progress line edit.
-    _pmWeekEditEntryId = null; _pmWeekStagedReceipts = [];
+    // Switching the loaded bill cancels any in-progress line edit. A cost only
+    // typed, not added yet, stays in the form with its photos.
+    if (_pmWeekEditEntryId) pmWeekCancelEdit();
+    _pmWeekRemoved = null;
+    _pmWeekAmountError(false);
     _pmWeekSyncAddBtn();
     const bill = _pmWeekBills.find(b => b.weekEndingDate === _pmWeekDate);
     if (bill) {
@@ -3495,6 +3819,8 @@ function _pmWeekSyncDraft() {
                 unit: e.unit || '',
                 category: e.category || '',                              // materials category survives a reopen
                 ...(e.contractId ? { contractId: e.contractId } : {}),   // keep the pakyaw/contract link on reload
+                // Kept too, or sending the day again would save a split payment as separate ones.
+                ...(e.splitTotal > 1 ? { splitGroup: e.splitGroup, splitIndex: e.splitIndex, splitTotal: e.splitTotal } : {}),
                 receipts: _pmEntryReceiptList(e)
             }));
         } else {
@@ -3511,19 +3837,13 @@ function _pmWeekSyncDraft() {
     // 0147: who entered this day's bill (none for a day not saved yet).
     if (window.InputtedBy) InputtedBy.mark(document.querySelector('#ws-panel-week .pmw-pagehead-sub'), bill || null);
     _pmSet('pm-week-date', _pmFriLabel(_pmWeekDate));
-    const saveBtn = document.getElementById('pm-week-save-btn');
-    if (saveBtn) saveBtn.textContent = _pmWeekEditingId ? 'Update daily bill' : 'Save & send to client →';
-    const badge = document.getElementById('pmw-status-badge');
-    if (badge) {
-        const sent = !!_pmWeekEditingId;
-        badge.textContent = sent ? 'SENT' : 'DRAFT';
-        badge.classList.toggle('sent', sent);
-    }
+    _pmSet('pmd-bill-day', _pmFriLabel(_pmWeekDate));
     _pmWeekRenderEntries();
     _pmWeekRecompute();
 }
 
 window.pmWeekShift = function(delta) {
+    if (!_pmWeekLeaveOk()) return;
     _pmWeekViewDay = null;               // day nav returns to the editable builder
     _pmWeekShowBuilder(true);
     _pmWeekDate = _pmShiftDateStr(_pmWeekDate, delta);
@@ -3538,22 +3858,33 @@ function _pmWeekShowBuilder(show) {
     // The rail's grand total + Save belong to the editable draft; a past bill
     // renders its own totals in the read-only view, so hide the rail action then.
     const action = document.getElementById('pmw-rail-action');
+    const bar = document.getElementById('pmd-bar');
     if (b) b.style.display = show ? '' : 'none';
     if (r) r.style.display = show ? 'none' : '';
     if (action) action.style.display = show ? '' : 'none';
+    if (bar) bar.style.display = show ? '' : 'none';
 }
+// One column (phone, small window): the bill is below the form, not beside it.
+function _pmWeekOneColumn() { return window.innerWidth <= 1000; }
+window.pmWeekSeeBill = function() {
+    const el = document.getElementById('pmw-rail-action');
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+window.pmWeekRetry = function() { return _pmLoadWeekBuilder(); };
 
-// Collapse / expand a summary-rail section ('bills' or 'soa').
+// Open / close one of the two rows under the bill ('bills' or 'soa').
 window.pmRailToggle = function(which) {
     const body = document.getElementById('pmw-rail-' + which + '-body');
     const chev = document.getElementById('pmw-rail-' + which + '-chev');
+    const btn  = document.getElementById('pmw-rail-' + which + '-btn');
     if (!body) return;
     const open = body.style.display !== 'none';
     body.style.display = open ? 'none' : '';
+    if (btn) btn.setAttribute('aria-expanded', String(!open));
     if (chev) chev.classList.toggle('open', !open);
 };
 
-// Open a past saved bill read-only (from the History sidebar).
+// Open a past saved bill read-only (from Past bills).
 window.pmWeekViewBill = function(id) {
     const bill = _pmWeekBills.find(b => b.id === id);
     if (!bill) return;
@@ -3562,6 +3893,8 @@ window.pmWeekViewBill = function(id) {
     _pmWeekShowBuilder(false);
     _pmWeekRenderReadonly(bill);
     _pmWeekRenderHistory();
+    // One column: the bill opens above the row that was tapped, out of sight.
+    if (_pmWeekOneColumn()) document.getElementById('pmw-readonly').scrollIntoView({ block: 'start' });
 };
 
 window.pmWeekBackToToday = function() {
@@ -3596,8 +3929,10 @@ window.pmWeekAddEntry = function() {
     const days   = (type === 'labor' && daysEl) ? (parseInt(String(daysEl.value).replace(/[^0-9]/g,''), 10) || 0) : 0;
     const qty    = (type === 'materials' && qtyEl) ? (parseInt(String(qtyEl.value).replace(/[^0-9]/g,''), 10) || 0) : 0;
     const unit   = (type === 'materials' && unitEl) ? unitEl.value : '';
-    if (amount <= 0) { if (amtEl) amtEl.focus(); return; }
-    const fallbackDetails = type === 'labor' ? 'Labor cost' : type === 'both' ? 'Materials & labor' : 'Materials';
+    if (_pmWeekMustWait()) return;
+    if (amount <= 0) { _pmWeekAmountError(true); if (amtEl) amtEl.focus(); return; }
+    const fallbackDetails = type === 'labor' ? 'Labor cost' : type === 'both' ? 'Materials & labor'
+        : type === 'overhead' ? 'Overhead' : 'Materials';
     const receipts = _receiptsFromStaged(_pmWeekStagedReceipts);
     // Labor lines draw down a labor contract; Out Source ('both') lines draw down an
     // outsource contract. Materials have no contract.
@@ -3639,6 +3974,7 @@ window.pmWeekAddEntry = function() {
         contractId: leg.contractId, category,
         ...(split ? { splitGroup: group, splitIndex: i + 1, splitTotal: legs.length } : {})
     });
+    let addedId = '';
     if (_pmWeekEditEntryId) {
         // Replace the edited line in place. A line edited onto several jobs
         // becomes several lines, which is why this splices rather than mutates.
@@ -3646,54 +3982,87 @@ window.pmWeekAddEntry = function() {
         if (idx >= 0) {
             const rebuilt = legs.map(mkEntry);
             rebuilt[0].id = _pmWeekEditEntryId;   // keep its identity so the list doesn't jump
+            // Changing one part of a split payment leaves it a part of that payment.
+            const was = _pmWeekEntries[idx];
+            if (!split && was.splitTotal > 1 && rebuilt[0].contractId) {
+                Object.assign(rebuilt[0], { splitGroup: was.splitGroup, splitIndex: was.splitIndex, splitTotal: was.splitTotal });
+            }
             _pmWeekEntries.splice(idx, 1, ...rebuilt);
         }
         _pmWeekEditEntryId = null;
     } else {
-        legs.map(mkEntry).forEach(e => _pmWeekEntries.push(e));
+        const added = legs.map(mkEntry);
+        added.forEach(e => _pmWeekEntries.push(e));
+        addedId = added[0].id;
     }
-    if (detEl)  detEl.value = '';
-    if (amtEl)  amtEl.value = '';
-    if (daysEl) daysEl.value = '';
-    if (qtyEl)  qtyEl.value = '';
-    const mcSel = document.getElementById('pm-week-matcat'); if (mcSel) mcSel.value = '';
-    _pmResetContractPicks();
-    const oSel = document.getElementById('pm-week-outsource'); if (oSel) oSel.value = '';
-    if (typeof pmWeekOutsourceHint === 'function') pmWeekOutsourceHint();
-    pmWeekClearReceipt();
-    _pmWeekSyncAddBtn();
+    _pmWeekRemoved = null;
+    _pmWeekClearForm();
     _pmWeekRenderEntries();
     _pmWeekRecompute();
+    if (addedId) _pmWeekShowRow(addedId);
+    // One column: the bill is out of sight, so say that the cost went in.
+    if (addedId && _pmWeekOneColumn()) _pmToast(_pmWeekW().added(details || fallbackDetails));
     if (detEl) detEl.focus();
 };
 
+// Bring a cost into view inside the bill's own scrolling list (never the page).
+function _pmWeekShowRow(id) {
+    const host = document.getElementById('pm-week-entries');
+    const row = host && host.querySelector('[data-pmd-row="' + id + '"]');
+    if (row && host.scrollHeight > host.clientHeight) host.scrollTop = Math.max(0, row.offsetTop - 60);
+}
+
 window.pmWeekRemoveEntry = function(id) {
+    if (_pmWeekMustWait()) return;
+    const at = _pmWeekEntries.findIndex(e => e.id === id);
+    if (at < 0) return;
     if (id === _pmWeekEditEntryId) pmWeekCancelEdit();  // abort edit if we're deleting that line
+    _pmWeekRemoved = { entry: _pmWeekEntries[at], at };
     _pmWeekEntries = _pmWeekEntries.filter(e => e.id !== id);
     _pmWeekRenderEntries();
     _pmWeekRecompute();
 };
 
-// Meta line for an entry: "6 days" (labor) or "Cement · 50 bags" (materials).
-// Both the live entries list (_pmWeekEntryRow) and the saved read-only day
-// view (_pmWeekRoRow) render from here, so the category shows on both.
-function _pmWeekMeta(e) {
-    if (e.type === 'labor') {
-        const dayLbl = e.days ? (e.days + (e.days === 1 ? ' day' : ' days')) : '';
-        // A split leg says so, or three lines from one payment read as three
-        // separate payments.
-        const splitLbl = e.splitTotal > 1 ? ('split ' + e.splitIndex + '/' + e.splitTotal) : '';
-        return dayLbl && splitLbl ? dayLbl + ' \u00b7 ' + splitLbl : (dayLbl || splitLbl);
-    }
-    const q = e.qty ? String(e.qty) : '';
-    const qty = q + (e.qty && e.unit ? ' ' + e.unit : (e.unit || ''));
-    // Category leads: it is what the line is FOR, where the quantity is only
-    // how much of it. Materials only -- nothing else carries one.
-    const cat = e.type === 'materials' ? String(e.category || '').trim() : '';
-    return cat && qty ? cat + ' · ' + qty : (cat || qty);
+// Put the cost removed last back where it was. Offered until the next cost is
+// added or changed, the bill is sent, or another day is opened.
+window.pmWeekUndoRemove = function() {
+    if (!_pmWeekRemoved || _pmWeekMustWait()) return;
+    _pmWeekEntries.splice(_pmWeekRemoved.at, 0, _pmWeekRemoved.entry);
+    const id = _pmWeekRemoved.entry.id;
+    _pmWeekRemoved = null;
+    _pmWeekRenderEntries();
+    _pmWeekRecompute();
+    _pmWeekShowRow(id);
+};
+
+// The job a cost was paid against, by its work ("Kitchen tiles"). Blank when it
+// has none, or when the contract is no longer there.
+function _pmWeekJobName(e) {
+    if (!e.contractId) return '';
+    const c = (e.type === 'both' ? _pmOutsourceContracts : _pmLaborContracts).find(x => x.id === e.contractId);
+    return c ? String(c.scope || c.workerName || '').trim() : '';
 }
 
-// Switch the active category in the segmented control (Labor / Materials / Mat + Labor).
+// The small line under a cost: "6 days, for Kitchen tiles" (labor) or
+// "50 bags, for Kitchen (Ana)" (materials). The bill being made and a past bill
+// both read it from here.
+function _pmWeekMeta(e) {
+    const out = [];
+    if (e.type === 'labor') {
+        if (e.days) out.push(e.days + (Number(e.days) === 1 ? ' day' : ' days'));
+        // A split leg says so, or three lines from one payment read as three
+        // separate payments.
+        if (e.splitTotal > 1) out.push('part ' + e.splitIndex + ' of ' + e.splitTotal);
+    } else if (e.qty) {
+        out.push(e.qty + (e.unit ? ' ' + e.unit : ''));
+    }
+    // Materials only -- nothing else carries a category.
+    const forWhat = e.type === 'materials' ? String(e.category || '').trim() : _pmWeekJobName(e);
+    if (forWhat) out.push('for ' + forWhat);
+    return out.join(', ');
+}
+
+// Choose what was paid for (Labor / Materials / Out Source / Overhead).
 window.pmWeekSetCat = function(cat) {
     _pmWeekCat = _pmEntryType(cat);
     _pmWeekApplyCat();
@@ -3701,27 +4070,24 @@ window.pmWeekSetCat = function(cat) {
     if (det) det.focus();
 };
 
-// Reflect _pmWeekCat in the UI (segmented highlight, prompt, adaptive fields).
+// Each kind of cost asks its own question.
+const _PMW_ASK = {
+    labor:     ['Who did you pay?',  'Name of the worker or crew'],
+    materials: ['What did you buy?', 'Cement'],
+    both:      ['What was the job?', 'Aluminum windows'],
+    overhead:  ['What was it for?',  'Site office rent'],
+};
+
+// Reflect _pmWeekCat in the form (chosen box, question, the fields it needs).
 function _pmWeekApplyCat() {
     const cat = _pmWeekCat;
     [['labor', 'pmw-seg-labor'], ['materials', 'pmw-seg-materials'], ['both', 'pmw-seg-both'], ['overhead', 'pmw-seg-overhead']].forEach(([c, id]) => {
         const el = document.getElementById(id);
-        if (el) el.classList.toggle('active', cat === c);
+        if (el) el.setAttribute('aria-pressed', String(cat === c));
     });
+    _pmSet('pmd-q-details', _PMW_ASK[cat][0]);
     const det = document.getElementById('pm-week-details');
-    if (det) det.placeholder = cat === 'labor' ? 'Labor details (e.g. Masonry crew)'
-        : cat === 'both' ? 'Supply & install (e.g. Aluminum windows)'
-        : cat === 'overhead' ? 'Overhead details (e.g. Site office rent)'
-        : 'Materials details (e.g. Cement)';
-    // Add-card header reflects the active category (label + colored dot).
-    const addLabel = document.getElementById('pmw-addcard-label');
-    if (addLabel) addLabel.textContent = cat === 'both' ? 'New out source entry'
-        : cat === 'overhead' ? 'New overhead entry'
-        : cat === 'materials' ? 'New materials entry' : 'New labor entry';
-    const addDot = document.getElementById('pmw-addcard-dot');
-    if (addDot) addDot.style.background = cat === 'both' ? '#7a5bb5'
-        : cat === 'overhead' ? '#b0907f'
-        : cat === 'materials' ? '#5b6b7e' : '#157a52';
+    if (det) det.placeholder = _PMW_ASK[cat][1];
     // Days is Labor-only; quantity + unit is Materials-only; Mat + Labor has neither.
     const daysWrap = document.getElementById('pm-week-days-wrap');
     if (daysWrap) daysWrap.style.display = cat === 'labor' ? '' : 'none';
@@ -3745,22 +4111,11 @@ function _pmWeekApplyCat() {
     _pmWeekRenderAttach();
 }
 
-// Highlight the active view-filter pill (All / Labor / Materials / Out Source / Overhead).
-function _pmWeekApplyViewFilter() {
-    ['all'].concat(PM_ENTRY_TYPES).forEach(f => {
-        const b = document.getElementById('pmw-vf-' + f);
-        if (b) b.classList.toggle('active', _pmWeekViewFilter === f);
-    });
-}
-
+// Show one kind of cost on the past bill that is open.
 window.pmWeekViewFilter = function(f) {
     _pmWeekViewFilter = PM_ENTRY_TYPES.indexOf(f) >= 0 ? f : 'all';
-    if (_pmWeekViewDay) {
-        const bill = _pmWeekBills.find(b => b.id === _pmWeekViewDay);
-        if (bill) _pmWeekRenderReadonly(bill);
-    } else {
-        _pmWeekRenderEntries();
-    }
+    const bill = _pmWeekBills.find(b => b.id === _pmWeekViewDay);
+    if (bill) _pmWeekRenderReadonly(bill);
 };
 
 // ── per-line receipt image (Labor / Materials / Mat + Labor all support it) ──
@@ -3805,12 +4160,13 @@ function _pmWeekRenderAttach() {
     const thumb = document.getElementById('pm-week-attach-thumb');
     const n = _pmWeekStagedReceipts.length;
     if (btn) btn.classList.toggle('attached', n > 0);
-    if (label) label.textContent = n > 0 ? (n === 1 ? '1 receipt' : n + ' receipts') : 'Attach receipt';
+    if (label) label.textContent = n > 0 ? 'Add another photo' : 'Add photo of receipt';
+    _pmSet('pmd-photo-help', n > 0 ? (n === 1 ? '1 photo added' : n + ' photos added') : 'Optional. You can add more than one.');
     if (thumb) {
         if (n > 0) {
             thumb.style.display = 'flex';
             thumb.innerHTML = _pmWeekStagedReceipts.map((r, i) =>
-                `<span class="pmw-attach-thumb-item"><img src="${_esc(r.dataUrl || r.url)}" alt="receipt"><button type="button" class="pmw-attach-x" title="Remove receipt" onclick="pmWeekRemoveStagedReceipt(${i})">×</button></span>`
+                `<span class="pmw-attach-thumb-item"><img src="${_esc(r.dataUrl || r.url)}" alt="receipt"><button type="button" class="pmw-attach-x" title="Remove this photo" aria-label="Remove this photo" onclick="pmWeekRemoveStagedReceipt(${i})">×</button></span>`
             ).join('');
         } else {
             thumb.style.display = 'none';
@@ -3847,19 +4203,37 @@ function _receiptsFromStaged(arr) {
     return (arr || []).map(s => ({ file: s.file || null, dataUrl: s.dataUrl || '', url: s.url || '' }));
 }
 
-// Reflect add/edit mode on the action button (+ Add ↔ Save) and the Cancel button.
+function _pmWeekTypedAmount() {
+    const el = document.getElementById('pm-week-amount');
+    return parseInt(String(el ? el.value : '').replace(/[^0-9]/g, ''), 10) || 0;
+}
+// "Type how much you paid first." under the amount box.
+function _pmWeekAmountError(show) {
+    const box = document.getElementById('pmd-amount-box'), msg = document.getElementById('pmd-amount-err');
+    const el = document.getElementById('pm-week-amount');
+    if (box) box.classList.toggle('is-bad', show);
+    if (msg) msg.style.display = show ? '' : 'none';
+    if (el) el.setAttribute('aria-invalid', String(show));
+}
+// The form's title, its main button (it repeats the amount) and Cancel.
 function _pmWeekSyncAddBtn() {
-    const addBtn = document.getElementById('pm-week-add-btn');
+    const editing = !!_pmWeekEditEntryId, amount = _pmWeekTypedAmount();
     const cancel = document.getElementById('pm-week-cancel-btn');
-    if (addBtn) addBtn.textContent = _pmWeekEditEntryId ? 'Save changes' : '+ Add to bill';
-    if (cancel) cancel.style.display = _pmWeekEditEntryId ? '' : 'none';
+    _pmSet('pmd-form-title', editing ? 'Change this cost' : 'Add a cost');
+    _pmSet('pmd-add-text', editing ? 'Save this change' : amount ? _pmWeekW().addAmount(_pmPeso(amount)) : _pmWeekW().page['pmd-add-text']);
+    if (cancel) cancel.style.display = editing ? '' : 'none';
+    const build = document.getElementById('pmw-build');
+    if (build) build.classList.toggle('is-editing', editing);
 }
 
 // Load an existing line back into the add-row for editing.
 window.pmWeekEditEntry = function(id) {
     const en = _pmWeekEntries.find(e => e.id === id);
-    if (!en) return;
+    if (!en || _pmWeekMustWait()) return;
+    if (!_pmWeekEditEntryId && _pmWeekHasTypedLine()
+        && !confirm(_pmWeekW().typing)) return;
     _pmWeekEditEntryId = id;
+    _pmWeekAmountError(false);
     _pmWeekCat = _pmEntryType(en.type);
     _pmWeekStagedReceipts = _pmEntryReceiptList(en).map(r => ({ file: r.file || null, dataUrl: r.dataUrl || '', url: r.url || '' }));
     _pmWeekApplyCat();   // tab highlight, field visibility, list, attach thumb
@@ -3883,85 +4257,87 @@ window.pmWeekEditEntry = function(id) {
 };
 
 window.pmWeekCancelEdit = function() {
-    _pmWeekEditEntryId = null;
-    ['pm-week-details','pm-week-amount','pm-week-days','pm-week-qty'].forEach(id => {
-        const el = document.getElementById(id); if (el) el.value = '';
-    });
-    _pmResetContractPicks();
-    pmWeekClearReceipt();   // clears staged + re-renders the attach control
-    _pmWeekSyncAddBtn();
+    _pmWeekClearForm();
+    _pmWeekRenderEntries();   // the line is no longer marked as being changed
 };
 
-// Per-category visual tokens for the grouped entry list (header chip + row accent).
-function _pmWeekCatStyle(type) {
-    if (type === 'materials') return { name: 'MATERIALS',   tag: 'MATERIAL',  accent: '#5b6b7e', headBg: '#eef0f3', headBorder: '#d8dee6', text: '#3f4d5e', count: '#7e8a98' };
-    if (type === 'both')      return { name: 'OUT SOURCE', tag: 'OUTSOURCE', accent: '#7a5bb5', headBg: '#efeaf8', headBorder: '#e0d5f3', text: '#5b3f96', count: '#9882bd' };
-    if (type === 'overhead')  return { name: 'OVERHEAD',   tag: 'OVERHEAD',  accent: '#b0907f', headBg: '#f7f1ed', headBorder: '#e6d7cd', text: '#7a5a48', count: '#a98d7c' };
-    return { name: 'LABOR', tag: 'LABOR', accent: '#157a52', headBg: '#eaf4ef', headBorder: '#c6e6d5', text: '#0f6342', count: '#5e9d80' };
+// Empty the form: every box, tick and photo.
+function _pmWeekClearForm() {
+    _pmWeekEditEntryId = null;
+    ['pm-week-details', 'pm-week-amount', 'pm-week-days', 'pm-week-qty', 'pm-week-matcat', 'pm-week-outsource'].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = '';
+    });
+    _pmMatCatLastValue = '';
+    _pmResetContractPicks();
+    if (typeof pmWeekOutsourceHint === 'function') pmWeekOutsourceHint();
+    pmWeekClearReceipt();   // clears staged + re-renders the attach control
+    _pmWeekAmountError(false);
+    _pmWeekSyncAddBtn();
 }
+
+// Name and icon of each kind of cost, on the bill and on a past bill.
+const _PMW_KIND = {
+    labor:     { name: 'Labor',      icon: 'users',   color: '#157a52' },
+    materials: { name: 'Materials',  icon: 'package', color: '#4a5a6d' },
+    both:      { name: 'Out Source', icon: 'truck',   color: '#6a4ba8' },
+    overhead:  { name: 'Overhead',   icon: 'house',   color: '#8a5a3f' },
+};
 
 // Drives which groups the entry list and the per-category statements render.
 // 'overhead' MUST be here or overhead lines are saved but never shown.
 const _PMW_GROUP_TYPES = ['labor', 'materials', 'both', 'overhead'];
 
+// One cost: its name and amount, then the small line with its buttons.
+function _pmWeekRowHtml(e, buttons, cls, id) {
+    return `<li class="pmd-item${cls || ''}"${id ? ` data-pmd-row="${id}"` : ''}>
+        <div class="pmd-item-top"><span class="pmd-item-name">${_esc(e.details)}</span><span class="num">${_pmPeso(e.amount)}</span></div>
+        <div class="pmd-item-sub"><span>${_esc(_pmWeekMeta(e))}</span>${buttons}</div>
+      </li>`;
+}
+function _pmWeekPhotoBtn(n, onclick) {
+    if (!n) return '';
+    const say = n === 1 ? 'See the receipt photo' : 'See the ' + n + ' receipt photos';
+    return `<button type="button" class="pmd-ico is-photo" title="${say}" aria-label="${say}" onclick="${onclick}"><i data-lucide="image"></i>${n > 1 ? '<b>' + n + '</b>' : ''}</button>`;
+}
 function _pmWeekEntryRow(e) {
-    const st = _pmWeekCatStyle(e.type);
-    const meta = _pmWeekMeta(e);
-    const rcptN = _pmEntryReceiptList(e).length;
-    const rcpt = rcptN
-        ? `${meta ? ' · ' : ''}<span class="pmw-rcpt-txt" onclick="pmWeekViewEntryReceipt('${e.id}')">RCPT ✓${rcptN > 1 ? ' ×' + rcptN : ''}</span>`
-        : '';
-    const metaHtml = (meta || rcpt) ? `<div class="pmw-entry-meta">${meta ? _esc(meta) : ''}${rcpt}</div>` : '';
-    return `<div class="pmw-entry" style="border-left:3px solid ${st.accent};">
-        <div class="pmw-entry-main">
-          <div class="pmw-entry-details">${_esc(e.details)}</div>
-          ${metaHtml}
-        </div>
-        <span class="pmw-entry-amt num">${_pmPeso(e.amount)}</span>
-        <button class="pmw-entry-edit-txt" onclick="pmWeekEditEntry('${e.id}')">Edit</button>
-        <button class="pmw-entry-del" aria-label="Remove" title="Remove" onclick="pmWeekRemoveEntry('${e.id}')">×</button>
-      </div>`;
+    return _pmWeekRowHtml(e,
+        _pmWeekPhotoBtn(_pmEntryReceiptList(e).length, `pmWeekViewEntryReceipt('${e.id}')`)
+        + `<button type="button" class="pmd-ico" title="Change" aria-label="Change this cost" onclick="pmWeekEditEntry('${e.id}')"><i data-lucide="pencil"></i></button>`
+        + `<button type="button" class="pmd-ico" title="Remove" aria-label="Remove this cost" onclick="pmWeekRemoveEntry('${e.id}')"><i data-lucide="trash-2"></i></button>`,
+        e.id === _pmWeekEditEntryId ? ' is-editing' : '', e.id);
 }
 
-// Group header line above a category card: "LABOR · 2 lines" + subtotal (design style).
-function _pmWeekGroupHead(type, count, sum, topGap) {
-    const st = _pmWeekCatStyle(type);
-    const cnt = count != null ? ' · ' + count + ' line' + (count === 1 ? '' : 's') : '';
-    return `<div class="pmw-grp-line"${topGap ? ' style="margin-top:16px;"' : ''}>
-        <span class="pmw-grp-tag" style="color:${st.text};">${st.name}${cnt}</span>
-        <span class="pmw-grp-sum num">${_pmPeso(sum)}</span>
-      </div>`;
+// One kind of cost with its total: "Labor ₱2,500", then its rows.
+function _pmWeekGroupHtml(type, sum, rows, search) {
+    const k = _PMW_KIND[type];
+    return `<section class="pmd-group">
+        <div class="pmd-group-head"><i data-lucide="${k.icon}" style="color:${k.color};"></i><b>${k.name}</b><span class="num">${_pmPeso(sum)}</span></div>
+        ${search || ''}<ul data-pmw-grp="${type}">${rows}</ul>
+      </section>`;
 }
 
 function _pmWeekRenderEntries() {
-    _pmWeekApplyViewFilter();
+    const undo = document.getElementById('pmd-undo');
+    if (undo) undo.style.display = _pmWeekRemoved ? '' : 'none';
+    _pmSet('pmd-undo-text', _pmWeekRemoved ? 'Removed ' + _pmWeekRemoved.entry.details : '');
     const host = document.getElementById('pm-week-entries');
     if (!host) return;
-    if (!_pmWeekEntries.length) {
-        host.innerHTML = '<div class="pmw-empty-box">Nothing logged yet — add a cost above, or save the bill with no expenses.</div>';
-        return;
-    }
-    const f = _pmWeekViewFilter;
-    let html = '', first = true;
-    _PMW_GROUP_TYPES.forEach(type => {
+    const top = host.scrollTop;
+    host.innerHTML = _PMW_GROUP_TYPES.map(type => {
         const list = _pmWeekEntries.filter(e => e.type === type);
-        if (!list.length || (f !== 'all' && f !== type)) return;
-        const sum = list.reduce((s, e) => s + e.amount, 0);
-        html += _pmWeekGroupHead(type, list.length, sum, !first);
-        // Per-category search box — only when there's enough to search (2+ lines).
-        if (list.length > 1) html += _pmWeekGroupSearch(type);
-        html += `<div class="pmw-grp-card" data-pmw-grp="${type}">${list.map(_pmWeekEntryRow).join('')}</div>`;
-        first = false;
-    });
-    if (!html) html = '<div class="pmw-empty-box">No entries in this view.</div>';
-    host.innerHTML = html;
+        if (!list.length) return '';
+        // A search box only when there is enough to search.
+        return _pmWeekGroupHtml(type, list.reduce((s, e) => s + e.amount, 0), list.map(_pmWeekEntryRow).join(''),
+            list.length > 5 ? _pmWeekGroupSearch(type) : '');
+    }).join('') || `<p class="pmd-empty">${_pmWeekW().empty}</p>`;
+    host.scrollTop = top || 0;
     _pmWeekWireGroupSearch(host);
+    if (window.lucide) lucide.createIcons();
 }
 
-// Per-category search box shown under a group header. `data-pmw-search`
-// identifies which group card it filters.
+// Search box under a group's name. `data-pmw-search` says which group it filters.
 function _pmWeekGroupSearch(type) {
-    const noun = type === 'both' ? 'out source' : type;
+    const noun = _PMW_KIND[type].name;
     return `<div class="pmw-grp-search">
         <svg class="pmw-grp-search-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
         <input type="text" class="pmw-grp-search-input" data-pmw-search="${type}" placeholder="Search ${_esc(noun)}…" aria-label="Search ${_esc(noun)} entries" autocomplete="off">
@@ -3972,14 +4348,14 @@ function _pmWeekGroupSearch(type) {
 function _pmWeekWireGroupSearch(host) {
     host.querySelectorAll('.pmw-grp-search-input').forEach(input => {
         const type = input.getAttribute('data-pmw-search');
-        const card = host.querySelector(`.pmw-grp-card[data-pmw-grp="${type}"]`);
+        const card = host.querySelector(`ul[data-pmw-grp="${type}"]`);
         if (!card) return;
-        const rows = [...card.querySelectorAll('.pmw-entry')];
+        const rows = [...card.querySelectorAll('.pmd-item')];
         input.addEventListener('input', () => {
             const q = input.value.trim().toLowerCase();
             let shown = 0;
             rows.forEach(row => {
-                const name = (row.querySelector('.pmw-entry-details')?.textContent || '').toLowerCase();
+                const name = (row.querySelector('.pmd-item-name')?.textContent || '').toLowerCase();
                 const hit = !q || name.includes(q);
                 row.style.display = hit ? '' : 'none';
                 if (hit) shown++;
@@ -3987,9 +4363,9 @@ function _pmWeekWireGroupSearch(host) {
             let empty = card.querySelector('.pmw-grp-noresult');
             if (shown === 0) {
                 if (!empty) {
-                    empty = document.createElement('div');
+                    empty = document.createElement('li');
                     empty.className = 'pmw-grp-noresult';
-                    empty.textContent = 'No matching entries.';
+                    empty.textContent = 'Nothing here with that name.';
                     card.appendChild(empty);
                 }
                 empty.style.display = '';
@@ -4024,22 +4400,37 @@ function _pmWeekRecompute() {
     _pmSet('pm-week-fee-amt', _pmPeso(t.fee));
     _pmSet('pm-week-grand',   _pmPeso(t.grand));
     _pmSet('pm-week-fee-pct', _pmFeePct());
-    // "Today so far" sidebar summary (Materials shown pure; combined gets its own row).
-    _pmSet('pmw-today-labor',     _pmPeso(t.labor));
-    _pmSet('pmw-today-materials', _pmPeso(t.matsPure));
-    _pmSet('pmw-today-both',      _pmPeso(t.combined));
-    _pmSet('pmw-today-overhead',  _pmPeso(t.overhead));
-    _pmSet('pmw-today-grand',     _pmPeso(t.grand));
-    const bothRow = document.getElementById('pmw-today-both-row');
-    if (bothRow) bothRow.style.display = t.combined > 0 ? '' : 'none';
-    // Same rule as Out Source: only take up a rail line once there's something in it.
-    const ovhRow = document.getElementById('pmw-today-overhead-row');
-    if (ovhRow) ovhRow.style.display = t.overhead > 0 ? '' : 'none';
+    _pmSet('pmd-bar-total',   _pmPeso(t.grand));
+    _pmWeekSyncBill();
+}
+
+// The mark beside the bill's title, the Send button and the line under it.
+function _pmWeekSyncBill() {
+    const st = _pmWeekBillState();
+    const bill = _pmWeekBills.find(b => b.id === _pmWeekEditingId);
+    // the total saved now (what the client has)
+    const [mark, send, note] = _pmWeekW().state[st](_pmPeso(bill ? _pmWeekDayTotal(bill) : 0), _pmWeekEntries.length > 0);
+    const badge = document.getElementById('pmw-status-badge');
+    if (badge) {
+        badge.textContent = mark;
+        badge.classList.toggle('is-sent', st === 'sent');
+        badge.classList.toggle('is-bad', st === 'failed');
+    }
+    const btn = document.getElementById('pm-week-save-btn');
+    if (btn) {
+        btn.disabled = _pmWeekSaving || !['draft', 'changed', 'total'].includes(st);
+        btn.classList.toggle('is-sent', st === 'sent' && !_pmWeekSaving);
+    }
+    if (!_pmWeekSaving) _pmSet('pmd-send-text', send);
+    _pmSet('pmd-send-note', note);
+    const retry = document.getElementById('pmd-retry');
+    if (retry) retry.style.display = st === 'failed' ? '' : 'none';
 }
 
 function _pmWeekStatusMeta(status) {
+    if (CompanyBranch.is(_pmActiveProject)) return { label: 'Saved', bg: '#f6f3ec', color: '#7c6a45', border: '#e6ddcb', dot: '#9a8a6b' };
     if (status === 'Paid')    return { label: 'Paid',    bg: '#eaf4ef', color: '#0f6342', border: '#c6e6d5', dot: '#157a52' };
-    if (status === 'Partial') return { label: 'Partial', bg: '#f8ecea', color: '#8f352c', border: '#f0cdc8', dot: '#b4453a' };
+    if (status === 'Partial') return { label: 'Partly paid', bg: '#f8ecea', color: '#8f352c', border: '#f0cdc8', dot: '#b4453a' };
     return { label: 'Sent', bg: '#f6f3ec', color: '#7c6a45', border: '#e6ddcb', dot: '#9a8a6b' };
 }
 
@@ -4049,10 +4440,13 @@ function _pmWeekRenderHistory() {
     const monthEl = document.getElementById('pmw-month-total');
     if (!host) return;
     const bills = _pmWeekBills.slice().sort((a, b) => (b.weekEndingDate || '').localeCompare(a.weekEndingDate || ''));
-    if (countEl) countEl.textContent = bills.length + ' bill' + (bills.length === 1 ? '' : 's');
-    if (monthEl) monthEl.textContent = _pmPeso(bills.reduce((s, b) => s + (Number(b.grandTotal) || 0), 0));
+    if (countEl) countEl.textContent = _pmWeekW().count(bills.length);
+    // This month only, by the bill's own day. It used to add up every bill ever sent.
+    const month = _pmToday().slice(0, 7);
+    if (monthEl) monthEl.textContent = _pmPeso(bills.filter(b => String(b.weekEndingDate || '').slice(0, 7) === month)
+        .reduce((s, b) => s + _pmWeekDayTotal(b), 0));
     _pmWeekRenderSOATotals();
-    if (!bills.length) { host.innerHTML = '<div class="pmw-empty">No bills sent yet.</div>'; return; }
+    if (!bills.length) { host.innerHTML = `<div class="pmw-empty">${_pmWeekW().noPast}</div>`; return; }
     host.innerHTML = bills.map(b => {
         const m = _pmWeekStatusMeta(b.status);
         const n = Array.isArray(b.entries) ? b.entries.length : 0;
@@ -4060,7 +4454,7 @@ function _pmWeekRenderHistory() {
         return `<button class="pmw-hist-row${active ? ' active' : ''}" onclick="pmWeekViewBill('${_esc(b.id)}')">
             <div class="pmw-hist-main">
               <div class="pmw-hist-date">${_esc(_pmFriLabel(b.weekEndingDate))}</div>
-              <div class="pmw-hist-sub num">${_pmPeso(b.grandTotal || 0)} · ${n} item${n === 1 ? '' : 's'}</div>
+              <div class="pmw-hist-sub num">${_pmPeso(_pmWeekDayTotal(b))}, ${n} cost${n === 1 ? '' : 's'}</div>
             </div>
             <span class="pmw-hist-pill" style="background:${m.bg};color:${m.color};border-color:${m.border};"><span class="pmw-hist-dot" style="background:${m.dot};"></span>${m.label}</span>
             <span class="pmw-hist-chev">›</span>
@@ -4078,22 +4472,7 @@ function _pmWeekRenderSOATotals() {
 
 // Read-only render of a past, already-sent bill.
 function _pmWeekRoRow(e, billId, idx) {
-    const st = _pmWeekCatStyle(e.type);
-    const meta = _pmWeekMeta(e);
-    const metaHtml = meta ? `<div class="pmw-entry-meta">${_esc(meta)}</div>` : '';
-    const rcList = _pmEntryReceiptList(e);
-    const rcN = rcList.length;
-    const rcpt = rcN
-        ? `<button class="pmw-entry-rcpt" title="View receipt${rcN > 1 ? 's' : ''}" onclick="pmWeekViewPastReceipt('${_esc(billId)}',${idx})"><img src="${_esc(rcList[0].url || rcList[0].dataUrl)}" alt="receipt">${rcN > 1 ? `<span class="pmw-rcpt-count">${rcN}</span>` : ''}</button>`
-        : '';
-    return `<div class="pmw-entry ro" style="border-left:3px solid ${st.accent};">
-        <div class="pmw-entry-main">
-          <div class="pmw-entry-titlerow"><span class="pmw-entry-tag" style="background:${st.headBg};color:${st.text};">${st.tag}</span><span class="pmw-entry-details">${_esc(e.details)}</span></div>
-          ${metaHtml}
-        </div>
-        ${rcpt}
-        <span class="pmw-entry-amt num">${_pmPeso(e.amount)}</span>
-      </div>`;
+    return _pmWeekRowHtml(e, _pmWeekPhotoBtn(_pmEntryReceiptList(e).length, `pmWeekViewPastReceipt('${_esc(billId)}',${idx})`));
 }
 
 function _pmWeekRenderReadonly(bill) {
@@ -4106,46 +4485,37 @@ function _pmWeekRenderReadonly(bill) {
     const grand = Number(bill.grandTotal) || (direct + fee);
     const feePct = direct > 0 ? Math.round(fee / direct * 100) : _pmFeePct();
     const m = _pmWeekStatusMeta(bill.status);
-    let html = `<div class="pmw-ro-bar">
-        <button class="pmw-ro-back" onclick="pmWeekBackToToday()" aria-label="Back to today"><span style="font-size:18px;line-height:1;">‹</span></button>
-        <div class="pmw-ro-bar-main">
-          <div class="pmw-ro-bar-title">${_esc(_pmFriLabel(bill.weekEndingDate))}</div>
-          <div class="pmw-ro-bar-sub">Bill already sent — view only</div>
-        </div>
-        <span class="pmw-hist-pill" style="background:${m.bg};color:${m.color};border-color:${m.border};"><span class="pmw-hist-dot" style="background:${m.dot};"></span>${m.label}</span>
-      </div>
-      <div class="pmw-ro-total">
-        <div class="pmw-ro-total-label">Grand total · ${m.label}</div>
-        <div class="pmw-ro-total-amt num">${_pmPeso(grand)}</div>
-        <div class="pmw-ro-total-sub">Direct ${_pmPeso(direct)} · Fee ${_pmPeso(fee)}</div>
-      </div>
-      <div class="pmw-ro-body">`;
-    // category filter tabs (same behaviour as the editable view)
-    if (entries.length) {
-        const tabs = [['all', 'All'], ['labor', 'Labor'], ['materials', 'Materials'], ['both', 'Out Source']];
-        const tcol = { all: '#1c1c1a', labor: '#0f6342', materials: '#3f4d5e', both: '#5b3f96' };
-        html += '<div class="pmw-viewtabs" style="margin:4px 0 14px;">' + tabs.map(([f, l]) => {
-            const a = _pmWeekViewFilter === f;
-            return `<button class="${a ? 'active' : ''}"${a ? ` style="color:${tcol[f]};"` : ''} onclick="pmWeekViewFilter('${f}')">${l}</button>`;
-        }).join('') + '</div>';
+    const w = _pmWeekW(), branch = CompanyBranch.is(_pmActiveProject);
+    const kinds = _PMW_GROUP_TYPES.filter(type => entries.some(e => _pmEntryType(e.type) === type));
+    let html = `<div class="pmd-ro-head">
+        <button type="button" class="pmd-btn2" onclick="pmWeekBackToToday()"><i data-lucide="chevron-left"></i>Back</button>
+        <div><h3 class="pmd-title">${w.pastTitle} ${_esc(_pmFriLabel(bill.weekEndingDate))}</h3>
+          <div class="pmd-help">${w.pastHelp}</div></div>
+        <span class="pmd-pill" style="background:${m.bg};color:${m.color};">${m.label}</span>
+      </div>`;
+    // One kind at a time, only when the bill has more than one.
+    if (kinds.length > 1) {
+        html += '<div class="pmd-show" role="group" aria-label="Show">' + ['all'].concat(kinds).map(f =>
+            `<button type="button" aria-pressed="${_pmWeekViewFilter === f}" onclick="pmWeekViewFilter('${f}')">${f === 'all' ? 'All' : _PMW_KIND[f].name}</button>`).join('') + '</div>';
     }
-    let first = true, shown = 0;
-    _PMW_GROUP_TYPES.forEach(type => {
-        const list = entries.map((e, i) => ({ e, i })).filter(x => x.e.type === type);
-        if (!list.length || (_pmWeekViewFilter !== 'all' && _pmWeekViewFilter !== type)) return;
-        const sum = list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0);
-        html += _pmWeekGroupHead(type, null, sum, !first);
-        html += list.map(x => _pmWeekRoRow(x.e, bill.id, x.i)).join('');
-        first = false; shown++;
+    kinds.filter(type => _pmWeekViewFilter === 'all' || _pmWeekViewFilter === type).forEach(type => {
+        const list = entries.map((e, i) => ({ e, i })).filter(x => _pmEntryType(x.e.type) === type);
+        html += _pmWeekGroupHtml(type, list.reduce((s, x) => s + (Number(x.e.amount) || 0), 0),
+            list.map(x => _pmWeekRoRow(x.e, bill.id, x.i)).join(''));
     });
-    if (entries.length && !shown) html += '<div class="pmw-empty-box">No entries in this view.</div>';
     if (!entries.length) {  // legacy bill without an entries[] array, or a day with no expenses
-        if (!grand) html += '<div class="pmw-empty-box">No expenses for this day.</div>';
-        if (bill.labor)     { html += _pmWeekGroupHead('labor', null, Number(bill.labor) || 0, false) + `<div class="pmw-entry ro" style="border-left:3px solid #157a52;"><div class="pmw-entry-main"><div class="pmw-entry-details">Labor total</div></div><span class="pmw-entry-amt num">${_pmPeso(bill.labor)}</span></div>`; }
-        if (bill.materials) { html += _pmWeekGroupHead('materials', null, Number(bill.materials) || 0, !!bill.labor) + `<div class="pmw-entry ro" style="border-left:3px solid #5b6b7e;"><div class="pmw-entry-main"><div class="pmw-entry-details">Materials total</div></div><span class="pmw-entry-amt num">${_pmPeso(bill.materials)}</span></div>`; }
+        const old = [['labor', 'Labor total', bill.labor], ['materials', 'Materials total', bill.materials]].filter(x => Number(x[2]));
+        html += old.map(([type, details, amount]) => _pmWeekGroupHtml(type, Number(amount), _pmWeekRowHtml({ type, details, amount }, ''))).join('')
+            || '<p class="pmd-empty">No costs on this day.</p>';
     }
-    html += `<button class="pmw-print" onclick="window.print()">Print this bill</button></div>`;
+    html += `<div class="pmd-totals">
+        ${branch ? '' : `<div class="pmd-line"><span>Costs</span><span class="num">${_pmPeso(direct)}</span></div>
+        <div class="pmd-line"><span>Management fee (${feePct}%)</span><span class="num">${_pmPeso(fee)}</span></div>
+        `}<div class="pmd-line pmd-pays"><span>${w.page['pmd-pays-label']}</span><span class="num">${_pmPeso(branch ? direct : grand)}</span></div>
+      </div>
+      <button type="button" class="pmd-btn2 pmd-print" onclick="window.print()"><i data-lucide="printer"></i>${w.pastPrint}</button>`;
     host.innerHTML = html;
+    if (window.lucide) lucide.createIcons();
 }
 
 // ── Per-category Statement of Account (project-wide) ──────────────────
@@ -4221,7 +4591,7 @@ window.pmCatView = function(type) {
         const b = badge(r.date);
         const base = r.days ? `${r.days} day${r.days === 1 ? '' : 's'}`
                    : (r.qty ? `${r.qty}${r.unit ? ' ' + _esc(r.unit) : ''}`
-                   : `Daily bill · ${_esc(_pmShortDate(r.date))}`);
+                   : `${_pmWeekW().daily} · ${_esc(_pmShortDate(r.date))}`);
         // Category leads the sub-line here too, matching the entries list.
         const cat  = String(r.category || '').trim();
         const meta = cat ? _esc(cat) + ' · ' + base : base;
@@ -4253,7 +4623,7 @@ window.pmCatView = function(type) {
           <div class="pmst-tile"><div class="pmst-tile-label">Total · ${label}</div><div class="pmst-tile-val num" style="color:${accent};">${_pmPeso(total)}</div></div>
           <div class="pmst-tile"><div class="pmst-tile-label">Entries</div><div class="pmst-tile-val num">${rows.length}</div></div>
           <div class="pmst-tile"><div class="pmst-tile-label">Period</div><div class="pmst-tile-val2">${_esc(period)}</div></div>
-          <div class="pmst-tile"><div class="pmst-tile-label">Reference</div><div class="pmst-tile-val2">SOA-${code}</div></div>
+          <div class="pmst-tile"><div class="pmst-tile-label">Reference</div><div class="pmst-tile-val2">${_pmWeekW().soa.code}-${code}</div></div>
         </div>
         <!-- mobile summary: total leads + pills -->
         <div class="pmst-summary-m">
@@ -4262,7 +4632,7 @@ window.pmCatView = function(type) {
           <div class="pmst-m-pills">
             <span class="pmst-pill">${rows.length} entr${rows.length === 1 ? 'y' : 'ies'}</span>
             <span class="pmst-pill">${_esc(period)}</span>
-            <span class="pmst-pill">SOA-${code}</span>
+            <span class="pmst-pill">${_pmWeekW().soa.code}-${code}</span>
           </div>
         </div>
         ${rows.length > 1 ? `<div class="pmst-search">
@@ -4389,14 +4759,14 @@ function _pmExactNameGroups(rows, blankLabel) {
 // Per-type config for the SOA picker.
 function _pmSOAPickCfg(type) {
     if (type === 'materials')
-        return { title: 'Materials Statement of Account', desc: 'Choose a material label to print, or all labels.',
+        return { title: _pmWeekW().soa.of('Materials'), desc: 'Choose a material label to print, or all labels.',
             aria: 'Choose material label for statement', allLabel: 'All labels', blank: 'Materials', noun: 'material',
             groupsOf: rows => _pmExactNameGroups(rows, 'Materials') };
     if (type === 'both')
-        return { title: 'Out Source Statement of Account', desc: 'Choose an out source label to print, or all labels.',
+        return { title: _pmWeekW().soa.of('Out Source'), desc: 'Choose an out source label to print, or all labels.',
             aria: 'Choose out source label for statement', allLabel: 'All labels', blank: 'Materials & labor', noun: 'out source',
             groupsOf: rows => _pmExactNameGroups(rows, 'Materials & labor') };
-    return { title: 'Labor Statement of Account', desc: 'Choose a worker / crew name to print, or all names.',
+    return { title: _pmWeekW().soa.of('Labor'), desc: 'Choose a worker / crew name to print, or all names.',
         aria: 'Choose worker for Labor statement', allLabel: 'All names', blank: 'Labor cost', noun: 'labor',
         groupsOf: rows => _pmLaborNameGroups(rows) };
 }
@@ -4508,6 +4878,7 @@ window.pmCatSOA = function(type, nameFilter) {
     if (nameFilter === undefined) { _pmSOAPicker(t); return; }
     const label = t === 'both' ? 'Out Source' : t === 'materials' ? 'Materials' : 'Labor';
     const code  = t === 'both' ? 'MLB' : t === 'materials' ? 'MAT' : 'LAB';
+    const soa   = _pmWeekW().soa;   // "Statement of Account" / Client, or "Cost statement" / Branch owner
     const blank = t === 'both' ? 'Materials & labor' : t === 'materials' ? 'Materials' : 'Labor cost';
     let rows = _pmCatRows(t);
     // A specific name/label was chosen — keep its entries. For labor this merges
@@ -4538,8 +4909,8 @@ window.pmCatSOA = function(type, nameFilter) {
     const period = dates.length
         ? new Date(dates[0] + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }) + ' – ' +
           new Date(dates[dates.length - 1] + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })
-        : 'All bills';
-    const ref = 'SOA-' + code + '-' + String(rows.length).padStart(3, '0');
+        : soa.all;
+    const ref = soa.code + '-' + code + '-' + String(rows.length).padStart(3, '0');
     // Subject of the statement: the chosen worker name, or project-wide.
     const subject = picked || 'project-wide';
 
@@ -4609,12 +4980,12 @@ window.pmCatSOA = function(type, nameFilter) {
           <div class="head">
             <div class="company">DAC'S BUILDING DESIGN SERVICES</div>
             <div class="subtitle">Building Design &middot; Construction Management${location ? ' &middot; ' + _esc(location) : ''}</div>
-            <div class="doctitle">STATEMENT OF ACCOUNT</div>
+            <div class="doctitle">${soa.title.toUpperCase()}</div>
             <div class="docsub">${_esc(label)} &middot; ${_esc(subject)}</div>
           </div>
           <div class="meta">
             <div><div class="meta-l">Project</div><div class="meta-v">${_esc(project)}</div></div>
-            <div><div class="meta-l">Client</div><div class="meta-v">${_esc(client)}</div></div>
+            <div><div class="meta-l">${soa.who}</div><div class="meta-v">${_esc(client)}</div></div>
             ${picked ? `<div><div class="meta-l">${t === 'both' ? 'Out Source' : t === 'materials' ? 'Material' : 'Worker / Crew'}</div><div class="meta-v">${_esc(picked)}</div></div>` : ''}
             <div><div class="meta-l">Period</div><div class="meta-v">${_esc(period)}</div></div>
             <div><div class="meta-l">Ref no.</div><div class="meta-v mono">${_esc(ref)}</div></div>
@@ -4633,7 +5004,7 @@ window.pmCatSOA = function(type, nameFilter) {
               <div class="sig-block"><div class="sig-space"></div><div class="sig-line">Approved by</div></div>
             </div>
           </div>` : ''}
-          <div class="note">Amounts in PHP. This statement lists every ${_esc(label)} entry across all daily bills for the period. Generated ${_esc(today)} &middot; DAC'S admin portal.</div>
+          <div class="note">Amounts in PHP. This statement lists every ${_esc(label)} entry ${soa.across} for the period. Generated ${_esc(today)} &middot; DAC'S admin portal.</div>
         </div>
         <div class="foot">
           <button class="btn-print" onclick="window.print()">Print</button>
@@ -4651,11 +5022,11 @@ window.pmCatSOA = function(type, nameFilter) {
           doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(123,138,130);
           doc.text("Building Design - Construction Management" + (D.location ? " - " + D.location : ""), pw/2, 24, {align:'center'});
           doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(20,83,45);
-          doc.text("STATEMENT OF ACCOUNT", pw/2, 33, {align:'center'});
+          doc.text("${soa.title.toUpperCase()}", pw/2, 33, {align:'center'});
           doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(123,138,130);
           doc.text(D.label + " - " + (D.subject || "project-wide"), pw/2, 38, {align:'center'});
           doc.setFontSize(7.5); doc.setTextColor(150,160,152);
-          doc.text("PROJECT", 14, 50); doc.text("CLIENT", pw/2, 50);
+          doc.text("PROJECT", 14, 50); doc.text("${soa.who.toUpperCase()}", pw/2, 50);
           doc.text("PERIOD", 14, 63); doc.text("REF NO.", pw/2, 63);
           doc.setFont('helvetica','bold'); doc.setFontSize(11); doc.setTextColor(26,38,32);
           doc.text(String(D.project), 14, 56); doc.text(String(D.client), pw/2, 56);
@@ -4693,7 +5064,7 @@ window.pmCatSOA = function(type, nameFilter) {
             fy += 58;
           }
           doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(150,160,152);
-          doc.text(doc.splitTextToSize("Amounts in PHP. This statement lists every " + D.label + " entry across all daily bills for the period. Generated " + D.today + " - DAC'S admin portal.", pw - 28), 14, fy);
+          doc.text(doc.splitTextToSize("Amounts in PHP. This statement lists every " + D.label + " entry ${soa.across} for the period. Generated " + D.today + " - DAC'S admin portal.", pw - 28), 14, fy);
           doc.save(D.fname);
         }
       <\/script>
@@ -4703,37 +5074,50 @@ window.pmCatSOA = function(type, nameFilter) {
 
 window.pmWeekSave = async function() {
     if (!_pmActiveProject) { alert('Please select a client project first.'); return; }
+    const w = _pmWeekW();   // the words of the project being saved
     // A day with no expenses is a valid ₱0 bill. Only two things stop an empty save:
     if (!_pmWeekEntries.length) {
         // bills not loaded: the day may already have one, and this would add a second.
         if (_pmWeekLoadedFor !== _pmActiveProject.id) {
-            alert('The saved bills have not loaded yet. Please refresh the page and try again.'); return;
+            alert(w.notLoaded); return;
         }
         // a typed line that was never added would be lost.
         if (_pmWeekHasTypedLine()) {
-            alert('You have an entry that is not added yet. Click "+ Add to bill" first, or clear it to save with no expenses.'); return;
+            alert(w.typedOnly); return;
         }
+    } else if (_pmWeekHasTypedLine()) {
+        if (!confirm(w.typedToo)) return;
+        // A saved line loaded back for changing goes back to what it was. Left in
+        // the form, it would be added a second time.
+        if (_pmWeekEditEntryId) pmWeekCancelEdit();
     }
     const btn = document.getElementById('pm-week-save-btn');
+    const btnText = document.getElementById('pmd-send-text');
+    _pmWeekRemoved = null;
     // Normalize every entry to a receipts[] of { file, dataUrl, url } so old and new
     // lines share one upload path.
     _pmWeekEntries.forEach(e => { e.receipts = _pmEntryReceiptList(e); });
-    const pending = _pmWeekEntries.reduce((n, e) => n + e.receipts.filter(r => r.file && !r.url).length, 0);
-    if (btn) { btn.disabled = true; btn.textContent = pending ? 'Uploading receipts…' : 'Saving…'; }
+    // The bill as it was when Send was pressed: photos take a while, and another
+    // project can be opened from the Projects page before they are up.
+    const pid = _pmActiveProject.id, day = _pmWeekDate, lines = _pmWeekEntries, billId = _pmWeekEditingId, t = _pmWeekTotals();
+    const pending = lines.reduce((n, e) => n + e.receipts.filter(r => r.file && !r.url).length, 0);
+    _pmWeekSaving = true;   // until the saved bill is read back, nothing on this one may move
+    if (btn) btn.disabled = true;
+    if (btnText) btnText.textContent = pending ? w.savingPhotos : w.saving;
     let rcptFails = 0;
     try {
         // Upload any newly-attached receipt images to storage, fill in their URLs.
         // A failed upload must NOT abort the save — the bill (line data) is what
         // matters most, so we skip the failed image and warn afterward.
         if (pending && typeof storage !== 'undefined') {
-            for (let i = 0; i < _pmWeekEntries.length; i++) {
-                const en = _pmWeekEntries[i];
+            for (let i = 0; i < lines.length; i++) {
+                const en = lines[i];
                 for (let j = 0; j < en.receipts.length; j++) {
                     const r = en.receipts[j];
                     if (r.file && !r.url) {
                         try {
                             const ext = (r.file.name.split('.').pop() || 'jpg').toLowerCase();
-                            const path = `weeklyBillReceipts/${_pmActiveProject.id}/${_pmWeekDate}_${i}_${j}_${Date.now()}.${ext}`;
+                            const path = `weeklyBillReceipts/${pid}/${day}_${i}_${j}_${Date.now()}.${ext}`;
                             const ref = storage.ref(path);
                             await ref.put(r.file);
                             r.url = await ref.getDownloadURL();
@@ -4745,9 +5129,8 @@ window.pmWeekSave = async function() {
                 }
             }
         }
-        const t = _pmWeekTotals();
         const data = {
-            weekEndingDate: _pmWeekDate,
+            weekEndingDate: day,
             labor: t.labor,
             materials: t.mats,              // client-facing, includes combined
             combined: t.combined,          // supply & install portion (admin breakdown)
@@ -4755,7 +5138,7 @@ window.pmWeekSave = async function() {
             directCostTotal: t.direct,     // labor + materials + overhead; client prefers this field
             managementFee: t.fee,
             grandTotal: t.grand,
-            entries: _pmWeekEntries.map(e => {
+            entries: lines.map(e => {
                 const urls = (e.receipts || []).map(r => r.url).filter(Boolean);
                 return { type:e.type, details:e.details, amount:e.amount,
                     ...(e.days ? { days:e.days } : {}),
@@ -4771,25 +5154,26 @@ window.pmWeekSave = async function() {
             }),
             updatedAt: firebase.firestore.FieldValue.serverTimestamp()
         };
-        const col = db.collection('constructionProjects').doc(_pmActiveProject.id).collection('weeklyBills');
-        if (_pmWeekEditingId) {
-            await col.doc(_pmWeekEditingId).update(data);
+        const col = db.collection('constructionProjects').doc(pid).collection('weeklyBills');
+        if (billId) {
+            await col.doc(billId).update(data);
         } else {
             data.createdAt = firebase.firestore.FieldValue.serverTimestamp();
             data.status = 'Submitted';
             await col.add(data);
         }
-        const wasEdit = !!_pmWeekEditingId;
-        await _pmLoadWeekBuilder();
+        _pmWeekSaving = false;
+        if (_pmActiveProject && _pmActiveProject.id === pid) await _pmLoadWeekBuilder();
         if (rcptFails) {
-            _pmToast(`Bill saved — but ${rcptFails} receipt${rcptFails === 1 ? '' : 's'} couldn't upload (storage permissions). Line data is safe.`, true);
+            _pmToast(`${w.savedBut}, but ${rcptFails} photo${rcptFails === 1 ? '' : 's'} did not upload. The costs are safe. Add the photo${rcptFails === 1 ? '' : 's'} again.`, true);
         } else {
-            _pmToast(wasEdit ? 'Daily bill updated' : 'Daily bill saved & sent to client');
+            _pmToast(billId ? w.changeSaved : w.saved);
         }
     } catch(e) {
-        _pmToast('Save failed: ' + e.message, true);
+        _pmToast(w.notSaved + e.message, true);
     } finally {
-        if (btn) btn.disabled = false;
+        _pmWeekSaving = false;
+        _pmWeekSyncBill();      // the button's words again, sent or not
     }
 };
 
@@ -5474,7 +5858,7 @@ window.pmRpMath = {
     num: _pmRpNum, liRate: _pmRpLiRate, liTotal: _pmRpLiTotal, liAcc: _pmRpLiAcc,
     isLump: _pmRpIsLump, groupTotal: _pmRpGroupTotal, groupAmount: _pmRpGroupAmount,
     groupPct: _pmRpGroupPct, grand: _pmRpGrand, acc: _pmRpAcc, pct: _pmRpPct,
-    ciSub: _pmRpCiSub, ciAcc: _pmRpCiAcc
+    ciSub: _pmRpCiSub, ciAcc: _pmRpCiAcc, who: () => _pmRpWho()
 };
 // The report currently open in the builder, with the form's latest keystrokes
 // folded in — so Print reflects what is on screen, not the last save.
@@ -5726,6 +6110,9 @@ function _pmRpBlank() {
     };
 }
 
+// A branch has no client: the client email still on file from before is not copied in.
+const _pmReportEmail = p => CompanyBranch.is(p) ? '' : (p.clientEmail || '');
+
 // ── Builder ────────────────────────────────────────────────
 window.pmRpNew = function() {
     if (!_pmActiveProject) { alert('Please select a client project first.'); return; }
@@ -5733,7 +6120,7 @@ window.pmRpNew = function() {
         date: _pmToday(),
         projectName: _pmActiveProject.projectName || '',
         ownerName: _pmActiveProject.clientName || '',
-        clientEmail: _pmActiveProject.clientEmail || '',
+        clientEmail: _pmReportEmail(_pmActiveProject),
         clientAddress: _pmActiveProject.address || '',
         location: _pmActiveProject.location || _pmActiveProject.address || ''
     });
@@ -5803,7 +6190,7 @@ function _pmRpOptSub(key) {
     const live = id => { const el = document.getElementById(id); return (el ? el.value : (d[id.slice(3)] || '')).trim(); };
     if (key === 'logo')    return on ? 'On — the printed sheet and PDF carry the mark.'
                                      : 'Off — for pre-printed letterhead that already shows it.';
-    if (key === 'amounts') return on ? 'On — the client sees every rate and amount.'
+    if (key === 'amounts') return on ? `On — the ${CompanyBranch.is(_pmActiveProject) ? 'partner' : 'client'} sees every rate and amount.`
                                      : 'Off — progress only, no money columns.';
     if (key === 'submitted') {
         if (!on) return 'Off — no name, no signature line.';
@@ -5946,7 +6333,7 @@ window.pmRpFillFromProject = function() {
     _pmRpSyncHeaderFromDom();
     const from = {
         ownerName: p.clientName || '',
-        clientEmail: p.clientEmail || '',
+        clientEmail: _pmReportEmail(p),
         clientAddress: p.address || '',
         projectName: p.projectName || '',
         location: p.location || p.address || ''
@@ -5960,9 +6347,11 @@ window.pmRpFillFromProject = function() {
         filled.push(k);
     });
     _pmRpSyncSignHints();
-    if (!filled.length) alert('This project has no client details saved yet.');
+    if (!filled.length) alert(`This project has no ${_pmRpWho().toLowerCase()} details saved yet.`);
 };
 
+// Who the report is for, in its own words: "Client", or "Branch owner" on our own branch.
+const _pmRpWho = () => CompanyBranch.who(_pmActiveProject);
 function _pmRpRenderBuilder() {
     const root = document.getElementById('pm-rp-builder');
     if (!root || !_pmRpDoc) return;
@@ -5993,20 +6382,20 @@ function _pmRpRenderBuilder() {
         </div>
       </div>
 
-      ${_pmRpBand('Document info', 'Client, project, and everything that prints in the sheet header')}
+      ${_pmRpBand('Document info', _pmRpWho() + ', project, and everything that prints in the sheet header')}
       <div class="qt-split">
         <div class="qt-stack">
           <div class="qt-panel">
-            <div class="qt-section-title">Client
+            <div class="qt-section-title">${_pmRpWho()}
               <span class="qt-title-checks">
                 <button class="qt-btn qt-btn-outline qt-btn-sm" onclick="pmRpFillFromProject()"
-                        title="Copy the client and project details off this construction project">
+                        title="Copy the ${_pmRpWho().toLowerCase()} and project details off this construction project">
                   <i data-lucide="download"></i> Fill from project
                 </button>
               </span>
             </div>
             <div class="qt-form-grid-wide">
-              ${_pmRpField(d, 'Client name', 'ownerName')}
+              ${_pmRpField(d, CompanyBranch.is(_pmActiveProject) ? 'Branch owner' : 'Client name', 'ownerName')}
               ${_pmRpField(d, 'Address', 'clientAddress', 'text', 'placeholder="Street, barangay, city"')}
               ${_pmRpField(d, 'Email', 'clientEmail', 'email', 'placeholder="name@email.com"')}
             </div>
@@ -6147,7 +6536,7 @@ function _pmRpCostItemsHtml(d) {
             <tr class="rp-lot-note"><td colspan="9">
                 This cost item is priced as <strong>one LOT</strong>. The group amounts below are
                 working figures only — they do <strong>not</strong> add to the total, and they are
-                <strong>not printed</strong> on the client’s sheet. They decide how the LOT’s
+                <strong>not printed</strong> on the ${_pmRpWho().toLowerCase()}’s sheet. They decide how the LOT’s
                 <em>progress</em> is weighted: fill in <strong>every</strong> group to weight by
                 them, or leave any blank and the groups weigh <strong>equally</strong>.
                 <strong>Clear the LOT amount above</strong> to make the groups the breakdown
@@ -7212,9 +7601,11 @@ async function _pmNotifyClientSelfPay(r, approved, reason) {
 // Utilities
 // ══════════════════════════════════════════════════════════
 // 0147 "Inputted By": who entered the record (stamped by the database), first line of the
-// pop-up's body. null (a New form) removes it.
+// pop-up's body, or under the heading of a two-column pop-up. null (a New form) removes it.
 function _pmInputtedBy(titleId, doc) {
     const t = document.getElementById(titleId);
+    const wide = t && t.closest('.apx-hd');
+    if (wide) { if (window.InputtedBy) InputtedBy.mark(wide.querySelector('.apx-hd-sub'), doc || null); return; }
     const head = t && t.closest('.pm-modal-header');
     const body = head && head.nextElementSibling;
     if (body && window.InputtedBy) InputtedBy.mark(body, doc || null, 'prepend');
@@ -7291,6 +7682,7 @@ async function _pmLoadLaborContracts() {
     } catch (e) { console.warn('PM labor contracts load:', e.message); _pmLaborContracts = []; }
     _pmRenderContracts();
     _pmPopulateContractPicker();
+    _pmWeekRenderEntries();      // costs on a job can now name it
     // Not awaited: the contract-derived half of the material categories is
     // ready now, and the custom list repaints the picker when it lands.
     _pmLoadMatCategories();
@@ -7368,12 +7760,12 @@ function _pmPopulateContractPicker() {
                     + '<span class="pmw-cpick-lbl">' + _esc(c.workerName || 'Worker')
                     + ' · ' + _esc(c.scope || 'job') + '</span>'
                     + (st.daily
-                        ? '<span class="pmw-cpick-rem is-daily">' + _fmt(st.paid) + ' paid · daily</span>'
+                        ? '<span class="pmw-cpick-rem is-daily">' + _fmt(st.paid) + ' paid so far</span>'
                         : '<span class="pmw-cpick-rem' + (st.remaining <= 0 ? ' is-settled' : '') + '">'
                           + _fmt(st.remaining) + ' left</span>')
                     + '</label>';
             }).join('')
-            : '<div class="pmw-cpick-empty">No capped jobs yet — add one under Contracts to tag labor to it.</div>';
+            : '<div class="pmw-cpick-empty">No contract jobs yet. You can add one in the Contracts tab.</div>';
         // The list was just rebuilt, so every disabled state went with it.
         _pmApplyDailyPickLock();
     }
@@ -7426,6 +7818,8 @@ function _pmFmtAmountInput(el) {
 }
 window.pmWeekAmountChanged = function() {
     _pmFmtAmountInput(document.getElementById('pm-week-amount'));
+    if (_pmWeekTypedAmount()) _pmWeekAmountError(false);
+    _pmWeekSyncAddBtn();
     _pmUpdateContractSplitPreview();
 };
 
@@ -7505,7 +7899,7 @@ function _pmUpdateContractSplitPreview() {
     const alloc = ids.length > 1 ? _pmAllocateAcrossContracts(ids, total) : [];
     if (!alloc.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
     box.style.display = '';
-    box.innerHTML = '<div class="pmw-split-head">Split across ' + alloc.length + ' jobs</div>'
+    box.innerHTML = '<div class="pmw-split-head">How ' + _fmt(total) + ' is split</div>'
         + alloc.map(a => '<div class="pmw-split-row"><span>' + _esc(a.contract.scope || a.contract.workerName || 'Job')
             + '</span><span class="pmw-split-amt num">' + _fmt(a.amount) + '</span></div>').join('')
         + '<div class="pmw-split-tot"><span>Total</span><span class="num">' + _fmt(total) + '</span></div>';
@@ -7523,13 +7917,16 @@ window.pmWeekContractHint = function() {
     hint.style.display = '';
     if (picked.length === 1) {
         const st = _pmContractStats(picked[0]);
-        hint.innerHTML = st.remaining < 0
+        // DAILY (0063): no agreed price, so nothing is "left" of it.
+        hint.innerHTML = st.daily
+            ? '<strong>' + _fmt(st.paid) + ' paid so far</strong>, paid by the day'
+            : st.remaining < 0
             ? '<strong class="pm-lc-neg">' + _fmt(Math.abs(st.remaining)) + ' over</strong> the ' + _fmt(st.agreed) + ' agreed'
             : '<strong>' + _fmt(st.remaining) + ' left</strong> of ' + _fmt(st.agreed) + ' agreed';
     } else {
         const rem = picked.reduce((s, c) => s + _pmContractStats(c).remaining, 0);
-        hint.innerHTML = 'Splitting across <strong>' + picked.length + ' jobs</strong> · <strong'
-            + (rem < 0 ? ' class="pm-lc-neg"' : '') + '>' + _fmt(rem) + '</strong> left in total';
+        hint.innerHTML = 'Split over <strong>' + picked.length + ' jobs</strong>, <strong'
+            + (rem < 0 ? ' class="pm-lc-neg"' : '') + '>' + _fmt(rem) + '</strong> left in all';
     }
     _pmUpdateContractSplitPreview();
 };
@@ -7596,7 +7993,7 @@ window.pmMatCatPicked = async function(sel) {
     const prevValue = _pmMatCatLastValue || '';
     sel.value = prevValue;
 
-    const raw = window.prompt('New material category');
+    const raw = window.prompt('New name for this list');
     if (raw === null) return;                       // cancelled
     const name = String(raw).trim();
     if (!name) return;
@@ -7620,9 +8017,9 @@ window.pmMatCatPicked = async function(sel) {
         _pmPopulateMatCatPicker(name);              // saved AND selected
         _pmMatCatLastValue = name;
         _pmRenderMatCatManager();
-        _pmToast('"' + name + '" added.');
+        _pmToast('"' + name + '" is on the list');
     } catch (e) {
-        _pmToast('Could not add category: ' + (e.message || e), true);
+        _pmToast('The name was not added: ' + (e.message || e), true);
         _pmPopulateMatCatPicker(prevValue);
     }
 };
@@ -7646,7 +8043,7 @@ function _pmRenderMatCatManager() {
     const host = document.getElementById('pm-week-matcat-chips');
     if (!host) return;
     if (!_pmMatCategories.length) {
-        host.innerHTML = '<span class="pmw-matcat-none">No categories yet — add one from the dropdown.</span>';
+        host.innerHTML = '<span class="pmw-matcat-none">You have not added any names yet.</span>';
         return;
     }
     host.innerHTML = _pmMatCategories.map(c =>
@@ -7661,15 +8058,15 @@ window.pmMatCatDelete = async function(id) {
     // Deleting the NAME does not touch entries already saved with it --
     // the entry stores the string, and the picker's "Currently set" group
     // keeps rendering it. Say so, so nobody expects history to change.
-    if (!window.confirm('Delete "' + cat.name + '"?\n\nEntries already saved under it keep the name.')) return;
+    if (!window.confirm('Remove "' + cat.name + '" from the list?\n\nCosts already saved with this name keep it.')) return;
     try {
         await db.collection('pmCategories').doc(id).delete();
         _pmMatCategories = _pmMatCategories.filter(c => c.id !== id);
         _pmPopulateMatCatPicker();
         _pmRenderMatCatManager();
-        _pmToast('Category deleted.');
+        _pmToast('Removed from the list');
     } catch (e) {
-        _pmToast('Could not delete: ' + (e.message || e), true);
+        _pmToast('The name was not removed: ' + (e.message || e), true);
     }
 };
 
@@ -7723,14 +8120,14 @@ function _pmPopulateMatCatPicker(keep) {
         .sort((a, b) => a.localeCompare(b));
 
     const opt = n => '<option value="' + _esc(n) + '">' + _esc(n) + '</option>';
-    let html = '<option value="">— Uncategorized —</option>';
-    if (contracts.length) html += '<optgroup label="Labor contract workers">' + contracts.map(opt).join('') + '</optgroup>';
-    if (custom.length)    html += '<optgroup label="Custom categories">'      + custom.map(opt).join('')    + '</optgroup>';
+    let html = '<option value="">Not sure, leave blank</option>';
+    if (contracts.length) html += '<optgroup label="Jobs on this project">' + contracts.map(opt).join('') + '</optgroup>';
+    if (custom.length)    html += '<optgroup label="Names you added">'      + custom.map(opt).join('')    + '</optgroup>';
     if (cur && contracts.indexOf(cur) === -1 && custom.indexOf(cur) === -1) {
-        html += '<optgroup label="Currently set">' + opt(cur) + '</optgroup>';
+        html += '<optgroup label="Chosen before">' + opt(cur) + '</optgroup>';
     }
     // Last, so it reads as an action under the list rather than a category.
-    html += '<option value="' + _PM_MATCAT_NEW + '">+ Add new category…</option>';
+    html += '<option value="' + _PM_MATCAT_NEW + '">+ Add a new name to this list</option>';
     sel.innerHTML = html;
     sel.value = cur;
     _pmMatCatLastValue = cur;   // what the sentinel reverts to
@@ -7870,9 +8267,9 @@ function _pmLcAgrRenderState() {
     const link   = document.getElementById('pmLcAgrPdfLink');
     if (link) { if (_pmLcAgrUrl && !_pmLcAgrFile) { link.href = _pmLcAgrUrl; link.style.display = ''; } else link.style.display = 'none'; }
     if (!nameEl) return;
-    if (_pmLcAgrFile)     { nameEl.textContent = _pmLcAgrFile.name + ' (new — will upload on save)'; nameEl.style.color = '#111827'; if (rmEl) rmEl.style.display = ''; }
-    else if (_pmLcAgrUrl) { nameEl.textContent = _pmLcAgrName || 'Signed agreement attached.'; nameEl.style.color = '#111827'; if (rmEl) rmEl.style.display = ''; }
-    else                  { nameEl.textContent = 'No PDF attached.'; nameEl.style.color = '#6b7280'; if (rmEl) rmEl.style.display = 'none'; }
+    nameEl.textContent = _pmLcAgrFile ? _pmLcAgrFile.name : _pmLcAgrUrl ? (_pmLcAgrName || 'Signed copy added') : 'Add the signed PDF';
+    if (rmEl) rmEl.style.display = _pmLcAgrFile || _pmLcAgrUrl ? '' : 'none';
+    if (window.LaborContractUI) LaborContractUI.pmLc.refresh();
 }
 window.pmLcAgrPdfPick = function(input) {
     const f = input && input.files && input.files[0];
@@ -7912,9 +8309,9 @@ function _pmOcAgrRenderState() {
     const link   = document.getElementById('pmOcAgrPdfLink');
     if (link) { if (_pmOcAgrUrl && !_pmOcAgrFile) { link.href = _pmOcAgrUrl; link.style.display = ''; } else link.style.display = 'none'; }
     if (!nameEl) return;
-    if (_pmOcAgrFile)     { nameEl.textContent = _pmOcAgrFile.name + ' (new — will upload on save)'; nameEl.style.color = '#111827'; if (rmEl) rmEl.style.display = ''; }
-    else if (_pmOcAgrUrl) { nameEl.textContent = _pmOcAgrName || 'Signed agreement attached.'; nameEl.style.color = '#111827'; if (rmEl) rmEl.style.display = ''; }
-    else                  { nameEl.textContent = 'No PDF attached.'; nameEl.style.color = '#6b7280'; if (rmEl) rmEl.style.display = 'none'; }
+    nameEl.textContent = _pmOcAgrFile ? _pmOcAgrFile.name : _pmOcAgrUrl ? (_pmOcAgrName || 'Signed copy added') : 'Add the signed PDF';
+    if (rmEl) rmEl.style.display = _pmOcAgrFile || _pmOcAgrUrl ? '' : 'none';
+    if (window.LaborContractUI) LaborContractUI.pmOc.refresh();
 }
 window.pmOcAgrPdfPick = function(input) {
     const f = input && input.files && input.files[0];
@@ -8108,7 +8505,8 @@ function _pmWorksRow(value) {
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'lc-work-input';
-    input.placeholder = 'e.g. Plumbing Works';
+    input.placeholder = 'e.g. Plumbing';
+    input.autocomplete = 'off';
     input.value = value || '';
     input.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') { e.preventDefault(); _pmWorksRow(''); _pmWorksFocusLast(); }
@@ -8116,7 +8514,7 @@ function _pmWorksRow(value) {
     const del = document.createElement('button');
     del.type = 'button';
     del.className = 'lc-work-del';
-    del.title = 'Remove this work';
+    del.title = 'Remove this job';
     del.textContent = '×';
     del.onclick = () => { row.remove(); _pmWorksRenumber(); };
     row.appendChild(input); row.appendChild(del);
@@ -8129,9 +8527,11 @@ function _pmWorksFocusLast() {
 }
 function _pmWorksRenumber() {
     const rows = [...document.querySelectorAll('#pmLcWorksList .lc-work-row')];
-    rows.forEach((r, i) => r.style.setProperty('--n', JSON.stringify(String(i + 1))));
-    const hint = document.getElementById('pmLcWorksCount');
-    if (hint) hint.textContent = rows.length ? rows.length + (rows.length === 1 ? ' work' : ' works') : 'No works added yet.';
+    rows.forEach((r, i) => {
+        r.style.setProperty('--n', JSON.stringify(String(i + 1)));
+        r.querySelector('.lc-work-input').setAttribute('aria-label', 'Job ' + (i + 1));
+        r.querySelector('.lc-work-del').setAttribute('aria-label', 'Remove job ' + (i + 1));
+    });
 }
 function _pmIsLumpsumMode() {
     const r = document.querySelector('input[name="pmLcShape"]:checked');
@@ -8148,27 +8548,20 @@ function _pmWorksCollect() {
     return [...document.querySelectorAll('#pmLcWorksList .lc-work-input')]
         .map(i => i.value.trim()).filter(Boolean);
 }
+// Shows and hides. The words that change with it: words() in js/labor-contract-ui.js.
 window.pmLcApplyShape = function() {
     const lump  = _pmIsLumpsumMode();
     const daily = _pmIsDailyMode();
     const box = document.getElementById('pmLcWorksBox');
     if (box) box.style.display = lump ? '' : 'none';
-    const lbl = document.getElementById('pmLcScopeLabel');
-    if (lbl) lbl.textContent = lump ? 'Contract Title' : 'Scope / Job';
-    const sIn = document.getElementById('pmLcScope');
-    if (sIn) sIn.placeholder = lump ? 'e.g. General Works Package' : 'e.g. Tiling & masonry';
-    // DAILY (migration 0063) has no cap, so the whole "What's the agreed total?"
-    // step is hidden rather than left showing a box that means nothing. Hiding
+    // DAILY (migration 0063) has no cap, so the whole price question
+    // is hidden rather than left showing a box that means nothing. Hiding
     // it — instead of disabling it — is deliberate: a greyed field still reads
     // as a number someone forgot to fill in.
     const amtStep = document.getElementById('pmLcAmountStep');
     if (amtStep) amtStep.style.display = daily ? 'none' : '';
     const dailyNote = document.getElementById('pmLcDailyNote');
     if (dailyNote) dailyNote.style.display = daily ? '' : 'none';
-    const hint = document.getElementById('pmLcAmountHint');
-    if (hint) hint.textContent = lump
-        ? 'ONE cap for every work listed above — entries draw down this single total.'
-        : '';
     if (lump && !document.querySelectorAll('#pmLcWorksList .lc-work-row').length) _pmWorksRow('');
 };
 window.pmLcWorksAdd = function() { _pmWorksRow(''); _pmWorksFocusLast(); };
@@ -8196,12 +8589,13 @@ window.pmLcOpenNew = function() {
     document.getElementById('pmLcAmount').value = '';
     document.getElementById('pmLcNotes').value = '';
     const pk = document.querySelector('input[name="pmLcPayType"][value="pakyaw"]'); if (pk) pk.checked = true;
-    const t = document.getElementById('pmLcModalTitle'); if (t) t.textContent = 'New Labor Contract';
+    const t = document.getElementById('pmLcModalTitle'); if (t) t.textContent = 'New labor contract';
     _pmWorksPopulate(null);                // resets to Single job, empty works
     _pmLcAgrPopulate(null);
     _pmPopulateContractPicker();
     _pmInputtedBy('pmLcModalTitle', null);   // 0147
     document.getElementById('pmLaborContractModal').style.display = 'flex';
+    if (window.LaborContractUI) LaborContractUI.pmLc.opened(null);
 };
 window.pmLcOpenEdit = function(id) {
     const c = _pmLaborContracts.find(x => x.id === id); if (!c) return;
@@ -8212,22 +8606,27 @@ window.pmLcOpenEdit = function(id) {
     document.getElementById('pmLcNotes').value = c.notes || '';
     const r = document.querySelector('input[name="pmLcPayType"][value="' + (c.payType === 'inhouse' ? 'inhouse' : 'pakyaw') + '"]'); if (r) r.checked = true;
     const t = document.getElementById('pmLcModalTitle');
-    if (t) t.textContent = _pmIsLumpsum(c) ? 'Edit Lumpsum Contract' : 'Edit Labor Contract';
+    if (t) t.textContent = 'Edit labor contract';
     _pmWorksPopulate(c);                   // opens in whichever shape it was saved as
     _pmLcAgrPopulate(c);
     _pmPopulateContractPicker();
     _pmInputtedBy('pmLcModalTitle', c);   // 0147
     document.getElementById('pmLaborContractModal').style.display = 'flex';
+    if (window.LaborContractUI) LaborContractUI.pmLc.opened(c);
 };
 window.pmLcSave = async function(e) {
     if (e) e.preventDefault();
     if (!_pmActiveProject) { _pmToast('No project selected.', true); return; }
+    // Says what is missing, under its own question. The checks below stay as the last guard.
+    if (window.LaborContractUI && !LaborContractUI.pmLc.ready()) return;
     const id = document.getElementById('pmLcId').value;
     const workerName = document.getElementById('pmLcWorker').value.trim();
-    const scope = document.getElementById('pmLcScope').value.trim();
+    const typedScope = document.getElementById('pmLcScope').value.trim();
     // Lumpsum works (migration 0062) — names only, never amounts. Single-job mode
     // collects none, so an ordinary contract saves an empty array and is unchanged.
     const works = _pmWorksCollect();
+    // A new contract for many jobs with no short name is named after its jobs. On Edit a blank stays a blank.
+    const scope = typedScope || (id ? '' : works.join(', '));
     // DAILY BASIS (migration 0063): uncapped. The amount box is hidden in this
     // mode, so whatever it still holds is stale — the cap is forced to 0 rather
     // than read, or reopening a daily contract that used to be capped would
@@ -8241,7 +8640,8 @@ window.pmLcSave = async function(e) {
     if (!workerName) { _pmToast('Enter the worker name.', true); return; }
     // The cap is required for every shape EXCEPT daily, which has none by
     // definition — the old unconditional guard is what made this impossible.
-    if (!daily && agreedAmount <= 0) { _pmToast('Enter the agreed amount (cap).', true); return; }
+    if (!daily && agreedAmount <= 0) { _pmToast('Enter the total agreed price.', true); return; }
+    showExpLoading('pmLcSaveBtn', true);   // a second press while the PDF uploads would save it twice
     try {
         // Worker Agreement: upload a newly-picked PDF; keep an existing one; clear
         // when removed. IMPORTANT: only write the agreement columns when there is an
@@ -8289,6 +8689,7 @@ window.pmLcSave = async function(e) {
         _pmToast('Contract saved');
         await _pmLoadLaborContracts();
     } catch (err) { _pmToast('Error: ' + err.message, true); }
+    finally { showExpLoading('pmLcSaveBtn', false); }
 };
 window.pmLcRaiseCap = async function(id) {
     const c = _pmLaborContracts.find(x => x.id === id); if (!c) return;
@@ -8816,6 +9217,7 @@ async function _pmLoadOutsourceContracts() {
     } catch (e) { console.warn('PM outsource contracts load:', e.message); _pmOutsourceContracts = []; }
     _pmRenderOutsource();
     _pmPopulateOutsourcePicker();
+    _pmWeekRenderEntries();      // costs on a job can now name it
     if (typeof _pmRenderContractsTab === 'function') _pmRenderContractsTab();   // refresh merged Contracts tab
 }
 
@@ -8852,12 +9254,12 @@ function _pmPopulateOutsourcePicker() {
     const sel = document.getElementById('pm-week-outsource');
     if (sel) {
         const cur = sel.value;
-        sel.innerHTML = '<option value="">— None (regular out source) —</option>'
+        sel.innerHTML = '<option value="">No, regular pay</option>'
             + _pmOutsourceContracts.map(c => {
                 const st = _pmOcStats(c);
                 // A daily job has no cap to be "left" of, so it states what it
                 // has been paid instead — never a remainder against nothing.
-                const tail = st.daily ? _fmt(st.paid) + ' paid · daily' : _fmt(st.remaining) + ' left';
+                const tail = _fmt(st.daily ? st.paid : st.remaining) + (st.daily ? ' paid so far' : ' left');
                 return '<option value="' + c.id + '">' + _esc(c.workerName || 'Vendor') + ' · ' + _esc(c.scope || 'job')
                     + ' (' + tail + ')</option>';
             }).join('');
@@ -8878,7 +9280,7 @@ window.pmWeekOutsourceHint = function() {
     // DAILY (0063): no cap, so no "left" and no over-cap warning — the honest
     // figure is what this vendor has been paid so far.
     if (st.daily) {
-        hint.innerHTML = '<strong>' + _fmt(st.paid) + ' paid so far</strong> · daily basis, no agreed total';
+        hint.innerHTML = '<strong>' + _fmt(st.paid) + ' paid so far</strong>, paid by the day';
         return;
     }
     hint.innerHTML = st.remaining < 0
@@ -8993,12 +9395,13 @@ window.pmOcOpenNew = function() {
     document.getElementById('pmOcAmount').value = '';
     document.getElementById('pmOcNotes').value = '';
     const pk = document.querySelector('input[name="pmOcPayType"][value="pakyaw"]'); if (pk) pk.checked = true;
-    const t = document.getElementById('pmOcModalTitle'); if (t) t.textContent = 'New Out Source Contract';
+    const t = document.getElementById('pmOcModalTitle'); if (t) t.textContent = 'New Out Source contract';
     _pmOcShapePopulate(null);          // resets to Agreed total, cap box shown
     _pmOcAgrPopulate(null);            // clear any PDF left picked by the last open
     _pmPopulateOutsourcePicker();
     _pmInputtedBy('pmOcModalTitle', null);   // 0147
     document.getElementById('pmOutsourceContractModal').style.display = 'flex';
+    if (window.LaborContractUI) LaborContractUI.pmOc.opened(null);
 };
 window.pmOcOpenEdit = function(id) {
     const c = _pmOutsourceContracts.find(x => x.id === id); if (!c) return;
@@ -9008,16 +9411,19 @@ window.pmOcOpenEdit = function(id) {
     document.getElementById('pmOcAmount').value = c.agreedAmount ? Number(c.agreedAmount).toLocaleString('en-PH') : '';
     document.getElementById('pmOcNotes').value = c.notes || '';
     const r = document.querySelector('input[name="pmOcPayType"][value="' + (c.payType === 'inhouse' ? 'inhouse' : 'pakyaw') + '"]'); if (r) r.checked = true;
-    const t = document.getElementById('pmOcModalTitle'); if (t) t.textContent = 'Edit Out Source Contract';
+    const t = document.getElementById('pmOcModalTitle'); if (t) t.textContent = 'Edit Out Source contract';
     _pmOcShapePopulate(c);             // opens in whichever shape it was saved as
     _pmOcAgrPopulate(c);               // show the signed PDF this vendor already has
     _pmPopulateOutsourcePicker();
     _pmInputtedBy('pmOcModalTitle', c);   // 0147
     document.getElementById('pmOutsourceContractModal').style.display = 'flex';
+    if (window.LaborContractUI) LaborContractUI.pmOc.opened(c);
 };
 window.pmOcSave = async function(e) {
     if (e) e.preventDefault();
     if (!_pmActiveProject) { _pmToast('No project selected.', true); return; }
+    // Says what is missing, under its own question. The checks below stay as the last guard.
+    if (window.LaborContractUI && !LaborContractUI.pmOc.ready()) return;
     const id = document.getElementById('pmOcId').value;
     const workerName = document.getElementById('pmOcWorker').value.trim();
     const scope = document.getElementById('pmOcScope').value.trim();
@@ -9034,7 +9440,8 @@ window.pmOcSave = async function(e) {
     if (!workerName) { _pmToast('Enter the vendor / crew name.', true); return; }
     // The cap is required for every shape EXCEPT daily, which has none by
     // definition — the old unconditional guard is what made this impossible.
-    if (!daily && agreedAmount <= 0) { _pmToast('Enter the agreed amount (cap).', true); return; }
+    if (!daily && agreedAmount <= 0) { _pmToast('Enter the total agreed price.', true); return; }
+    showExpLoading('pmOcSaveBtn', true);   // a second press while the PDF uploads would save it twice
     try {
         // Out Source Agreement: upload a newly-picked PDF; keep an existing one;
         // clear when removed. Written ONLY when there is an actual agreement
@@ -9090,6 +9497,7 @@ window.pmOcSave = async function(e) {
         _pmToast('Contract saved');
         await _pmLoadOutsourceContracts();
     } catch (err) { _pmToast('Error: ' + err.message, true); }
+    finally { showExpLoading('pmOcSaveBtn', false); }
 };
 window.pmOcRaiseCap = async function(id) {
     const c = _pmOutsourceContracts.find(x => x.id === id); if (!c) return;
@@ -9849,7 +10257,11 @@ let _pmRptState = {
     loading: false,
     bills: [],        // weeklyBills docs (across selected project or all projects)
     contracts: [],    // laborContracts docs (for worker-name resolution)
-    projects: [],      // the PM project(s) currently in scope
+    projects: [],      // the PM project(s) currently in scope — client jobs only, or the one branch picked
+    oneBranch: false,  // the one project picked is a company branch
+    branches: [],      // company branches, under All Projects only
+    branchBills: [],   // their weeklyBills docs, with the fee taken off
+    branchError: false, // those could not be read
     share: null,       // { read, reserves, error } — owner-role only; never derived from a failed fetch
     fetchError: false, // bills/payments fetch failed — sharing figures must not render
     payReqs: [],       // paymentRequests docs (across selected project or all projects) — cash-receipt section, always all-time
@@ -9872,34 +10284,20 @@ window.initPMReportsDashboard = async function () {
     // nav-in doesn't show a false "No Projects Yet" empty state.
     if (!(_pmProjects || []).length) await _pmLoadProjects();
 
-    // Year selector
-    const yearSel = document.getElementById('pmRptYearSel');
-    if (yearSel) {
-        const cy = new Date().getFullYear();
-        const prev = yearSel.value ? parseInt(yearSel.value) : _pmRptState.year;
-        yearSel.innerHTML = '';
-        for (let y = cy + 1; y >= cy - 4; y--) {
-            const o = document.createElement('option');
-            o.value = y; o.textContent = y;
-            if (y === prev) o.selected = true;
-            yearSel.appendChild(o);
-        }
-        _pmRptState.year = parseInt(yearSel.value) || cy;
-    }
+    // The year comes from the year button at the top (js/year-view.js).
+    _pmRptState.year = window.YearView ? window.YearView.year() : new Date().getFullYear();
 
     // Project selector — reuse the already-loaded PM project list.
     const projSel = document.getElementById('pmRptProjectSel');
     if (projSel) {
         const prevId = projSel.value || _pmRptState.projectId;
-        projSel.innerHTML = '<option value="">All Projects</option>';
-        (_pmProjects || []).forEach(p => {
-            const o = document.createElement('option');
-            o.value = p.id;
-            o.textContent = p.projectName || p.clientName || 'Untitled Project';
-            if (p.id === prevId) o.selected = true;
-            projSel.appendChild(o);
-        });
-        _pmRptState.projectId = projSel.value || '';
+        const all = _pmProjects || [], branches = CompanyBranch.branches(all);
+        const keep = all.some(p => p.id === prevId) ? prevId : '';
+        const opts = list => list.map(p => `<option value="${_esc(p.id)}"${p.id === keep ? ' selected' : ''}>${_esc(_pmRptName(p))}</option>`).join('');
+        projSel.innerHTML = '<option value="">All Projects</option>' + opts(CompanyBranch.clientJobs(all))
+            + (branches.length ? `<optgroup label="Company branches">${opts(branches)}</optgroup>` : '');
+        projSel.value = keep;
+        _pmRptState.projectId = keep;
     }
 
     document.querySelectorAll('#pmRptPeriodTabs .rpt-tab').forEach(t =>
@@ -9913,11 +10311,6 @@ window.initPMReportsDashboard = async function () {
         return;
     }
     loadPMRptData();
-};
-
-window.onPmRptYearChange = function () {
-    _pmRptState.year = parseInt(document.getElementById('pmRptYearSel')?.value) || new Date().getFullYear();
-    renderPMReportsDashboard();
 };
 
 window.onPmRptProjectChange = function () {
@@ -9957,9 +10350,90 @@ function _pmRptShowNoProjects() {
 function _pmRptShowLoading() {
     const row = document.getElementById('pmRptKpiRow');
     if (row) row.innerHTML = '<div class="rpt-loading"><span class="rpt-spinner"></span>Loading report data…</div>';
+    const branches = document.getElementById('pmRptBranchBlock');
+    if (branches) { branches.innerHTML = ''; branches.style.display = 'none'; }
 }
 
+// ── Company branches (js/company-branch.js) ─────────────────────────
+// Our own jobs are kept out of every client figure on this page: projects / bills /
+// contracts / payReqs hold client jobs only. The branches sit in `branches` and
+// `branchBills` (as _pmRptBranchBill counts them) and are drawn in a block of their own, for
+// the same year. One branch picked = the page shows that branch's costs only.
+const _pmRptBranches = () => _pmRptState.branches || [];
+const _pmRptName = p => p.projectName || p.clientName || 'Untitled Project';
+const _pmRptSpent = groups => groups.reduce((s, g) => s + g.totalSpent, 0);
+// One day of a branch as this page counts it, so it costs the same here as on its card and in
+// every "View by": the day's whole cost by the shared rule (PMShare.directCost), what its lines do
+// not cover included.
+function _pmRptBranchBill(b) {
+    const entries = _pmBillEntries(b).slice();
+    const rest = Math.round((window.PMShare.directCost([b]) - entries.reduce((s, e) => s + (Number(e.amount) || 0), 0)) * 100) / 100;
+    if (rest) entries.push({ type: 'materials', details: 'Other cost of the day', amount: rest });
+    return { ...b, entries, managementFee: 0 };
+}
+const _pmRptClientNote = () => _pmRptBranches().length ? ' <span class="pm-rpt-only">Client projects only</span>' : '';
+
+// null = nothing to show (no branches, or one project picked). total and together are
+// null when the costs behind them could not be read. Whole-year figures: "View by" never moves them.
+function _pmRptBranchModel() {
+    const s = _pmRptState, list = _pmRptBranches();
+    if (!list.length || s.projectId) return null;
+    if (s.branchError) return { total: null, rows: [], together: null };
+    const cost = (projects, bills) => _pmRptSpent(_pmRptComputePeriodGroups('annual', s.year, projects, bills));
+    const rows = list.map(p => ({ id: p.id, name: _pmRptName(p), spent: cost([p], s.branchBills.filter(b => b.projectId === p.id)) }))
+        .sort((a, b) => b.spent - a.spent || a.name.localeCompare(b.name));
+    const total = rows.reduce((sum, r) => sum + r.spent, 0);
+    return { total, rows, together: s.fetchError || !s.projects.length ? null : cost(s.projects, s.bills) + total };
+}
+const _PM_RPT_BRANCH_FAILED = 'The costs of the company branches could not be loaded. Refresh the page to try again.';
+
+function _pmRptRenderBranches() {
+    const box = document.getElementById('pmRptBranchBlock');
+    if (!box) return;
+    const m = window.currentUserRole === 'staff' ? null : _pmRptBranchModel();
+    box.style.display = m ? '' : 'none';
+    if (!m) { box.innerHTML = ''; return; }
+    const line = (name, amount, cls) => `<div class="pm-rpt-branch-row${cls || ''}"><span>${name}</span><b>&#8369;${formatNum(amount)}</b></div>`;
+    box.innerHTML = '<div class="rpt-group"><span class="rpt-group-title">Company branches</span><span class="rpt-group-rule"></span></div>'
+        + '<div class="pm-rpt-branch">'
+        + (m.total === null ? `<p class="pm-rpt-branch-note">${_PM_RPT_BRANCH_FAILED}</p>`
+            : line('Total cost &middot; ' + _pmRptState.year, m.total, ' is-total')
+              + m.rows.map(r => line(_esc(r.name), r.spent)).join('')
+              + (m.together === null ? '' : line('Client projects and branches together', m.together, ' is-together'))
+              + '<p class="pm-rpt-branch-note">Our own branches: costs only. They are not in the client figures above.</p>')
+        + '</div>';
+}
+
+// Which cards this page shows, and their small print. A client project, or All
+// Projects with no branches, reads exactly as the page is written in admin.html.
+const _PM_RPT_TEXT = {
+    client: {
+        bva: 'Cumulative spend-to-date vs. total project budget', trend: 'Labor vs Materials vs Outsource per period', cat: 'By entry type',
+        trendTip: 'This chart shows how much was spent each period on Labor, Materials, and Outsource — from Daily Expenses entries. See the Budget vs Actual chart above for how this compares to the project\'s total budget.',
+        catTip: 'This donut chart shows how total spending is split across Labor, Materials, Outsource, and Management Fee — based on each Daily Expenses entry\'s type.',
+    },
+    branch: {
+        bva: '', trend: 'Labor vs Materials vs Outsource per period', cat: 'By entry type',
+        trendTip: 'This chart shows how much was spent each period on Labor, Materials, and Outsource — from Daily Expenses entries.',
+        catTip: 'This donut chart shows how total spending is split across Labor, Materials and Outsource — based on each Daily Expenses entry\'s type.',
+    },
+};
+function _pmRptShowCards() {
+    const one = !!_pmRptState.oneBranch, none = !_pmRptState.projects.length;   // none = only branches exist
+    const t = _PM_RPT_TEXT[one ? 'branch' : 'client'], only = _pmRptBranches().length ? ' · Client projects only' : '';
+    const show = (id, on) => { const el = document.getElementById(id); if (el) el.style.display = on ? '' : 'none'; };
+    show('pmRptBvaCard', !one && !none); show('pmRptTrendCard', !none); show('pmRptCatCard', !none);
+    if (window.currentUserRole !== 'staff') show('pmRptKpiRow', !none);
+    setText('pmRptBvaSub', t.bva + only); setText('pmRptTrendSubtitle', t.trend + only); setText('pmRptCatSub', t.cat + only);
+    [['pmRptTrendTip', t.trendTip], ['pmRptCatTip', t.catTip]].forEach(([id, text]) => {
+        const el = document.getElementById(id);
+        if (el) el.setAttribute('data-tip', text);
+    });
+}
+
+let _pmRptLoads = 0;
 async function loadPMRptData() {
+    const load = ++_pmRptLoads, replaced = () => load !== _pmRptLoads;   // a newer pick is loading: leave it alone
     const empty = document.getElementById('pmRptEmptyState');
     const content = document.getElementById('pmRptContent');
     if (empty) empty.style.display = 'none';
@@ -9968,10 +10442,11 @@ async function loadPMRptData() {
     _pmRptState.loading = true;
     _pmRptShowLoading();
 
-    const scopeProjects = _pmRptState.projectId
-        ? (_pmProjects || []).filter(p => p.id === _pmRptState.projectId)
-        : (_pmProjects || []);
-    _pmRptState.projects = scopeProjects;
+    const picked = _pmRptState.projectId ? (_pmProjects || []).filter(p => p.id === _pmRptState.projectId) : null;
+    const scopeProjects = picked || CompanyBranch.clientJobs(_pmProjects);
+    const branches = picked ? [] : CompanyBranch.branches(_pmProjects);
+    const oneBranch = !!picked && CompanyBranch.is(picked[0]);
+    Object.assign(_pmRptState, { projects: scopeProjects, oneBranch, branches, branchBills: [], branchError: false });
 
     // Scope reads as a chip (COMPANY-WIDE / the project name); the count sits
     // beside it as quiet meta text.
@@ -9979,12 +10454,13 @@ async function loadPMRptData() {
         ? (scopeProjects[0]?.projectName || scopeProjects[0]?.clientName || 'Project')
         : 'Company-Wide';
     setText('pmRptScopeChip', label.toUpperCase());
-    setText('pmRptCompanySub', `${scopeProjects.length} project${scopeProjects.length !== 1 ? 's' : ''}`);
+    setText('pmRptCompanySub', _pmRptCountText());
 
-    if (!scopeProjects.length) {
+    if (!scopeProjects.length && !branches.length) {
         _pmRptState.bills = [];
         _pmRptState.contracts = [];
         _pmRptState.payReqs = [];
+        _pmRptState.loading = false;
         renderPMReportsDashboard();
         return;
     }
@@ -9998,39 +10474,62 @@ async function loadPMRptData() {
             const [billsSnap, lcSnap, payReqSnap] = await Promise.all([
                 _pmRptCol(p.id).get(),
                 _pmRptLcCol(p.id).get(),
-                db.collection('paymentRequests').where('constructionProjectId', '==', p.id).get(),
+                oneBranch ? { docs: [] } : db.collection('paymentRequests').where('constructionProjectId', '==', p.id).get(),
             ]);
-            const bills = billsSnap.docs.map(d => ({ id: d.id, projectId: p.id, ...d.data() }));
+            const bills = billsSnap.docs.map(d => ({ id: d.id, projectId: p.id, ...d.data() })).map(b => oneBranch ? _pmRptBranchBill(b) : b);
             const contracts = lcSnap.docs.map(d => ({ id: d.id, projectId: p.id, ...d.data() }));
             const payReqs = payReqSnap.docs.map(d => ({ id: d.id, projectId: p.id, ...d.data() }));
             return { bills, contracts, payReqs };
         }));
+        if (replaced()) return;
         _pmRptState.bills = results.flatMap(r => r.bills);
         _pmRptState.contracts = results.flatMap(r => r.contracts);
         _pmRptState.payReqs = results.flatMap(r => r.payReqs);
         _pmRptState.fetchError = false;
     } catch (err) {
         console.error('PM Reports fetch error:', err);
+        if (replaced()) return;
         _pmRptState.bills = [];
         _pmRptState.contracts = [];
         _pmRptState.payReqs = [];
         _pmRptState.fetchError = true;
     }
+    // The branches' costs, on their own: a failure here leaves the client figures alone.
+    try {
+        const snaps = await Promise.all(branches.map(p => _pmRptCol(p.id).get()));
+        if (replaced()) return;
+        _pmRptState.branchBills = snaps.flatMap((snap, i) =>
+            snap.docs.map(d => _pmRptBranchBill({ id: d.id, projectId: branches[i].id, ...d.data() })));
+    } catch (err) {
+        console.error('PM Reports, company branches:', err);
+        if (replaced()) return;
+        _pmRptState.branchError = true;
+    }
     // Sharing split + recorded reserves for the projects in scope (owner-role
     // only). Kept separate from the cost fetch so a failure here shows as an
     // error card instead of ₱0 figures (plan D7).
     _pmRptState.share = null;
-    if (_pmCanSeeShare() && scopeProjects.length) {
+    if (_pmCanSeeShare() && scopeProjects.length && !oneBranch) {
         const ids = scopeProjects.map(p => p.id);
         try {
             const [read, reserves] = await Promise.all([window.PMShare.load(ids), window.WF.reserveFor(ids)]);
+            if (replaced()) return;
             _pmRptState.share = { read, reserves, error: null };
         } catch (e) {
+            if (replaced()) return;
             _pmRptState.share = { error: e.message || 'failed' };
         }
     }
     _pmRptState.loading = false;
     renderPMReportsDashboard();
+}
+
+// "3 projects", or with branches "3 client projects · 2 company branches".
+function _pmRptCountText() {
+    const n = _pmRptState.projects.length, m = _pmRptBranches().length;
+    if (_pmRptState.oneBranch) return 'Company branch';
+    if (!m) return `${n} project${n !== 1 ? 's' : ''}`;
+    return `${n} client project${n !== 1 ? 's' : ''} · ${m} company branch${m !== 1 ? 'es' : ''}`;
 }
 
 // ── Period grouping engine — keyed off each weeklyBills doc's weekEndingDate ──
@@ -10107,15 +10606,19 @@ function _pmRptComputePeriodGroups(period, year, projects, bills) {
             return _PM_RPT_MONTHS.map((mo, i) =>
                 _finish(`${mo} ${year}`, _PM_RPT_MON3[i], _sumRange(dt => dt.getFullYear() === year && dt.getMonth() === i)));
         case 'weekly': {
-            const weeks = _pmRptWeeksInYear(year);
-            return weeks.map(wk => _finish(`Wk ${wk.num} · ${_pmRptFmtDateShort(wk.start)}`, `W${wk.num}`,
-                _sumRange(dt => dt >= wk.start && dt <= wk.end))
-            ).filter(w => w.totalSpent > 0 || w.cumSpent > 0);
+            // A bill's date reads as 8 AM here and wk.end is the last day's midnight, so the test is
+            // "before the next day": with <= wk.end every Sunday and 31 December fell out.
+            return _pmRptWeeksInYear(year).map(wk => {
+                const next = new Date(wk.end); next.setDate(next.getDate() + 1);
+                return _finish(`Wk ${wk.num} · ${_pmRptFmtDateShort(wk.start)}`, `W${wk.num}`,
+                    _sumRange(dt => dt >= wk.start && dt < next));
+            }).filter(w => w.totalSpent > 0 || w.cumSpent > 0);
         }
         default: return [];
     }
 }
 
+// Monday to Sunday weeks, cut at 1 January and 31 December, so every day of the year is in one.
 function _pmRptWeeksInYear(year) {
     const weeks = [];
     let d = new Date(year, 0, 4);
@@ -10133,6 +10636,12 @@ function _pmRptWeeksInYear(year) {
         d.setDate(d.getDate() + 7); num++;
         if (num > 55) break;
     }
+    // Days before the first Monday (1 to 3 January 2027) are the end of last year's last week.
+    const jan1 = new Date(year, 0, 1);
+    if (weeks[0].start > jan1) {
+        const end = new Date(weeks[0].start); end.setDate(end.getDate() - 1);
+        weeks.unshift({ num: _pmRptWeeksInYear(year - 1).pop().num, start: jan1, end });
+    }
     return weeks;
 }
 
@@ -10141,16 +10650,19 @@ function _pmRptFmtDateShort(d) {
 }
 
 function renderPMReportsDashboard() {
-    if (!_pmRptState.projects.length) {
+    if (_pmRptState.loading) return;   // the load in progress draws the page when it has its figures
+    if (!_pmRptState.projects.length && !_pmRptBranches().length) {
         _pmRptShowNoProjects();
         return;
     }
     let groups = _pmRptComputePeriodGroups(_pmRptState.period, _pmRptState.year, _pmRptState.projects, _pmRptState.bills);
 
+    _pmRptShowCards();
     _pmRptRenderKPIs(groups);
+    _pmRptRenderBranches();
     _pmRptRenderTrendChart(groups);
     _pmRptRenderCategoryChart(groups);
-    _pmRptRenderBvaChart(groups);
+    if (!_pmRptState.oneBranch) _pmRptRenderBvaChart(groups);
     _pmRptRenderDetailTables();
     if (typeof lucide !== 'undefined') lucide.createIcons();
 }
@@ -10182,7 +10694,7 @@ function _pmRptRenderKPIs(groups) {
     const t = _pmRptTotals(groups);
     const projLabel = _pmRptState.projectId
         ? (_pmRptState.projects[0]?.projectName || _pmRptState.projects[0]?.clientName || 'Project')
-        : 'All Projects';
+        : _pmRptBranches().length ? 'Client projects only' : 'All Projects';
 
     // Section heading: a small caption + hairline, so the strip reads as three
     // stories (what the job is worth / where it went / what's left) instead of
@@ -10210,8 +10722,31 @@ function _pmRptRenderKPIs(groups) {
 
     let html = '';
 
+    // ── One company branch: what it cost, and on what. Nothing else. ──
+    if (_pmRptState.oneBranch) {
+        if (_pmRptState.fetchError) {
+            row.innerHTML = '<div class="pm-rpt-branch"><p class="pm-rpt-branch-note">The costs of this branch could not be loaded. Refresh the page to try again.</p></div>';
+            return;
+        }
+        row.innerHTML = _group('Total Cost')
+            + '<div class="rpt-grid"><div class="rpt-kpi-card rpt-kpi-card--lg">'
+            +   '<div class="rpt-kpi-ico"><i data-lucide="trending-down"></i></div>'
+            +   '<div class="rpt-kpi-label">Total Cost</div>'
+            +   '<div class="rpt-kpi-val">&#8369;' + formatNum(t.spent) + '</div>'
+            +   '<div class="rpt-kpi-sub">' + _esc(projLabel) + ' &middot; ' + _pmRptState.year + '</div>'
+            + '</div></div>'
+            + _group('Spend Breakdown')
+            + '<div class="rpt-grid rpt-grid-3">'
+            + _cardDot('Materials', t.materials, '#157a52', '#eef2ec')
+            + _cardDot('Labor',     t.labor,     '#7f9cb0', '#eef1f4')
+            + _cardDot('Outsource', t.outsource, '#c8a45a', '#f4efe4')
+            + '</div>';
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+        return;
+    }
+
     // ── Contract Budget: what the job is worth ──
-    html += _group('Contract Budget');
+    html += _group('Contract Budget' + _pmRptClientNote());
     html += '<div class="rpt-grid">'
         + '<div class="rpt-kpi-card rpt-kpi-card--lg">'
         +   '<div class="rpt-kpi-ico"><i data-lucide="wallet"></i></div>'
@@ -10223,7 +10758,7 @@ function _pmRptRenderKPIs(groups) {
         + '</div>';
 
     // ── Spend Breakdown: the four cost buckets ──
-    html += _group('Spend Breakdown');
+    html += _group('Spend Breakdown' + _pmRptClientNote());
     html += '<div class="rpt-grid rpt-grid-4">'
         + _cardDot('Materials',      t.materials, '#157a52', '#eef2ec')
         + _cardDot('Labor',          t.labor,     '#7f9cb0', '#eef1f4')
@@ -10233,7 +10768,7 @@ function _pmRptRenderKPIs(groups) {
 
     // ── Totals & Balance: the two numbers the owner actually acts on ──
     const overspent = t.remaining < 0;
-    html += _group('Totals &amp; Balance');
+    html += _group('Totals &amp; Balance' + _pmRptClientNote());
     html += '<div class="rpt-grid rpt-grid-2">'
         // Total spent — utilisation against the flat project budget
         + '<div class="rpt-kpi-card rpt-kpi-card--dark">'
@@ -10267,7 +10802,7 @@ function _pmRptRenderKPIs(groups) {
     // project in scope, so "All Projects" gets a genuine company-wide figure.
     const cr = _pmRptCashReceipt();
     const crOver = cr.netCash < 0;
-    html += _group('Cash Receipt <span class="rpt-group-note">(all-time)</span>');
+    html += _group('Cash Receipt <span class="rpt-group-note">(all-time)</span>' + _pmRptClientNote());
     html += '<div class="rpt-grid rpt-grid-2">'
         + '<div class="rpt-kpi-card">'
         +   '<div class="rpt-kpi-dotrow">'
@@ -10557,7 +11092,10 @@ function _pmRptRenderDetailTables() {
 window.printPMReportsDashboard = function () {
     // Staff never see peso amounts — and a print view is all peso amounts.
     if (window.currentUserRole === 'staff') return;
-    if (!_pmRptState.projects.length) { alert('No report data to export.'); return; }
+    if (_pmRptState.loading) { alert('The report is still loading. Try again in a moment.'); return; }
+    const branches = _pmRptBranchModel(), one = !!_pmRptState.oneBranch, clients = _pmRptState.projects.length > 0;
+    if (!clients && !branches) { alert('No report data to export.'); return; }
+    if (one && _pmRptState.fetchError) { alert('The costs of this branch could not be loaded. Refresh the page, then export again.'); return; }
 
     const groups = _pmRptComputePeriodGroups(_pmRptState.period, _pmRptState.year,
         _pmRptState.projects, _pmRptState.bills);
@@ -10569,6 +11107,7 @@ window.printPMReportsDashboard = function () {
     const scopeLabel = _pmRptState.projectId
         ? (_pmRptState.projects[0]?.projectName || _pmRptState.projects[0]?.clientName || 'Project')
         : 'Company-Wide Report';
+    const clientScope = _pmRptBranches().length ? 'Client projects only' : scopeLabel;
     const peso = v => '₱' + formatNum(v);
 
     const kpi = (label, val, sub) =>
@@ -10579,21 +11118,31 @@ window.printPMReportsDashboard = function () {
         <td class="n">${peso(g.materials)}</td>
         <td class="n">${peso(g.labor)}</td>
         <td class="n">${peso(g.outsource)}</td>
-        <td class="n">${peso(g.managementFee)}</td>
+        ${one ? '' : `<td class="n">${peso(g.managementFee)}</td>`}
         <td class="n b">${peso(g.totalSpent)}</td>
         <td class="n">${peso(g.cumSpent)}</td>
-        <td class="c">${g.usedPct.toFixed(1)}%</td>
+        ${one ? '' : `<td class="c">${g.usedPct.toFixed(1)}%</td>`}
     </tr>`).join('') || '<tr><td colspan="8" class="c muted">No spending recorded for this period.</td></tr>';
 
     const cats = [
         ['Materials', t.materials], ['Labor', t.labor],
-        ['Outsource', t.outsource], ['Management Fee', t.fee],
+        ['Outsource', t.outsource], ...(one ? [] : [['Management Fee', t.fee]]),
     ];
     const catRows = cats.map(([name, amt]) => `<tr>
         <td>${name}</td>
         <td class="n">${peso(amt)}</td>
         <td class="c">${t.pctOfSpend(amt).toFixed(1)}%</td>
     </tr>`).join('');
+
+    // The branches' own table: the same figures as the block on the screen.
+    const branchHtml = !branches ? '' : `
+  <div class="section-title">Company branches</div>
+  ${branches.total === null ? `<p>${_PM_RPT_BRANCH_FAILED}</p>` : `<table>
+    <thead><tr><th>Branch</th><th class="n">Total cost</th></tr></thead>
+    <tbody>${branches.rows.map(r => `<tr><td>${_esc(r.name)}</td><td class="n">${peso(r.spent)}</td></tr>`).join('')}</tbody>
+    <tfoot><tr><td>TOTAL OF THE BRANCHES</td><td class="n">${peso(branches.total)}</td></tr>
+    ${branches.together === null ? '' : `<tr><td>Client projects and branches together</td><td class="n">${peso(branches.together)}</td></tr>`}</tfoot>
+  </table>`}`;
 
     const html = `<!DOCTYPE html>
 <html><head><meta charset="utf-8"><title>Project Management Report — ${_esc(scopeLabel)} ${_pmRptState.year}</title>
@@ -10637,7 +11186,7 @@ window.printPMReportsDashboard = function () {
       <div class="meta">
         <strong>${_esc(scopeLabel)}</strong><br>
         ${periodLabels[_pmRptState.period] || _pmRptState.period} view &middot; ${_pmRptState.year}
-        &middot; ${_pmRptState.projects.length} project${_pmRptState.projects.length !== 1 ? 's' : ''}
+        &middot; ${_pmRptCountText()}
       </div>
     </div>
     <div class="right">
@@ -10646,8 +11195,11 @@ window.printPMReportsDashboard = function () {
     </div>
   </div>
 
-  <div class="kpis">
-    ${kpi('Project Budget', peso(t.budget), `${_esc(scopeLabel)} · ${_pmRptState.year}`)}
+  ${!clients ? branchHtml : `${one ? `<div class="kpis">
+    ${kpi('Total Cost', peso(t.spent), `${_esc(scopeLabel)} · ${_pmRptState.year}`)}
+    ${kpi('Materials / Labor / Outsource', `${peso(t.materials)} · ${peso(t.labor)} · ${peso(t.outsource)}`, 'spend by bucket')}
+  </div>` : `<div class="kpis">
+    ${kpi('Project Budget', peso(t.budget), `${_esc(clientScope)} · ${_pmRptState.year}`)}
     ${kpi('Total Spent', peso(t.spent), `${t.usedPct.toFixed(1)}% of budget`)}
     <div class="kpi ${t.remaining < 0 ? 'over' : 'hi'}">
       <div class="kpi-l">${t.remaining < 0 ? 'Over Budget' : 'Remaining Budget'}</div>
@@ -10655,13 +11207,13 @@ window.printPMReportsDashboard = function () {
       <div class="kpi-s">${Math.abs(t.remPct).toFixed(1)}% of budget</div>
     </div>
     ${kpi('Materials / Labor / Outsource', `${peso(t.materials)} · ${peso(t.labor)} · ${peso(t.outsource)}`, 'spend by bucket')}
-  </div>
+  </div>`}
 
   <div class="section-title">${periodLabels[_pmRptState.period] || ''} Breakdown</div>
   <table>
     <thead><tr>
       <th>Period</th><th class="n">Materials</th><th class="n">Labor</th><th class="n">Outsource</th>
-      <th class="n">Mgmt Fee</th><th class="n">Total Spent</th><th class="n">Cumulative</th><th class="c">% of Budget</th>
+      ${one ? '' : '<th class="n">Mgmt Fee</th>'}<th class="n">Total Spent</th><th class="n">Cumulative</th>${one ? '' : '<th class="c">% of Budget</th>'}
     </tr></thead>
     <tbody>${periodRows}</tbody>
     <tfoot><tr>
@@ -10669,10 +11221,10 @@ window.printPMReportsDashboard = function () {
       <td class="n">${peso(t.materials)}</td>
       <td class="n">${peso(t.labor)}</td>
       <td class="n">${peso(t.outsource)}</td>
-      <td class="n">${peso(t.fee)}</td>
+      ${one ? '' : `<td class="n">${peso(t.fee)}</td>`}
       <td class="n">${peso(t.spent)}</td>
       <td class="n">—</td>
-      <td class="c">${t.usedPct.toFixed(1)}%</td>
+      ${one ? '' : `<td class="c">${t.usedPct.toFixed(1)}%</td>`}
     </tr></tfoot>
   </table>
 
@@ -10681,7 +11233,8 @@ window.printPMReportsDashboard = function () {
     <thead><tr><th>Category</th><th class="n">Amount</th><th class="c">% of Total Spend</th></tr></thead>
     <tbody>${catRows}</tbody>
   </table>
-
+  ${branchHtml}
+  ${one ? '' : `
   <div class="section-title">Cash Receipt (All-Time)</div>
   <div class="kpis">
     ${kpi('Total Paid', peso(cr.paid), 'collected to date')}
@@ -10696,7 +11249,7 @@ window.printPMReportsDashboard = function () {
         ? kpi('Sharing unavailable', '—', _esc(sc.error))
         : kpi('Warranty Reserve', sc.reserveValue, sc.reserveSub)
           + kpi(sc.balanceLabel, sc.balanceValue, sc.splitLine + ' · ' + sc.caption + (sc.notes.length ? ' · ' + sc.notes.join(' · ') : '')); })()}
-  </div>
+  </div>`}`}
 
   <div class="footer">
     <span>Official report generated by the DAC's Admin System. For internal use only.</span>

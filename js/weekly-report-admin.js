@@ -829,7 +829,8 @@
             return;
         }
         S.host = el;
-        S.week = currentWeek();
+        // A past year (js/year-view.js) opens on its last week.
+        S.week = root.YearView ? W.wrWeekStart(root.YearView.defaultDay(W.wrManilaTodayKey(Date.now()))) : currentWeek();
         S.seg = 'projects'; S.tab = 'all'; S.ptab = 'all';
         S.q = ''; S.trade = ''; S.projectKey = ''; S.pq = ''; S.day = '';
         S.sel = null;

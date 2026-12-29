@@ -543,6 +543,8 @@ function showDashboard() {
     document.getElementById('loginScreen').style.display = 'none';
     document.getElementById('dashboardScreen').style.display = 'grid';
     document.getElementById('userEmail').textContent = currentUser.email;
+    const initial = document.getElementById('portalAcctInitial');
+    if (initial) initial.textContent = String(currentUser.email || '?').charAt(0).toUpperCase();
     // Site supervisor (0130): the phone page loads no office data at all — no
     // expenses, projects, badges or appointments listener. css/site-report.css
     // hides the office chrome for body.sr-mode.
@@ -2261,7 +2263,7 @@ window.deleteFeedback = deleteFeedback;
    the old left-sidebar groups. Each module routes to switchView.
 ═════════════════════════════════════════════════════════════ */
 const PRIMARY_NAV = [
-    { id: 'expenses', label: 'Project Control', sub: 'Monitoring · Billing · Reports', defaultView: 'dacsPortal',
+    { id: 'expenses', label: 'Project Control', icon: 'line-chart', sub: 'Monitoring · Billing · Reports', defaultView: 'dacsPortal',
       modules: [
         { view: 'dacsPortal',  label: 'Overview',         icon: 'line-chart' },
         { view: 'expReports',  label: 'Reports',          icon: 'file-bar-chart' },
@@ -2276,7 +2278,7 @@ const PRIMARY_NAV = [
         { view: 'clientAccounts',  label: 'Clients',          icon: 'user-circle' },
       ]
     },
-    { id: 'pm', label: 'Project Management', sub: 'Projects', defaultView: 'pmProjects',
+    { id: 'pm', label: 'Project Management', icon: 'folder', sub: 'Projects', defaultView: 'pmProjects',
       modules: [
         { view: 'pmProjects',          label: 'Projects',             icon: 'folder-open' },
         { view: 'terminationRequests', label: 'Project Closeout',     icon: 'check-circle' },
@@ -2296,7 +2298,7 @@ const PRIMARY_NAV = [
     // Worker attendance, written by the native Android app through the
     // RPCs in 0050/0051. Owner + staff only; workers use the app, not
     // this portal, and must never see other workers' records.
-    { id: 'attendance', label: 'Attendance', sub: 'Workers · Time In / Out', defaultView: 'attToday',
+    { id: 'attendance', label: 'Attendance', icon: 'calendar-check', sub: 'Workers · Time In / Out', defaultView: 'attToday',
       modules: [
         // Plain-language labels, matching the redesign: an owner reads
         // "Sites & schedule", not "Projects". The VIEW ids are unchanged —
@@ -2320,7 +2322,7 @@ const PRIMARY_NAV = [
     // Stock (0104) is quantities only, for owner + office staff allowed
     // Expenses, once switched on (window.currentStockOn). Tools (0107): the
     // same accounts, no money at all, once switched on (window.currentToolsOn).
-    { id: 'requests', label: 'Requests', sub: 'Materials & Tools', defaultView: 'reqQueue',
+    { id: 'requests', label: 'Requests', icon: 'inbox', sub: 'Materials & Tools', defaultView: 'reqQueue',
       modules: [
         // count: the red "needs you" badge (NavCounts in js/split-view.js)
         // on this module and on the Requests tab — requests still to
@@ -2355,7 +2357,7 @@ const PRIMARY_NAV = [
     // into tasks (AI or by hand), publishes them with shared notes, and
     // checks the work. Owner + staff — no money anywhere. A module-focused
     // account gets it only with 'workplan' in allowed_modules.
-    { id: 'workplan', label: 'Work Plan', sub: 'Meetings & Tasks', defaultView: 'wpBoard',
+    { id: 'workplan', label: 'Work Plan', icon: 'list-checks', sub: 'Meetings & Tasks', defaultView: 'wpBoard',
       modules: [
         { view: 'wpBoard',    label: 'Board',    icon: 'clipboard-list', count: 'board' },
         { view: 'wpMeetings', label: 'Meetings', icon: 'book-open', count: 'meetings' },
@@ -2369,12 +2371,12 @@ const PRIMARY_NAV = [
     // project does, and belongs to NEITHER project system — hence its own
     // top-level tab rather than a slot under Project Control.
     // Owner-only (0045), like Reimbursement and Warranty Fund.
-    { id: 'quotations', label: 'Quotations', sub: 'Estimates & Proposals', defaultView: 'quoteList',
+    { id: 'quotations', label: 'Quotations', icon: 'file-text', sub: 'Estimates & Proposals', defaultView: 'quoteList',
       modules: [
         { view: 'quoteList', label: 'Quotations', icon: 'file-text' },
       ]
     },
-    { id: 'appointments', label: 'Appointments', sub: 'Workflow', defaultView: 'dashboard',
+    { id: 'appointments', label: 'Appointments', icon: 'clock', sub: 'Workflow', defaultView: 'dashboard',
       modules: [
         // Dashboard is the primary's default landing — clicking the "Appointments"
         // tab already takes you here, so keep it as a route target but hide it
@@ -2385,7 +2387,7 @@ const PRIMARY_NAV = [
         { view: 'feedback',     label: 'Feedback',     icon: 'message-square' },
       ]
     },
-    { id: 'construction', label: 'Construction', sub: 'Materials & Orders', defaultView: 'consBatch',
+    { id: 'construction', label: 'Construction', icon: 'hard-hat', sub: 'Materials & Orders', defaultView: 'consBatch',
       modules: [
         { view: 'consBatch',        label: 'Current Batch',   icon: 'package' },
         { view: 'consUrgent',       label: 'Urgent Requests', icon: 'alert-circle' },
@@ -2396,17 +2398,17 @@ const PRIMARY_NAV = [
     // Site supervisor daily report (0130). 'mysite' is the supervisor's phone page
     // and only a supervisor sees it; 'sitereports' is the office's view of every
     // site's report (owner, staff and a focused account holding 'sitereports').
-    { id: 'mysite', label: 'Site Report', sub: 'Today · Needs · History', defaultView: 'siteReport',
+    { id: 'mysite', label: 'Site Report', icon: 'clipboard-pen', sub: 'Today · Needs · History', defaultView: 'siteReport',
       modules: [
         { view: 'siteReport', label: 'Site Report', icon: 'clipboard-pen' },
       ]
     },
-    { id: 'sitereports', label: 'Daily Reports', sub: 'Sites · Needs', defaultView: 'dailyReports',
+    { id: 'sitereports', label: 'Daily Reports', icon: 'clipboard-check', sub: 'Sites · Needs', defaultView: 'dailyReports',
       modules: [
         { view: 'dailyReports', label: 'Daily Reports', icon: 'clipboard-check' },
       ]
     },
-    { id: 'users', label: 'Users', sub: 'People', defaultView: 'userNavigator',
+    { id: 'users', label: 'Users', icon: 'users', sub: 'People', defaultView: 'userNavigator',
       modules: [
         { view: 'userNavigator', label: 'Navigator', icon: 'user-round' },
       ]
@@ -2610,15 +2612,61 @@ function findPrimaryForView(view) {
     return null;
 }
 
-// Slides the highlight pill onto the active tab. The pill is one element that
+// ── The bar (layout A, spec 2026-12-28-top-bar-redesign-design) ─────
+// Styles: css/top-bar.css. Which sections stay in the bar and which fold into
+// More: widths in px, in nav order. Folding is from the end, never out of
+// order, and the open section always stays.
+function _fitPlan(widths, room, moreWidth, active) {
+    if (widths.reduce((n, w) => n + w, 0) <= room) return widths.map(() => true);
+    const show = widths.map((w, i) => i === active);
+    let left = room - moreWidth - (active >= 0 ? widths[active] : 0);
+    for (let i = 0; i < widths.length; i++) {
+        if (i === active) continue;
+        if (widths[i] > left) break;
+        show[i] = true;
+        left -= widths[i];
+    }
+    return show;
+}
+function _fitTabs() {
+    const tabs = document.getElementById('portalPrimaryTabs');
+    const more = document.getElementById('portalMoreBtn');
+    // Nothing to measure while the dashboard is hidden, or on a phone.
+    if (!tabs || !more || !tabs.clientWidth) return;
+    // While its menu is open, what the menu lists must stay what is folded.
+    if (more.getAttribute('aria-expanded') === 'true') return;
+    const btns = Array.from(tabs.querySelectorAll('.portal-ptab[data-primary]'));
+    btns.forEach(b => { b.hidden = false; });
+    more.hidden = false;
+    const mark = more.querySelector('.sv-count');
+    mark.hidden = false;
+    mark.textContent = '99+';               // More at its widest
+    // Each width with the 2px gap after it (and up to 1px of rounding); the row has 4px of padding a side.
+    const show = _fitPlan(btns.map(b => b.offsetWidth + 3), tabs.clientWidth - 8, more.offsetWidth + 3,
+        btns.findIndex(b => b.classList.contains('active')));
+    btns.forEach((b, i) => { b.hidden = !show[i]; });
+    const folded = btns.filter(b => b.hidden);
+    more.hidden = !folded.length;
+    // A count folded into More still shows, on More.
+    const sum = folded.reduce((n, b) => n + Array.from(b.querySelectorAll('[data-nav-total], [data-ptab-badge]'))
+        .reduce((m, el) => m + (el.hidden ? 0 : parseInt(el.textContent, 10) || 0), 0), 0);
+    mark.textContent = sum > 99 ? '99+' : String(sum);
+    mark.hidden = !sum;
+}
+
+// Slides the green shape onto the open section. It is one element that
 // travels, so the move has to happen on the SAME nodes — rewriting the bar's
-// markup would restart it from scratch (see _buildTabsBar). Pass animate=false
-// to park it without a glide (first paint, resize, badge width change).
-// Reads offsetLeft/offsetWidth, which are content-box coordinates, so the pill
-// stays aligned even when the bar is scrolled sideways on a phone.
-function _movePtabPill(animate) {
+// markup would restart it from scratch (see _buildTabsBar). It glides when the
+// open section changed, and is placed without a glide when only the widths did
+// (first paint, resize, a count appearing).
+function _movePtabPill() {
+    _fitTabs();
     const tabs = document.getElementById('portalPrimaryTabs');
     if (!tabs) return;
+    // The open section's pages start where the sections start (css/top-bar.css).
+    const row = document.getElementById('portalModulesRow');
+    if (row && tabs.clientWidth)
+        row.style.setProperty('--pages-x', Math.round(tabs.getBoundingClientRect().left - row.getBoundingClientRect().left) + 'px');
     const pill = tabs.querySelector('.portal-ptab-pill');
     if (!pill) return;
     const active = tabs.querySelector('.portal-ptab.active');
@@ -2627,22 +2675,61 @@ function _movePtabPill(animate) {
     // display:none) — measuring now would park the pill at zero width.
     if (!active.offsetWidth) return;
 
-    // Nothing to glide from until the pill has a real position.
-    if (!tabs.classList.contains('pill-ready')) animate = false;
-    if (!animate) tabs.classList.add('pill-instant');
-    tabs.style.setProperty('--ptab-x', active.offsetLeft + 'px');
-    tabs.style.setProperty('--ptab-w', active.offsetWidth + 'px');
+    const ready = tabs.classList.contains('pill-ready');
+    // Both edges, measured from the bar's own two ends, so each can move at its own speed.
+    const left = active.offsetLeft, right = tabs.clientWidth - left - active.offsetWidth;
+    const at = [left, right, active.offsetHeight].join(' ');
+    if (ready && tabs.dataset.pillAt === at) return;      // already there, or on its way
+    const glide = ready && tabs.dataset.pillOn !== active.dataset.primary;
+    if (glide) tabs.classList.toggle('pill-left', left < parseInt(tabs.dataset.pillAt, 10));
+    tabs.dataset.pillAt = at;
+    tabs.dataset.pillOn = active.dataset.primary;
+    if (!glide) tabs.classList.add('pill-instant');
+    tabs.style.setProperty('--ptab-l', left + 'px');
+    tabs.style.setProperty('--ptab-r', right + 'px');
     tabs.style.setProperty('--ptab-h', active.offsetHeight + 'px');
     tabs.classList.add('pill-ready');
-    if (!animate) {
+    if (!glide) {
         void pill.offsetWidth;          // flush the untransitioned position
         tabs.classList.remove('pill-instant');
     }
 }
-// Called from expense-inbox.js too: showing a tab badge changes the tab's
-// width, so the pill under it has to be re-measured.
-window.syncPtabPill = function (animate) { _movePtabPill(animate === true); };
-window.addEventListener('resize', () => _movePtabPill(false));
+// Called from expense-inbox.js and split-view.js too: showing a tab badge
+// changes the tab's width, so the bar has to be fitted and measured again.
+window.syncPtabPill = function () { _movePtabPill(); };
+window.addEventListener('resize', () => _movePtabPill());
+
+// The marks a section carries, on its tab and in the More and phone lists.
+// Project Control / Project Management: the Expense-Inbox "receipts waiting"
+// mark. The others: the "needs you" count (D5, NavCounts in js/split-view.js),
+// the sum of the counts of the links this account sees under it, so the
+// numbers always add up. Both are empty here and filled by _paintMarks().
+function _sectionMarks(p) {
+    const badge = (p.id === 'expenses' || p.id === 'pm')
+        ? `<span class="rm rm-count rm-sm" data-ptab-badge="${p.id}" style="margin-left:6px;" hidden></span>` : '';
+    const keys = p.modules.filter(m => m.count && !m.hidden).map(m => m.count);
+    return badge + (keys.length ? `<span class="sv-count sv-count--tab" data-nav-total="${keys.join(' ')}" hidden></span>` : '');
+}
+function _paintMarks() {
+    if (typeof window.eiSyncTabBadges === 'function') window.eiSyncTabBadges();
+    if (window.NavCounts) window.NavCounts.paint();
+}
+const _CHEVRON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+
+// The visible section's landing view (a Purchasing-only Requests tab lands on
+// Purchasing, not on the queue it cannot open).
+function _openSection(id) {
+    const nav = _visibleNav();
+    const primary = nav.find(p => p.id === id) || PRIMARY_NAV.find(p => p.id === id);
+    if (primary) switchView(primary.defaultView);
+}
+// More (the folded sections) and the phone's section button (all of them).
+function _sectionMenuOpen(btn, sections, activeId, place) {
+    _navMenuOpen(btn, sections.map(p =>
+        `<button type="button" role="menuitem" class="sv-menu-item${p.id === activeId ? ' is-on' : ''}" data-primary="${p.id}"` +
+        `${p.id === activeId ? ' aria-current="page"' : ''}><i data-lucide="${p.icon}"></i><span>${p.label}</span>${_sectionMarks(p)}</button>`).join(''),
+        Object.assign({ cls: 'portal-nav-menu', pick: el => _openSection(el.dataset.primary) }, place));
+}
 
 function _buildTabsBar(activePrimaryId) {
     const tabs = document.getElementById('portalPrimaryTabs');
@@ -2650,7 +2737,6 @@ function _buildTabsBar(activePrimaryId) {
 
     const nav = _visibleNav();
 
-    // Always show every section — no collapse/expand toggle.
     // The bar is rebuilt on every switchView, and re-rendering it would restart
     // the sliding pill from nothing, so the markup is only rewritten when the
     // set of sections actually changed (role or module-focus). Otherwise we
@@ -2659,61 +2745,80 @@ function _buildTabsBar(activePrimaryId) {
     // needs new markup, so the count marker is part of the signature.
     const countKeys = p => p.modules.filter(m => m.count && !m.hidden).map(m => m.count);
     const sig = nav.map(p => p.id + ':' + countKeys(p).join(',')).join('|');
-    const rebuilt = tabs.dataset.navSig !== sig;
 
-    if (rebuilt) {
+    if (tabs.dataset.navSig !== sig) {
         tabs.dataset.navSig = sig;
-        // Project Control / Project Management carry an Expense-Inbox "receipts
-        // waiting" mark; it is filled from the cached counts right after this
-        // rebuild, since re-rendering the bar wipes whatever was in the spans.
+        tabs.classList.remove('pill-ready');        // a fresh bar has nowhere to slide from
         tabs.innerHTML =
             '<span class="portal-ptab-pill" aria-hidden="true"></span>' +
-            nav.map((p) => {
-                const badge = (p.id === 'expenses' || p.id === 'pm')
-                    ? `<span class="rm rm-count rm-sm" data-ptab-badge="${p.id}" style="margin-left:6px;" hidden></span>`
-                    : '';
-                // The tab's "needs you" count (D5, NavCounts in
-                // js/split-view.js): the sum of the counts of the links this
-                // account sees under it, so the numbers always add up.
-                const keys = p.modules.filter(m => m.count && !m.hidden).map(m => m.count);
-                const count = keys.length
-                    ? `<span class="sv-count sv-count--tab" data-nav-total="${keys.join(' ')}" hidden></span>`
-                    : '';
-                return `<button class="portal-ptab" data-primary="${p.id}">${p.label}${badge}${count}</button>`;
-            }).join('');
-
-        tabs.querySelectorAll('.portal-ptab').forEach(btn => {
-            btn.addEventListener('click', () => {
-                const id = btn.dataset.primary;
-                // The visible section's landing view (a Purchasing-only Requests
-                // tab lands on Purchasing, not on the queue it cannot open).
-                const primary = nav.find(p => p.id === id) || PRIMARY_NAV.find(p => p.id === id);
-                if (primary) switchView(primary.defaultView);
-            });
+            nav.map(p => `<button type="button" class="portal-ptab" data-primary="${p.id}">${p.label}${_sectionMarks(p)}</button>`).join('') +
+            '<button type="button" class="portal-ptab portal-more" id="portalMoreBtn" aria-haspopup="menu" aria-expanded="false" hidden>More' +
+            '<span class="sv-count sv-count--tab" hidden></span>' + _CHEVRON + '</button>';
+        tabs.querySelectorAll('.portal-ptab[data-primary]').forEach(btn => {
+            btn.addEventListener('click', () => _openSection(btn.dataset.primary));
+        });
+        const more = document.getElementById('portalMoreBtn');
+        more.addEventListener('click', () => {
+            if (more.getAttribute('aria-expanded') === 'true') { _navMenuClose(); return; }
+            const folded = Array.from(tabs.querySelectorAll('.portal-ptab[data-primary][hidden]')).map(b => b.dataset.primary);
+            const edge = document.documentElement.clientWidth - more.getBoundingClientRect().right;
+            _sectionMenuOpen(more, _visibleNav().filter(p => folded.includes(p.id)), null, { right: edge });
         });
     }
 
-    tabs.querySelectorAll('.portal-ptab').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.primary === activePrimaryId);
+    tabs.querySelectorAll('.portal-ptab[data-primary]').forEach(btn => {
+        const on = btn.dataset.primary === activePrimaryId;
+        btn.classList.toggle('active', on);
+        if (on) btn.setAttribute('aria-current', 'page'); else btn.removeAttribute('aria-current');
     });
 
-    if (typeof window.eiSyncTabBadges === 'function') window.eiSyncTabBadges();
-    if (window.NavCounts) window.NavCounts.paint();
+    // The phone's section button: the open section, and the whole list behind it.
+    const picker = document.getElementById('portalSectionPicker');
+    const open = nav.find(p => p.id === activePrimaryId);
+    if (picker) {
+        picker.hidden = !open || nav.length < 2;
+        if (open) picker.innerHTML = `<i data-lucide="${open.icon}"></i><span>${open.label}</span>${_CHEVRON}`;
+        picker.onclick = () => {
+            if (picker.getAttribute('aria-expanded') === 'true') { _navMenuClose(); return; }
+            const r = picker.getBoundingClientRect();
+            _sectionMenuOpen(picker, _visibleNav(), activePrimaryId, { left: r.left, right: document.documentElement.clientWidth - r.right });
+        };
+    }
 
-    // A fresh bar has nowhere to slide from — park the pill; otherwise glide.
-    _movePtabPill(!rebuilt);
+    _paintMarks();
+    _movePtabPill();
+}
+
+// The round account button: who is signed in, and Log out.
+function _acctMenu(open) {
+    const btn = document.getElementById('portalAcctBtn'), menu = document.getElementById('portalAcctMenu');
+    if (!btn || !menu) return;
+    menu.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
 }
 
 function renderPortalChrome() {
     _buildTabsBar(null);
 
-    // Top-nav logout button mirrors sidebar logout
-    const topLogout = document.getElementById('logoutBtnTop');
-    if (topLogout) {
-        topLogout.addEventListener('click', () => {
+    // Runs on load and again at every sign-in: the listeners go on once.
+    const acct = document.getElementById('portalAcct');
+    if (acct && !acct.dataset.ready) {
+        acct.dataset.ready = '1';
+        const btn = document.getElementById('portalAcctBtn'), menu = document.getElementById('portalAcctMenu');
+        btn.addEventListener('click', () => _acctMenu(menu.hidden));
+        // Capture: the bell stops its own click from reaching the page.
+        document.addEventListener('click', e => { if (!menu.hidden && !acct.contains(e.target)) _acctMenu(false); }, true);
+        acct.addEventListener('keydown', e => { if (e.key === 'Escape' && !menu.hidden) { _acctMenu(false); btn.focus(); } });
+        document.getElementById('logoutBtnTop').addEventListener('click', () => {
+            _acctMenu(false);
             const modal = document.getElementById('logoutModal');
             if (modal) modal.style.display = 'flex';
         });
+        // The room for the sections also changes without a window resize: the
+        // dashboard appearing after sign-in, the year button, the web font.
+        const tabs = document.getElementById('portalPrimaryTabs');
+        if (tabs && window.ResizeObserver) new ResizeObserver(() => _movePtabPill()).observe(tabs);
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => _movePtabPill());
     }
 
     // "Needs you" counts (NavCounts, js/split-view.js), fetched in the
@@ -2726,60 +2831,94 @@ function renderPortalChrome() {
     }
 }
 
-// ── Setup ▾ menu (office split-view redesign) ──────────────────────
-// Modules marked group: 'setup' are drawn as one menu. The menu lives on
-// <body>, position: fixed: the modules row hides its overflow (desktop)
-// and scrolls sideways (phones), either of which would cut it off.
-function _setupMenuClose() {
-    const menu = document.getElementById('svSetupMenu');
+// ── The bar's menus: Setup ▾, More and the phone's section list ─────
+// Modules marked group: 'setup' are drawn as one menu. Each menu lives on
+// <body>, position: fixed: the rows hide or scroll their overflow, either of
+// which would cut it off. One menu is open at a time.
+let _navMenuBtn = null, _navMenuAt = '';
+function _navMenuClose() {
+    const menu = document.getElementById('svSetupMenu'), btn = _navMenuBtn;
     if (menu) menu.remove();
-    document.querySelectorAll('.sv-setup[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
-    document.removeEventListener('click', _setupMenuOutside, true);
-    document.removeEventListener('keydown', _setupMenuKey, true);
-    window.removeEventListener('scroll', _setupMenuClose, true);
-    window.removeEventListener('resize', _setupMenuClose);
+    _navMenuBtn = null;
+    document.removeEventListener('click', _navMenuOutside, true);
+    document.removeEventListener('keydown', _navMenuKey, true);
+    window.removeEventListener('scroll', _navMenuMoved, true);
+    window.removeEventListener('resize', _navMenuMoved);
+    if (!btn) return;
+    btn.setAttribute('aria-expanded', 'false');
+    _movePtabPill();                        // the bar held still while More was open
 }
-function _setupMenuOutside(e) {
-    if (!e.target.closest('#svSetupMenu, .sv-setup')) _setupMenuClose();
+function _navMenuOutside(e) {
+    if (!e.target.closest('#svSetupMenu') && !(_navMenuBtn && _navMenuBtn.contains(e.target))) _navMenuClose();
 }
-function _setupMenuKey(e) {
-    if (e.key !== 'Escape') return;
-    const btn = document.querySelector('.sv-setup');
-    _setupMenuClose();
-    if (btn) btn.focus();
-}
-function _setupMenuOpen(btn, items, view) {
-    _setupMenuClose();
+// The menu closes when its button moves (the page scrolled, the window changed
+// width), and not for any other scroll or resize: the list scrolling inside
+// itself, the page row sliding into view, a phone's address bar hiding.
+function _navMenuSpot(btn) {
     const r = btn.getBoundingClientRect();
+    return [r.left, r.bottom, r.width, document.documentElement.clientWidth].map(Math.round).join(' ');
+}
+function _navMenuMoved() {
+    if (_navMenuBtn && _navMenuSpot(_navMenuBtn) !== _navMenuAt) _navMenuClose();
+}
+function _navMenuKey(e) {
+    if (e.key === 'Escape') {
+        const btn = _navMenuBtn;
+        _navMenuClose();
+        if (btn) btn.focus();
+    } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        const items = Array.from(document.querySelectorAll('#svSetupMenu [role="menuitem"]'));
+        if (!items.length) return;
+        e.preventDefault();
+        const step = e.key === 'ArrowDown' ? 1 : -1;
+        const at = items.indexOf(document.activeElement);
+        items[at < 0 ? 0 : (at + step + items.length) % items.length].focus();
+    }
+}
+// opts: pick(el) for the clicked item; cls; left and / or right, px from the
+// window's edges (by default the button's own left edge).
+function _navMenuOpen(btn, html, opts) {
+    _navMenuClose();
+    const r = btn.getBoundingClientRect();
+    const top = Math.round(r.bottom + 6);
     const menu = document.createElement('div');
     menu.id = 'svSetupMenu';
-    menu.className = 'sv-setup-menu';
+    menu.className = 'sv-setup-menu' + (opts.cls ? ' ' + opts.cls : '');
     menu.setAttribute('role', 'menu');
-    menu.style.top = Math.round(r.bottom + 4) + 'px';
-    menu.style.left = Math.round(r.left) + 'px';
-    menu.innerHTML = items.map(m =>
-        `<button type="button" role="menuitem" class="sv-menu-item${m.view === view ? ' is-on' : ''}" data-view="${m.view}">` +
-        `<i data-lucide="${m.icon}"></i>${m.label}` +
-        (m.count ? `<span class="sv-count" data-nav-count="${m.count}" hidden></span>` : '') + `</button>`).join('');
+    menu.style.top = top + 'px';
+    menu.style.maxHeight = 'calc(100vh - ' + (top + 12) + 'px)';
+    const left = opts.left === undefined && opts.right === undefined ? r.left : opts.left;
+    if (left !== undefined) menu.style.left = Math.round(left) + 'px';
+    if (opts.right !== undefined) menu.style.right = Math.round(opts.right) + 'px';
+    menu.innerHTML = html;
     document.body.appendChild(menu);
-    if (window.NavCounts) window.NavCounts.paint();
+    _navMenuBtn = btn;
+    _navMenuAt = _navMenuSpot(btn);
     btn.setAttribute('aria-expanded', 'true');
-    menu.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
-        _setupMenuClose();
-        switchView(b.dataset.view);
+    _paintMarks();
+    menu.querySelectorAll('[role="menuitem"]').forEach(b => b.addEventListener('click', () => {
+        _navMenuClose();
+        opts.pick(b);
     }));
-    document.addEventListener('click', _setupMenuOutside, true);
-    document.addEventListener('keydown', _setupMenuKey, true);
-    window.addEventListener('scroll', _setupMenuClose, true);
-    window.addEventListener('resize', _setupMenuClose);
+    document.addEventListener('click', _navMenuOutside, true);
+    document.addEventListener('keydown', _navMenuKey, true);
+    window.addEventListener('scroll', _navMenuMoved, true);
+    window.addEventListener('resize', _navMenuMoved);
     if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
     const first = menu.querySelector('.is-on') || menu.querySelector('button');
     if (first) first.focus({ preventScroll: true });
 }
+function _setupMenuOpen(btn, items, view) {
+    _navMenuOpen(btn, items.map(m =>
+        `<button type="button" role="menuitem" class="sv-menu-item${m.view === view ? ' is-on' : ''}" data-view="${m.view}">` +
+        `<i data-lucide="${m.icon}"></i><span>${m.label}</span>` +
+        (m.count ? `<span class="sv-count" data-nav-count="${m.count}" hidden></span>` : '') + `</button>`).join(''),
+        { cls: 'portal-nav-menu', pick: el => switchView(el.dataset.view) });
+}
 
 // The office v5 sections (spec 2026-11-14-office-split-view-redesign-design):
-// they get v5's light grey page and underlined module row (css/split-view.css,
-// body.sv-v5); every other section keeps the portal's white page.
+// they get v5's light grey page (css/split-view.css, body.sv-v5); every other
+// section keeps the portal's white page. The module row is the same everywhere.
 const V5_SECTIONS = ['attendance', 'requests', 'workplan'];
 
 function syncPortalChrome(view) {
@@ -2788,7 +2927,7 @@ function syncPortalChrome(view) {
     const primary = findPrimaryForView(view);
     if (!primary) return;
     document.body.classList.toggle('sv-v5', V5_SECTIONS.indexOf(primary.id) >= 0);
-    _setupMenuClose();
+    _navMenuClose();
 
     // Rebuild tabs bar with correct active state
     _buildTabsBar(primary.id);
@@ -2812,15 +2951,13 @@ function syncPortalChrome(view) {
                 if (setupDrawn) return '';
                 setupDrawn = true;
                 return `<button type="button" class="portal-module-link sv-setup${activeSetup ? ' active-link' : ''}" aria-haspopup="menu" aria-expanded="false">
-                <i data-lucide="settings-2" style="width:14px;height:14px;"></i>
                 <span>${activeSetup ? activeSetup.label : 'Setup'}</span>${setup.some(x => x.count) ? `<span class="sv-count" data-nav-total="${setup.filter(x => x.count).map(x => x.count).join(' ')}" hidden></span>` : ''}
-                <i data-lucide="chevron-down" style="width:14px;height:14px;"></i>
+                ${_CHEVRON}
             </button>`;
             }
             const isActive = m.view === view;
             const count = m.count ? `<span class="sv-count" data-nav-count="${m.count}" hidden></span>` : '';
-            return `<button class="portal-module-link${isActive ? ' active-link' : ''}" data-view="${m.view}">
-                <i data-lucide="${m.icon}" style="width:14px;height:14px;"></i>
+            return `<button type="button" class="portal-module-link${isActive ? ' active-link' : ''}" data-view="${m.view}"${isActive ? ' aria-current="page"' : ''}>
                 <span>${m.label}</span>${count}
             </button>`;
         }).join('') +
@@ -2832,11 +2969,15 @@ function syncPortalChrome(view) {
     const setupBtn = row.querySelector('.sv-setup');
     if (setupBtn) {
         setupBtn.addEventListener('click', () => {
-            if (setupBtn.getAttribute('aria-expanded') === 'true') _setupMenuClose();
+            if (setupBtn.getAttribute('aria-expanded') === 'true') _navMenuClose();
             else _setupMenuOpen(setupBtn, setup, view);
         });
     }
     if (window.NavCounts) window.NavCounts.paint();
+    // On a phone the pages swipe sideways: bring the open one into view.
+    const track = row.querySelector('.portal-modules-track'), openLink = row.querySelector('.active-link');
+    if (openLink && track.scrollWidth > track.clientWidth)
+        track.scrollLeft = openLink.offsetLeft - track.offsetLeft - (track.clientWidth - openLink.offsetWidth) / 2;
 
     if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
 

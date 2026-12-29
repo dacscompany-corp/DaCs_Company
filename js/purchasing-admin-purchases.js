@@ -34,6 +34,7 @@
     }
     const ui = { from: null, to: null, status: 'recorded', folder: '', search: '', projects: null, sel: null };
     const SV = root.SplitView;
+    if (root.YearView) root.YearView.onChange(() => { ui.from = null; ui.to = null; });
     const TONE = { done: 'done', working: 'gold', abandoned: 'red', pc: 'check', pm: 'pm', none: 'none', hidden: 'none' };
 
     // One card of the Purchases list (office v5): Recorded / Void, its
@@ -59,7 +60,12 @@
     }
 
     async function renderPurchases(host, me, opts) {
-        if (ui.from === null) { ui.from = monthStart(); ui.to = todayKey(); }
+        if (ui.from === null) {
+            // A past year (js/year-view.js) opens on the whole of it.
+            const yv = root.YearView, past = yv && yv.isPast();
+            ui.from = past ? yv.year() + '-01-01' : monthStart();
+            ui.to = past ? yv.year() + '-12-31' : todayKey();
+        }
         // A purchase opened from elsewhere (PA.openPurchase).
         if (PA.state.purchaseId) { ui.sel = PA.state.purchaseId; PA.state.purchaseId = null; }
         let rows;

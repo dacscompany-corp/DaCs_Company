@@ -32,6 +32,8 @@
         .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 
     const M = () => window.pmRpMath || {};
+    // 'Client', or 'Branch owner' on one of our own branches (js/company-branch.js).
+    const who = () => (M().who ? M().who() : 'Client');
     const fmt = (n) => Number(M().num ? M().num(n) : (n || 0))
         .toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -147,7 +149,7 @@
         if (showsPrepared(d))  cols.push({ label: 'Prepared by', name: d.preparedBy || '' });
         if (showsSubmitted(d)) cols.push({ label: 'Submitted by',
             name: d.submittedBy || d.preparedBy || COMPANY.name });
-        cols.push({ label: 'Conforme — Client', name: d.ownerName || '' });
+        cols.push({ label: 'Conforme — ' + who(), name: d.ownerName || '' });
         return `<div class="p-sig">${cols.map(c => `
             <div class="p-sig-col">
                 <div class="p-sig-line"></div>
@@ -245,7 +247,7 @@
 
   <table class="p-meta">
     <colgroup><col style="width:80px"><col style="width:32%"><col style="width:80px"><col></colgroup>
-    <tr><td class="k">Client</td><td class="v">${esc(d.ownerName || '')}</td>
+    <tr><td class="k">${esc(who())}</td><td class="v">${esc(d.ownerName || '')}</td>
         <td class="k">Report No.</td><td class="v">${esc(d.reportNo || '')}</td></tr>
     <tr><td class="k">Project</td><td class="v">${esc(d.projectName || '')}</td>
         <td class="k">Date</td><td class="v">${esc(prettyDate(d.date))}</td></tr>
@@ -335,7 +337,7 @@
 
         const metaLabel = { cellWidth: 25, fillColor: [17,17,17], textColor: [255,255,255], fontStyle: 'bold' };
         const meta = [
-            ['CLIENT', d.ownerName || '', 'REPORT NO.', d.reportNo || ''],
+            [who().toUpperCase(), d.ownerName || '', 'REPORT NO.', d.reportNo || ''],
             ['PROJECT', d.projectName || '', 'DATE', prettyDate(d.date)],
             ['LOCATION', d.location || '', 'PERIOD COVERED', prettyDate(d.asOfDate)]
         ];
@@ -470,7 +472,7 @@
         const cols = [];
         if (showsPrepared(d))  cols.push(['Prepared by', d.preparedBy || '']);
         if (showsSubmitted(d)) cols.push(['Submitted by', d.submittedBy || d.preparedBy || COMPANY.name]);
-        cols.push(['Conforme — Client', d.ownerName || '']);
+        cols.push(['Conforme — ' + who(), d.ownerName || '']);
         if (y > pdf.internal.pageSize.getHeight() - 45) { pdf.addPage(); y = 20; }
         y += 16;
         const usable = pageW - MG * 2, cw = usable / cols.length;

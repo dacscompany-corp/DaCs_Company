@@ -186,8 +186,11 @@ test('the active list is DERIVED from the full set, never the other way round', 
   // `cards` must stay the complete, costed set; `liveCards` is only a view of
   // it. Inverting that makes the full set unreachable for any aggregate.
   const split = slice(src, 'const liveCards =', 'const _restoredRef', F);
-  ok(/const liveCards = _fldActive\(cards\)/.test(split), 'liveCards is no longer derived from cards: ' + split.trim());
-  ok(/const doneCards = _fldFinished\(cards\)/.test(split), 'doneCards is no longer derived from cards: ' + split.trim());
+  // The year switch (js/year-view.js) sits between: it splits `cards` into a view of its own.
+  const year = slice(src, 'const _inYear =', 'const liveCards =', F);
+  ok(/_yv\.split\(cards, .*: \{ shown: cards, hidden: \[\] \}/.test(year), '_inYear is no longer derived from cards: ' + year.trim());
+  ok(/const liveCards = _fldActive\(_inYear\.shown\)/.test(split), 'liveCards is no longer derived from cards: ' + split.trim());
+  ok(/const doneCards = _fldFinished\(_inYear\.shown\)/.test(split), 'doneCards is no longer derived from cards: ' + split.trim());
 });
 
 test('the profit banner is not gated on completion', () => {

@@ -104,14 +104,15 @@ async function test(name, fn) {
     else { assert(text(tree).includes('1,234')); assert(button(tree, 'Print Receipt')); }
   });
   for (const role of ['staff', 'owner']) await test(role + ' expanded labor and worker statement menu', () => {
-    // Everything open: the statement list (2), the worker (3), Job options (7), Print and settings (9).
+    // Everything open: the statement list (2), the worker (3), a payment's phone buttons (7), Print and settings (9).
     const tree = harness(role).render('LaborDrill', { ...laborProps, folderPayroll: [{ ...pay, hasPhoto: true }], laborTx: [{ ...pay, hasPhoto: true }] },
-      { 2: true, 3: { Mason: true }, 7: 'c1', 9: true });
+      { 2: true, 3: { Mason: true }, 7: pay.id, 9: true });
     const money = ['Print and settings', 'Print a statement', 'Blank agreement form', 'Business settings', 'Download the list', 'New contract', 'Print statement',
-      'Job options', 'Raise the agreed price', 'Edit the contract', 'Add a file', 'See files', 'Delete the contract', 'Photo', 'Receipt'];
+      'Raise the agreed price', 'Edit the contract', 'Add a file', 'See files', 'Delete the contract', 'Photo', 'Receipt'];
     if (role === 'staff') {
       staffEntrySafe(tree, ['1.2%']); assert(text(tree).includes('1,234'), 'staff sees the payment they entered');
       for (const label of money) assert(!choice(tree, label), label + ' visible');
+      assert(!nodes(tree).some(n => / lbr-tool /.test(' ' + (n.props.className || '') + ' ')), 'staff get no job buttons');
       // Staff record and correct payroll (owner decision 2026-10-15).
       for (const label of ['Edit', 'Delete', 'Pay', 'Add payment']) assert(button(tree, label), label + ' missing for staff');
     } else { assert(text(tree).includes('1,234')); for (const label of money) assert(choice(tree, label), label + ' missing for the owner'); }
