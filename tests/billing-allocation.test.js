@@ -504,7 +504,7 @@ function drillHarness(storage) {
     _staff: () => false, _ocmStatus: () => null, peso: String, Ico: {}, ExpenseInboxMount() {}, _ovhdLocalToday: () => '2026-09-01',
     window: { currentDataUserId: 'owner', storage, OverheadReceipts: overheadHarness().context.window.OverheadReceipts }, firebase: { firestore: { FieldValue: { serverTimestamp: () => 'now' } } }, alert: message => { throw new Error(message); },
     db: { collection: name => { eq(name, 'overheadExpenses'); return { add: async data => writes.push(data), doc: id => ({ update: async data => writes.push({ id, ...data }) }) }; } } });
-  vm.runInContext(sourceSlice(portalSource, 'function OverheadDrill(', 'function _awId()', 'overhead drill'), context);
+  vm.runInContext(sourceSlice(portalSource, 'const LBR_ICONS = {', '// Project Control › Labor.', 'icons') + sourceSlice(portalSource, 'function OverheadDrill(', 'function _awId()', 'overhead drill'), context);
   const props = { folderId:'f1', childMonths:periods.map(p => ({ ...p })), overheadTx:[], indirectTx:[] };
   const render = () => { cursor = 0; return context.OverheadDrill(props); };
   const nodes = tree => [tree, ...(tree && tree.children || []).flatMap(child => typeof child === 'object' && child ? nodes(child) : [])];
@@ -525,7 +525,7 @@ function drillHarness(storage) {
 }
 async function testOverheadDrill() {
   const d = drillHarness();
-  d.find(n => n.type === 'button' && n.children.includes('+ Add Expense')).props.onClick();
+  d.find(n => n.type === 'button' && n.children.includes('Add expense')).props.onClick();
   let select = d.periodSelect();
   assert.ok(select, 'drill needs billing-period select');
   eq(select.children.filter(n => n.type === 'option').map(n => n.props.value), ['', 'p1', 'p2']);
@@ -537,8 +537,9 @@ async function testOverheadDrill() {
   eq(d.writes[0].billingPeriodId, 'p1', 'drill create saves selected period');
   d.props.overheadTx = [{ id:'e1', folderId:'f1', billingPeriodId:'p1', category:'Fuel', amount:100, date:'2026-09-01', history:[] }];
   d.props.indirectTx = [{ id:'pay', projectId:'p2', amount:50, date:'2026-09-01' }];
-  assert.ok(d.find(n => n.type === 'td' && n.children.includes('September')), 'drill table labels attributed operating costs');
-  assert.ok(d.find(n => n.type === 'td' && n.children.includes('October 2026')), 'drill table labels payroll using projectId');
+  const under = words => d.find(n => n.props.className === 'ovh-sub' && n.children.join('').includes(words));
+  assert.ok(under('September billing'), 'an entry names its billing period');
+  assert.ok(under('October 2026 billing'), 'payroll pay names it by projectId');
   d.find(n => n.type === 'button' && n.props.title === 'Edit').props.onClick();
   eq(d.periodSelect().props.value, 'p1');
   d.periodSelect().props.onChange({ target:{ value:'p2' } });
@@ -550,7 +551,7 @@ async function testOverheadDrill() {
   eq(d.periodSelect().props.value, '', 'moved period disappears from drill selection');
   await d.find(n => n.type === 'button' && n.children.includes('Save Changes')).props.onClick();
   eq(d.writes.at(-1).billingPeriodId, null, 'drill edit revalidates moved period');
-  d.find(n => n.type === 'button' && n.children.includes('+ Add Expense')).props.onClick();
+  d.find(n => n.type === 'button' && n.children.includes('Add expense')).props.onClick();
   d.periodSelect().props.onChange({ target:{ value:'p3' } });
   d.find(n => n.type === 'input' && n.props.list === 'ovhdDrillCatList').props.onChange({ target:{ value:'Fuel' } });
   d.find(n => n.type === 'input' && n.props.type === 'number').props.onChange({ target:{ value:'100' } });
@@ -570,7 +571,7 @@ async function testOverheadDefaultPeriod() {
 
   const d = drillHarness();
   d.props.childMonths = funded();
-  d.find(n => n.type === 'button' && n.children.includes('+ Add Expense')).props.onClick();
+  d.find(n => n.type === 'button' && n.children.includes('Add expense')).props.onClick();
   eq(d.periodSummary(), 'October 2026', 'the field reads as one line of text, already answered');
   assert.ok(!d.find(n => n.type === 'select' && n.props.id === 'ovhdDrillBillingPeriod'), 'no picker to answer in the common entry');
   eq(d.periodSelect().props.value, 'p2', 'Change opens the picker on the current client-funded period');
@@ -583,7 +584,7 @@ async function testOverheadDefaultPeriod() {
 
   const e = drillHarness();
   e.props.childMonths = funded().filter(p => p.fundingType === 'president');
-  e.find(n => n.type === 'button' && n.children.includes('+ Add Expense')).props.onClick();
+  e.find(n => n.type === 'button' && n.children.includes('Add expense')).props.onClick();
   eq(e.periodSelect().props.value, '', 'a cover period holds no allocation and is never the default');
 
   const g = drillHarness();
@@ -603,7 +604,7 @@ async function testOverheadUploadFreshness() {
         d.props.overheadTx = [{ id:'e1', folderId:'f1', billingPeriodId:'p1', category:'Fuel', amount:100, date:'2026-09-01', history:[] }];
         d.find(n => n.type === 'button' && n.props.title === 'Edit').props.onClick();
       } else {
-        d.find(n => n.type === 'button' && n.children.includes('+ Add Expense')).props.onClick();
+        d.find(n => n.type === 'button' && n.children.includes('Add expense')).props.onClick();
         d.periodSelect().props.onChange({ target:{ value:'p1' } });
         d.find(n => n.type === 'input' && n.props.list === 'ovhdDrillCatList').props.onChange({ target:{ value:'Fuel' } });
         d.find(n => n.type === 'input' && n.props.type === 'number').props.onChange({ target:{ value:'100' } });
@@ -633,7 +634,7 @@ async function testOverheadReceiptPhotos() {
   const plain = v => JSON.parse(JSON.stringify(v));   // arrays made inside the vm
   const store = () => { let n = 0; const paths = []; return { paths, ref: path => { paths.push(path); const url = RU('r' + (++n) + '.jpg'); return { put: async () => {}, getDownloadURL: async () => url }; } }; };
   const fill = d => {
-    d.find(n => n.type === 'button' && n.children.includes('+ Add Expense')).props.onClick();
+    d.find(n => n.type === 'button' && n.children.includes('Add expense')).props.onClick();
     d.find(n => n.type === 'input' && n.props.list === 'ovhdDrillCatList').props.onChange({ target:{ value:'Fuel' } });
     d.find(n => n.type === 'input' && n.props.type === 'number').props.onChange({ target:{ value:'150' } });
   };
@@ -662,7 +663,7 @@ async function testOverheadReceiptPhotos() {
     receiptUrl:RU('x.jpg'), receiptImages:[RU('x.jpg'), RU('y.jpg'), RU('z.pdf')] };
   d = drillHarness(store()); d.props.overheadTx = [row];
   const rowBtn = d.find(n => n.type === 'button' && n.props.title === 'View 3 receipts');
-  assert.ok(rowBtn && rowBtn.children.join('') === 'Receipts · 3', 'the row offers all three');
+  assert.ok(rowBtn && rowBtn.children.some(n => n.props.className === 'ovh-num' && n.children[0] === 3), 'the row offers all three');
   d.find(n => n.type === 'button' && n.props.title === 'Edit').props.onClick();
   assert.ok(d.find(n => n.type === 'a' && n.children.includes('Saved PDF 3')), 'saved photos are listed');
   d.find(n => n.type === 'button' && n.props.title === 'Remove saved photo 2').props.onClick();
@@ -687,7 +688,7 @@ async function testOverheadReceiptPhotos() {
 
   // A row with one photo still shows the plain Receipt link.
   d = drillHarness(store()); d.props.overheadTx = [{ ...row, receiptImages:null }];
-  assert.ok(d.find(n => n.type === 'a' && n.props.href === RU('x.jpg') && n.children.includes('Receipt')), 'one photo: as before');
+  assert.ok(d.find(n => n.type === 'a' && n.props.href === RU('x.jpg') && n.props.title === 'View receipt'), 'one photo: as before');
 
   // The Overhead page: same rules.
   const a = overheadHarness();

@@ -134,8 +134,8 @@ check('Project Control reads overhead receipts through the same reader', () => {
   eq(plain(run({ OverheadReceipts: api })({ receiptUrl: JS })), [], 'a javascript: receiptUrl gives no link');
   eq(plain(run({})({ receiptUrl: RU('a.jpg') })), [], 'without the reader, no receipt is shown');
   // Every href / src of an overhead receipt in the tab comes from that reader.
-  const hrefs = portalSource.match(/href: ovhdReceiptsOf\(x\)\[0\]/g) || [];
-  eq(hrefs.length, 1, 'the one-photo row link');
+  assert.ok(portalSource.includes('const pics = _staff() || x.fromPayroll ? [] : ovhdReceiptsOf(x)'), 'an entry\'s photos come from the reader');
+  eq((portalSource.match(/href: pics\[0\]/g) || []).length, 1, 'the one-photo row link');
   assert.ok(/setKeptReceipts\(ovhdReceiptsOf\(x\)\)/.test(portalSource), 'saved thumbnails come from the reader');
   assert.ok(!/href: x\.receiptUrl|href: row\.receiptUrl|src: x\.receiptUrl/.test(portalSource), 'no raw receipt column in a link');
 });

@@ -2303,7 +2303,7 @@ function _pcActualsForPeriod(period, payroll, expenses, overhead) {
   const assigned = (overhead || []).filter(e => period.folderId && e.folderId === period.folderId && e.scope !== "company" && e.billingPeriodId === period.id);
   return pcActualsForPeriod(period.id, payroll, expenses, assigned, p => _isOverheadPay(p.type ? p : mapPayrollDoc(p)));
 }
-function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, childMonths, ocmPct, contractAmount, allTimeOverhead }) {
+function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, childMonths, ocmPct, contractAmount, allTimeOverhead, period }) {
   const h = React.createElement;
   const [adding, setAdding] = React.useState(false);
   const [form, setForm] = React.useState({ category: "", amount: "", date: _ovhdLocalToday(), description: "", billingPeriodId: "" });
@@ -2368,12 +2368,20 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
   };
   // Set while editing an existing row — the same modal serves add and edit.
   const [editingId, setEditingId] = React.useState(null);
-  // Search box and date range over Expense Records — display filters only, the same
-  // pair the Materials list has. The cards above (Total Overhead, entries, average),
-  // the allowance panel and Spent never move; the records and By Category follow them.
+  // The search box and dates: display filters only. The total, the tiles and the allowance
+  // count every entry on the page, whatever is listed.
   const [searchQuery, setSearchQuery] = React.useState("");
   const [dateFrom, setDateFrom] = React.useState("");
   const [dateTo, setDateTo] = React.useState("");
+  const [when, setWhen] = React.useState("all");             // all | YYYY-MM | pick (dateFrom to dateTo)
+  const [kind, setKind] = React.useState("");                // the tile pressed (OVH_KINDS), "" = everything
+  const [cat, setCat] = React.useState("");                  // one name inside that group
+  const [limit, setLimit] = React.useState(OVH_PAGE);
+  const [openRow, setOpenRow] = React.useState("");          // phone: the entry whose buttons are open
+  const [alText, setAlText] = React.useState(null);          // the allowance being typed; null = not typing
+  const [alNote, setAlNote] = React.useState("");
+  const [alBusy, setAlBusy] = React.useState(false);
+  const colsRef = React.useRef(null), listRef = React.useRef(null), titleRef = React.useRef(null), kindSeen = React.useRef("");
   // Paid from (0122): only the main owner may say a staff buyer's petty cash paid
   // it. Sent only when the choice is shown and changed (an add sends it only for
   // petty cash), so an edit by anyone else never clears it; the server checks it
@@ -2386,8 +2394,6 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
     : [];
   const pcShown = pcOpts.length > 1;
   const closeModal = () => { setAdding(false); setEditingId(null); setReceiptFiles([]); setKeptReceipts([]); };
-  const OVHD_PALETTE = ["#157a52", "#c8a45a", "#7f9cb0", "#9fb98a", "#b0907f", "#8a7fb0", "#5e9d80", "#c0564a"];
-  const catColor = (name) => { let n = 0; const x = String(name || ""); for (let i = 0; i < x.length; i++) n = (n * 31 + x.charCodeAt(i)) >>> 0; return OVHD_PALETTE[n % OVHD_PALETTE.length]; };
   // Overhead = the support people (payroll tagged Overhead / Indirect Labor) + the
   // site operating costs. The payroll rows are read-only here — they are edited in
   // Expenses → Payroll, so they carry no delete button.
@@ -2406,15 +2412,32 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
   // project's overhead expenses, so a category typed once is offered from then on.
   const OVHD_CAT_PRESETS = ["Electricity", "Water", "Internet", "Rent", "Transportation", "Fuel", "Equipment Rental", "Temporary Utilities", "Site Office Expenses", "Safety Equipment", "Permits & Fees", "Security", "Office Supplies", "Miscellaneous"];
   const catSuggestions = Array.from(new Set(OVHD_CAT_PRESETS.concat(overheadTx.map((x) => x.category).filter(Boolean)))).sort();
-  const indirectTotal = indirectRows.reduce((s2, x) => s2 + x.amount, 0);
-  const expenseTotal = overheadTx.reduce((s2, x) => s2 + (Number(x.amount) || 0), 0);
-  const total = indirectTotal + expenseTotal;
+  const total = allTx.reduce((s2, x) => s2 + (Number(x.amount) || 0), 0);
   const count = allTx.length;
-  const avg = count ? total / count : 0;
-  // What Expense Records shows after the search box and the date range.
-  const filterOn = !!(searchQuery.trim() || dateFrom || dateTo);
+  // ---- the groups, worked out on screen from the category name (_ovhKindId), never saved ----
+  const entries = allTx.map((x) => ({ ...x, kind: x.fromPayroll ? "pay" : _ovhKindId(x.category) }));
+  const sumOf = (list) => list.reduce((s2, x) => s2 + (Number(x.amount) || 0), 0);
+  const tiles = OVH_KINDS.map((k) => { const list = entries.filter((x) => x.kind === k.id); return { ...k, n: list.length, amt: sumOf(list) }; })
+    .filter((k) => k.n).sort((a, b) => (a.id === "else") - (b.id === "else") || b.amt - a.amt);
+  const picked = tiles.find((k) => k.id === kind) || null;   // null too when its last entry was just deleted
+  const inGroup = picked ? entries.filter((x) => x.kind === picked.id) : entries;
+  // The names inside the group, biggest first; names that differ only in capital letters are one.
+  const nameKey = (x) => String(x.category || "").trim().toLowerCase();
+  const names = (() => {
+    const m = {};
+    if (picked) inGroup.forEach((x) => { const n = m[nameKey(x)] || (m[nameKey(x)] = { key: nameKey(x), label: x.category, amt: 0 }); n.amt += Number(x.amount) || 0; });
+    return Object.values(m).sort((a, b) => b.amt - a.amt);
+  })();
+  const nameOn = names.length > 1 && names.some((n) => n.key === cat) ? cat : "";
+  const dayOf = (x) => String(x.date || "").slice(0, 10);
+  const billingText = (x) => { const p = periodName(x); return p === "Unallocated" ? "Not in a billing" : p + " billing"; };
+  // The words under an entry's name. The search reads the same words.
+  const tagsOf = (x) => [x.fromPayroll ? "From Payroll" : "", x.pettyCashBy ? _pcTag(x.pettyCashBy) : "",
+    !_staff() && !x.fromPayroll && !ovhdReceiptsOf(x).length ? "No receipt" : ""];
+  // ---- what is listed: the group, then its name, the search box and the dates ----
+  const filterOn = !!(nameOn || searchQuery.trim() || (when === "pick" ? dateFrom || dateTo : when !== "all"));
   const shownTx = (() => {
-    let result = allTx;
+    let result = nameOn ? inGroup.filter((x) => nameKey(x) === nameOn) : inGroup;
     const q = searchQuery.trim().toLowerCase();
     if (q) {
       // Amounts too: "2718", "2,718", "₱ 2,718.00" all find ₱2,718 — for owner
@@ -2427,26 +2450,26 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
         const a = Number(x.amount) || 0;
         return String(a).includes(amountQuery) || a.toFixed(2).includes(amountQuery);
       };
-      // The words on the row: category, description, billing period and the Payroll tag.
-      result = result.filter((x) => [x.category, x.description, periodName(x), x.fromPayroll ? "payroll" : ""]
+      result = result.filter((x) => [x.category, x.description, periodName(x), billingText(x)].concat(tagsOf(x))
         .some((s) => String(s || "").toLowerCase().includes(q)) || amountMatches(x));
     }
-    if (dateFrom || dateTo) {
+    if (when !== "all" && when !== "pick") result = result.filter((x) => dayOf(x).slice(0, 7) === when);
+    if (when === "pick" && (dateFrom || dateTo)) {
       // Picked backwards (To before From)? Read it as the same range. Both row kinds
-      // carry the day as YYYY-MM-DD already, so the key is the Date column itself.
+      // carry the day as YYYY-MM-DD already.
       const [lo, hi] = dateFrom && dateTo && dateFrom > dateTo ? [dateTo, dateFrom] : [dateFrom, dateTo];
-      result = result.filter((x) => {
-        const k = String(x.date || "").slice(0, 10);
-        return !!k && (!lo || k >= lo) && (!hi || k <= hi);
-      });
+      result = result.filter((x) => { const k = dayOf(x); return !!k && (!lo || k >= lo) && (!hi || k <= hi); });
     }
     return result;
   })();
-  const shownTotal = shownTx.reduce((s2, x) => s2 + (Number(x.amount) || 0), 0);
-  // By Category follows the list; with a filter on, its percentages are of what is shown.
-  const catBase = filterOn ? shownTotal : total;
-  const catShare = (amount) => catBase > 0 ? (amount / catBase * 100).toFixed(1) + "%" : "—";
-  const byCat = (() => { const m = {}; shownTx.forEach((x) => { const c = x.category || "Uncategorized"; m[c] = (m[c] || 0) + (Number(x.amount) || 0); }); return Object.keys(m).map((c) => ({ cat: c, amt: m[c] })).sort((p, q) => q.amt - p.amt); })();
+  // A day is never cut in half: its total must match the rows under it.
+  let listEnd = Math.min(limit, shownTx.length);
+  while (listEnd && listEnd < shownTx.length && dayOf(shownTx[listEnd]) === dayOf(shownTx[listEnd - 1])) listEnd++;
+  const days = [];
+  shownTx.slice(0, listEnd).forEach((x) => {
+    if (!days.length || days[days.length - 1].day !== dayOf(x)) days.push({ day: dayOf(x), rows: [] });
+    days[days.length - 1].rows.push(x);
+  });
   const esc = (v) => String(v == null ? "" : v);
   const saveEntry = async () => {
     const amt = parseFloat(String(form.amount).replace(/,/g, ""));
@@ -2521,7 +2544,6 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
     } catch (err) { alert("Save failed: " + (window.DacsPettyCash && window.DacsPettyCash.errorText(err) || err.message || err)); }
     setSaving(false);
   };
-  const _rowBtn = { border: 0, background: "#f1efea", color: "#57534e", borderRadius: 8, padding: "6px 9px", cursor: "pointer", marginRight: 6 };
   // Payroll rows live in the `payroll` collection and are edited by the Expenses
   // → Payroll modal. That modal is global (expenses-module.js) and its markup is
   // in admin.html, so it opens straight over this drill — no view switch needed.
@@ -2562,144 +2584,165 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
     } catch (err) { alert("Delete failed: " + (err.message || err)); }
   };
 
-  const card = (label, value, accent) => h("div", { className: "drill-stat" },
-    h("div", { className: "lbl" }, label),
-    h("div", { className: "val" + (accent ? " total" : "") }, value));
+  // ---- small parts ----
+  const icon = (d, size, weight) => h("svg", { width: size || 16, height: size || 16, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor",
+    strokeWidth: weight || 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true" }, h("path", { d }));
+  const php = (n) => "₱ " + peso(n);
+  const nEntries = (n) => n + (n === 1 ? " entry" : " entries");
+  const share = (n) => { const p = total > 0 ? n / total * 100 : 0; return p > 0 && p < 1 ? "Under 1%" : Math.round(p) + "%"; };
+  const asDate = (day) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day); return m ? new Date(+m[1], m[2] - 1, +m[3]) : null; };
+  const monthName = (d, style) => d.toLocaleDateString("en-US", { month: style || "long" });
+  const dayTitle = (day) => { const d = asDate(day); return d ? d.toLocaleDateString("en-US", { weekday: "long" }) + ", " + d.getDate() + " " + monthName(d) + " " + d.getFullYear() : day || "No date"; };
+  const shortDay = (day, year) => { const d = asDate(day); return d ? d.getDate() + " " + monthName(d, "short") + (year ? " " + d.getFullYear() : "") : day; };
+  const dated = entries.map(dayOf).filter(Boolean), newest = dated[0], oldest = dated[dated.length - 1];
+  const span = !dated.length ? "" : newest === oldest ? ", " + shortDay(newest, true)
+    : ", " + shortDay(oldest, oldest.slice(0, 4) !== newest.slice(0, 4)) + " to " + shortDay(newest, true);
+  const allTime = period == null || period === "All Time";
+  // Every change of what is listed starts the list from its top again.
+  const list = (change) => (value) => { change(value); setLimit(OVH_PAGE); setOpenRow(""); };
+  const pickKind = list((id) => { setKind(id); setCat(""); });
 
-  const share = (amount) => total > 0 ? (amount / total * 100).toFixed(1) + "%" : "—";
-  // Staff get no share of the contract here: with the pesos of the Materials and Labor lists it would give the contract value.
-  const kpis = _staff() ? h("div", { className: "drill-stats" },
-    card("Indirect Labor · share", share(indirectTotal)),
-    card("Operating Costs · share", share(expenseTotal)),
-    card("Total Entries", count)) : h("div", { className: "drill-stats" },
-    card("Total Overhead", "\u20B1 " + peso(total), true),
-    card("Indirect Labor", "\u20B1 " + peso(indirectTotal)),
-    card("Operating Costs", "\u20B1 " + peso(expenseTotal)),
-    card("Total Entries", count),
-    card("Average Per Entry", "\u20B1 " + peso(avg)));
+  // ---- the total and the tiles: every entry on the page, whatever is searched ----
+  // Staff see each group's share of the overhead, never a peso and never a share of the contract.
+  const totalCard = h("button", { type: "button", className: "ovh-all", "aria-pressed": !picked, onClick: () => pickKind("") },
+    h("span", { className: "ovh-all-main" },
+      h("span", { className: "ovh-all-label" }, _staff() ? "Overhead" : "Total overhead", allTime ? " so far" : ", " + period),
+      h("span", { className: "ovh-total" }, _staff() ? nEntries(count) : php(total))),
+    h("span", { className: "ovh-all-sub" }, _staff() ? span.slice(2) : nEntries(count) + span));
+  const RING = 2 * Math.PI * 23;
+  const tile = (k) => {
+    const on = !!picked && picked.id === k.id;
+    return h("button", { key: k.id, type: "button", className: "ovh-tile" + (on ? " on" : ""), "aria-pressed": on, onClick: () => pickKind(on ? "" : k.id) },
+      h("span", { className: "ovh-ring", "aria-hidden": "true" },
+        h("svg", { width: 52, height: 52, viewBox: "0 0 52 52", fill: "none", strokeWidth: 4 },
+          h("circle", { cx: 26, cy: 26, r: 23, stroke: "#DCE6DF" }),
+          h("circle", { cx: 26, cy: 26, r: 23, stroke: "currentColor", strokeDasharray: (total > 0 ? Math.min(1, k.amt / total) * RING : 0).toFixed(1) + " " + RING.toFixed(1) })),
+        icon(k.icon, 21)),
+      h("span", { className: "ovh-ttext" },
+        h("span", { className: "ovh-tname" }, k.name),
+        h("span", { className: "ovh-tamt" }, _staff() ? share(k.amt) : php(k.amt)),
+        h("span", { className: "ovh-tshare" }, _staff() ? "of overhead" : share(k.amt) + " of overhead")));
+  };
 
-  // \u2500\u2500 OCM allowance: what you PRICED vs what you've SPENT (all-time) \u2500\u2500
+  // ---- overhead allowance: what the contract priced for overhead vs what was spent, over EVERY date (_ocmStatus) ----
   const ocm = _ocmStatus(contractAmount, ocmPct, allTimeOverhead);
-  const setOcmPct = async () => {
-    const v = prompt(
-      "Site overhead allowance as a % of the contract \u2014 the overhead priced into the BOQ (often called OCM, typically 8\u201312%). Enter 0 to remove.",
-      ocmPct || ""
-    );
-    if (v === null) return;
-    const n = parseFloat(String(v).replace(/,/g, ""));
-    if (isNaN(n) || n < 0 || n > 100) { alert("Enter a percentage between 0 and 100."); return; }
+  const alTyping = alText !== null;
+  const alValue = () => { const s2 = String(alText || "").replace(/[,%\s]/g, ""); return s2 === "" ? 0 : Number(s2); };
+  const openAllowance = () => { setAlText(Number(ocmPct) > 0 ? String(ocmPct) : ""); setAlNote(""); };
+  const closeAllowance = () => { setAlText(null); setAlNote(""); };
+  const saveAllowance = async () => {
+    const n = alValue();
+    if (_staff() || alBusy) return;
+    if (!(n >= 0 && n <= 100)) { setAlNote("Enter a number from 0 to 100."); return; }
+    if (n === (Number(ocmPct) || 0)) { closeAllowance(); return; }
+    setAlBusy(true);
     try {
       await db.collection("folders").doc(folderId).update({ ocmPct: n });
-    } catch (err) { alert("Save failed (is migration 0030 applied?): " + (err.message || err)); }
+      closeAllowance();
+    } catch (err) { setAlNote("Not saved: " + (err.message || err)); }
+    setAlBusy(false);
   };
-  const _ocmBtn = (label) => h("button", { onClick: setOcmPct, style: { border: "1px solid #e5e7eb", background: "#fff", borderRadius: 8, padding: "7px 13px", cursor: "pointer", font: "600 12px 'IBM Plex Sans'", color: "#157a52", whiteSpace: "nowrap", flex: "none" } }, label);
-  const _ocmFig = (lbl, val, sub, color) => h("div", { style: { minWidth: 150 } },
-    h("div", { style: { font: "600 10.5px 'IBM Plex Sans'", letterSpacing: ".06em", textTransform: "uppercase", color: "var(--text-light)", marginBottom: 4 } }, lbl),
-    h("div", { style: { font: "700 17px 'IBM Plex Sans'", color: color || "var(--ink)" } }, val),
-    sub ? h("div", { style: { font: "400 11px 'IBM Plex Sans'", color: "var(--text-light)", marginTop: 2 } }, sub) : null);
-  const ocmPanel = _staff() ? null : h("div", { style: { border: "1px solid " + (ocm && ocm.over ? "#f3c1bb" : "#e7e6e2"), borderRadius: 14, background: ocm && ocm.over ? "#fdf6f5" : "#fff", padding: "16px 20px", marginBottom: 14 } },
-    h("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" } },
-      h("div", { style: { font: "600 13px 'IBM Plex Sans'" } }, "Site overhead allowance ",
-        h("span", { className: "pc-help-tip", "data-tip": "The site overhead priced into this contract (often called OCM) versus what has actually been spent. This comparison is all-time and is not changed by the period filter.", onClick: (e2) => e2.stopPropagation() }, "?")),
-      _ocmBtn(ocm ? "Edit %" : "Set allowance %")),
-    !ocm
-      ? h("div", { style: { font: "400 12.5px 'IBM Plex Sans'", color: "var(--text-light)", marginTop: 8 } },
-          "No allowance set. Enter the site overhead percentage priced into this contract to see whether spending stays inside what the client is already paying for.")
-      : h(React.Fragment, null,
-          h("div", { style: { display: "flex", gap: 26, flexWrap: "wrap", marginTop: 12 } },
-            _ocmFig("Priced Allowance", "\u20B1 " + peso(ocm.allowance), ocm.pct + "% of \u20B1 " + peso(contractAmount) + " contract"),
-            _ocmFig("Overhead Spent \u00B7 All-Time", "\u20B1 " + peso(ocm.spent), ocm.usedPct.toFixed(1) + "% of allowance used"),
-            ocm.over
-              ? _ocmFig("Over Allowance", "\u20B1 " + peso(ocm.spent - ocm.allowance), "eating margin you never priced", "#c0392b")
-              : _ocmFig("Allowance Remaining", "\u20B1 " + peso(ocm.remaining), "before overhead exceeds what was priced", "#157a52")),
-          h("div", { style: { height: 8, background: "#f0efec", borderRadius: 99, overflow: "hidden", marginTop: 14 } },
-            h("div", { style: { width: Math.min(ocm.usedPct, 100) + "%", height: "100%", borderRadius: 99, background: ocm.over ? "#c0392b" : ocm.usedPct > 85 ? "#A86B00" : "#157a52" } })),
-          h("div", { style: { font: "400 10.5px 'IBM Plex Sans'", color: "var(--text-light)", marginTop: 5 } },
-            ocm.over ? "OVER \u2014 actual overhead has exceeded the priced allowance." : ocm.usedPct > 85 ? "Approaching the priced allowance." : "Within the priced allowance.")));
+  const alHint = () => {
+    const n = alValue();
+    if (alNote) return alNote;
+    if (n > 0 && n <= 100) return "That is " + php(contractAmount * n / 100) + " of the " + php(contractAmount) + " contract.";
+    return ocm ? "Leave it empty to remove the allowance." : "Most jobs use 8% to 12%.";
+  };
+  const allowance = _staff() ? null : h("div", { className: "ovh-allow" },
+    alTyping ? h(React.Fragment, null,
+        h("label", { htmlFor: "ovhAllowance", className: "ovh-atitle" }, "Overhead allowance, percent of the contract"),
+        h("div", { className: "ovh-apick" },
+          h("input", { id: "ovhAllowance", className: "lbr-kind", type: "text", inputMode: "decimal", autoFocus: true, autoComplete: "off", placeholder: "0",
+            "aria-label": "Overhead allowance, percent of the contract", "aria-describedby": "ovhAllowanceHint", value: alText,
+            onChange: (e) => { setAlText(e.target.value); setAlNote(""); },
+            onKeyDown: (e) => { if (e.key === "Enter") saveAllowance(); if (e.key === "Escape") closeAllowance(); } }),
+          [8, 10, 12].map((n) => h("button", { key: n, type: "button", className: "lbr-btn", onClick: () => { setAlText(String(n)); setAlNote(""); } }, n + "%"))),
+        h("p", { id: "ovhAllowanceHint", className: alNote ? "neg" : null, "aria-live": "polite" }, alHint()),
+        h("div", { className: "ovh-apick" },
+          h("button", { type: "button", className: "lbr-btn go", disabled: alBusy, onClick: saveAllowance }, alBusy ? "Saving…" : "Save"),
+          h("button", { type: "button", className: "lbr-btn", onClick: closeAllowance }, "Cancel")))
+    : ocm ? h(React.Fragment, null,
+        h("div", { className: "ovh-ahead" },
+          h("h3", { className: "ovh-atitle" }, "Overhead allowance, " + ocm.pct + "% of the contract"),
+          h("button", { type: "button", className: "lbr-link", onClick: openAllowance }, "Change")),
+        h("p", { className: "ovh-verdict" + (ocm.over ? " neg" : "") }, ocm.over ? php(ocm.spent - ocm.allowance) + " over" : php(ocm.remaining) + " left"),
+        h("div", { className: "ovh-bar" + (ocm.over ? " neg" : ""), "aria-hidden": "true" }, h("i", { style: { width: Math.min(ocm.usedPct, 100).toFixed(1) + "%" } })),
+        h("p", null, "Allowed " + php(ocm.allowance) + ", spent " + php(ocm.spent) + "." + (!ocm.over && ocm.usedPct > 85 ? " Almost used up." : "")
+          + (allTime ? "" : " This counts every date.")))
+    : h(React.Fragment, null,
+        h("h3", { className: "ovh-atitle" }, "Overhead allowance"),
+        Number(contractAmount) > 0 ? h(React.Fragment, null,
+            h("p", null, "Not set yet. Enter how much of the contract is meant for overhead, and this page will tell you if you go over."),
+            h("button", { type: "button", className: "lbr-btn", onClick: openAllowance }, "Set allowance"))
+          : h("p", null, "This project has no contract amount yet, so there is nothing to compare the overhead with.")));
 
-  const byCatRows = byCat.length
-    ? byCat.map((r, i) => {
-        const pct = catBase > 0 ? (r.amt / catBase) * 100 : 0;
-        const col = catColor(r.cat);
-        return h("div", { key: i, style: { marginBottom: 13 } },
-          h("div", { style: { display: "flex", justifyContent: "space-between", marginBottom: 6 } },
-            h("span", { style: { font: "500 12.5px 'IBM Plex Sans'", display: "inline-flex", alignItems: "center", gap: 8 } },
-              h("span", { style: { width: 10, height: 10, borderRadius: 3, background: col } }), esc(r.cat)),
-            h("span", { style: { font: "600 12.5px 'IBM Plex Sans'" } }, _staff() ? catShare(r.amt) : "\u20B1 " + peso(r.amt))),
-          h("div", { style: { height: 7, background: "#f0efec", borderRadius: 99, overflow: "hidden" } },
-            h("div", { style: { width: pct + "%", height: "100%", background: col, borderRadius: 99 } })),
-          h("div", { style: { font: "400 10.5px 'IBM Plex Sans'", color: "var(--text-light)", marginTop: 4 } }, pct.toFixed(1) + (filterOn ? "% of shown" : "% of total")));
-      })
-    : [h("div", { key: "none", style: { color: "var(--text-light)", font: "400 13px 'IBM Plex Sans'", padding: "10px 0" } }, filterOn && count ? "Nothing matches the search or dates." : "No expenses yet.")];
+  // ---- one entry ----
+  // Owner accounts only have buttons. Payroll rows carry a worker, a labor type and a
+  // government contribution this form knows nothing about, so they open in the payroll
+  // editor, and are never deleted here. One photo opens as before; several open the
+  // receipt viewer (0123). On a phone the dots open the entry's own buttons, with words.
+  const row = (x) => {
+    const pics = _staff() || x.fromPayroll ? [] : ovhdReceiptsOf(x), open = openRow === x.id;
+    const which = esc(x.category) + ", " + shortDay(dayOf(x), true) + (_staff() ? "" : ", " + php(x.amount));
+    const act = (word, ic, title, go, cls) => h("button", { type: "button", className: "ovh-act" + (cls || ""), title, "aria-label": title + ", " + which, onClick: go },
+      icon(LBR_ICONS[ic]), h("span", { className: "ovh-word" }, word));
+    const photo = !pics.length ? null
+      : pics.length > 1 ? h("button", { type: "button", className: "ovh-act ovh-photo", title: "View " + pics.length + " receipts", "aria-label": "View " + pics.length + " receipts, " + which,
+          onClick: (ev) => { if (window.OverheadReceipts && window.OverheadReceipts.open) window.OverheadReceipts.open(pics, "Receipts — " + (x.category || "Overhead"), ev.currentTarget); else window.open(pics[0], "_blank"); } },
+          icon(LBR_ICONS.photo), h("span", { className: "ovh-word" }, "Receipts"), h("span", { className: "ovh-num" }, pics.length))
+      : h("a", { className: "ovh-act ovh-photo", href: pics[0], target: "_blank", rel: "noopener noreferrer", title: "View receipt", "aria-label": "View receipt, " + which },
+          icon(LBR_ICONS.photo), h("span", { className: "ovh-word" }, "Receipt"));
+    const k = OVH_KINDS.find((o) => o.id === x.kind);
+    return h("li", { key: x.id, className: "ovh-row" + (open ? " open" : "") },
+      h("span", { className: "ovh-ic", "aria-hidden": "true" }, icon(k.icon, 17)),
+      h("span", { className: "ovh-what" },
+        h("span", { className: "ovh-cat" }, esc(x.category)),
+        h("span", { className: "ovh-sub" }, [x.description].concat(tagsOf(x), billingText(x)).filter(Boolean).join(" · "))),
+      h("span", { className: "ovh-amt" }, _staff() ? share(x.amount) : php(x.amount)),
+      _staff() ? null : h("button", { type: "button", className: "ovh-dots", "aria-label": "Buttons for " + which, "aria-expanded": open, onClick: () => setOpenRow(open ? "" : x.id) }, icon(LBR_ICONS.dots, 18)),
+      _staff() ? null : h("span", { className: "ovh-acts" }, photo,
+        x.fromPayroll ? act("Edit", "pencil", "Edit in Payroll", () => editPayrollRow(x.id), " ovh-edit") : act("Edit", "pencil", "Edit", () => openEdit(x), " ovh-edit"),
+        x.fromPayroll ? null : act("Delete", "trash", "Delete", () => delEntry(x.id), " ovh-del")));
+  };
 
-  // With a filter on, a line under the title says what the panel now covers \u2014 the
-  // pesos for owner accounts, the entry count only for staff.
-  const byCatPanel = h("div", { style: { width: 320, flex: "none", border: "1px solid #e7e6e2", borderRadius: 14, background: "#fff", padding: "18px 20px" } },
-    h("div", { style: { font: "600 14px 'IBM Plex Sans'", marginBottom: filterOn ? 4 : 14 } }, "By Category"),
-    filterOn ? h("div", { style: { font: "400 11.5px 'IBM Plex Sans'", color: "var(--text-light)", marginBottom: 14 } },
-      "Shown: " + shownTx.length + " of " + count + (count === 1 ? " entry" : " entries") + (_staff() ? "" : " \xB7 \u20B1 " + peso(shownTotal))) : null,
-    byCatRows);
+  // ---- the list ----
+  const months = Array.from(new Set(dated.map((d) => d.slice(0, 7)).concat(when === "all" || when === "pick" ? [] : when))).sort().reverse();
+  const monthLabel = (m) => { const d = asDate(m + "-01"); return d ? monthName(d) + " " + d.getFullYear() : m; };
+  const left = shownTx.length - listEnd;
+  const listPanel = h("section", { className: "ovh-list", ref: listRef, "aria-labelledby": "ovhListTitle" },
+    h("div", { className: "ovh-lhead" },
+      h("div", { className: "ovh-lrow" },
+        h("div", null,
+          h("h3", { id: "ovhListTitle", className: "ovh-ltitle", tabIndex: -1, ref: titleRef }, picked ? picked.name : "All entries"),
+          h("p", { className: "ovh-ltext", "aria-live": "polite" }, (filterOn ? "Showing " : "") + nEntries(shownTx.length) + (_staff() ? "" : ", " + php(sumOf(shownTx))) + ", newest first")),
+        picked ? h("button", { type: "button", className: "lbr-btn", onClick: () => pickKind("") }, "Show all entries") : null),
+      h("div", { className: "ovh-find" },
+        h("label", { className: "lbr-search" }, icon("M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-3.5-3.5"),
+          h("input", { type: "search", "aria-label": "Search overhead", placeholder: _staff() ? "Search a name or billing" : "Search a name or amount", value: searchQuery, onChange: (e) => list(setSearchQuery)(e.target.value) })),
+        names.length > 1 ? h("select", { className: "lbr-kind ovh-names", "aria-label": "Name", value: nameOn, onChange: (e) => list(setCat)(e.target.value) },
+          h("option", { value: "" }, "All names"), names.map((n) => h("option", { key: n.key, value: n.key }, n.label + (_staff() ? "" : ", " + php(n.amt))))) : null,
+        h("select", { className: "lbr-kind", "aria-label": "Dates", value: when, onChange: (e) => list(setWhen)(e.target.value) },
+          h("option", { value: "all" }, "All dates"), months.map((m) => h("option", { key: m, value: m }, monthLabel(m))), h("option", { value: "pick" }, "Choose dates"))),
+      when === "pick" ? h("div", { className: "ovh-find" },
+        [["From", dateFrom, setDateFrom, { max: dateTo || undefined }], ["To", dateTo, setDateTo, { min: dateFrom || undefined }]].map(([word, value, set, bound]) =>
+          h("label", { key: word, className: "ovh-date" }, word, h("input", { type: "date", className: "lbr-kind", "aria-label": word + " date", value, ...bound, onChange: (e) => list(set)(e.target.value) })))) : null),
+    days.map((d) => h("div", { key: d.day || "none", className: "ovh-day" },
+      h("h3", null, h("span", null, dayTitle(d.day)), _staff() ? null : h("span", { className: "ovh-dayamt" }, php(sumOf(d.rows)))),
+      h("ul", null, d.rows.map(row)))),
+    left > 0 ? h("div", { className: "ovh-more" }, h("button", { type: "button", className: "lbr-btn", onClick: () => setLimit(listEnd + 20) }, left > 20 ? "Show 20 more" : "Show the last " + left)) : null,
+    shownTx.length ? null : h("p", { className: "ovh-none" }, count ? "Nothing matches. Try another word, or choose All dates."
+      : (allTime ? "No overhead yet." : "No overhead for " + period + ".") + (_staff() ? "" : " Press “Add expense” to record one.")));
 
-  const headerRow = h("tr", { style: { background: "#faf9f7", color: "var(--text-light)", textAlign: "left" } },
-    ["Date", "Billing Period", "Category", "Description", _staff() ? "Share of overhead" : "Amount", ""].map((t, i) => h("th", { key: i, style: { padding: "10px 16px", font: "600 10.5px 'IBM Plex Sans'", letterSpacing: ".06em", textTransform: "uppercase" } }, t)));
-
-  const bodyRows = shownTx.length
-    ? shownTx.map((x) => h("tr", { key: x.id, style: { borderTop: "1px solid #f0efec" } },
-        h("td", { style: { padding: "12px 16px", color: "#6b7280" } }, x.date || "\u2014"),
-        h("td", { style: { padding: "12px 16px", color: "#6b7280" } }, periodName(x)),
-        h("td", { style: { padding: "12px 16px" } }, h("span", { style: { display: "inline-flex", alignItems: "center", gap: 7 } },
-          h("span", { style: { width: 9, height: 9, borderRadius: 3, background: catColor(x.category) } }), esc(x.category),
-          x.fromPayroll ? h("span", { title: "Recorded in Payroll as Overhead / Indirect Labor", style: { font: "600 9.5px 'IBM Plex Sans'", letterSpacing: ".05em", textTransform: "uppercase", color: "#7f9cb0", border: "1px solid #dbe3e9", borderRadius: 5, padding: "1px 5px" } }, "Payroll") : null)),
-        h("td", { style: { padding: "12px 16px", color: "#6b7280" } }, x.description ? esc(x.description) : "\u2014",
-          x.pettyCashBy ? h("span", { className: "lc2-mile lc2-petty", title: "Paid from a staff buyer's petty cash", style: { marginLeft: 6 } }, _pcTag(x.pettyCashBy)) : null),
-        h("td", { style: { padding: "12px 16px", fontWeight: 600 } }, _staff() ? share(x.amount) : "\u20B1 " + peso(x.amount)),
-        h("td", { style: { padding: "12px 16px", textAlign: "right", whiteSpace: "nowrap" } },
-          // One photo opens as before; several open the receipt viewer (0123).
-          _staff() || x.fromPayroll ? null : ovhdReceiptsOf(x).length > 1 ? h("button", {
-            type: "button", title: "View " + ovhdReceiptsOf(x).length + " receipts",
-            onClick: (ev) => { const list = ovhdReceiptsOf(x); if (window.OverheadReceipts) window.OverheadReceipts.open(list, "Receipts — " + (x.category || "Overhead"), ev.currentTarget); else window.open(list[0], "_blank"); },
-            style: { display: "inline-flex", alignItems: "center", gap: 5, marginRight: 6, padding: "6px 9px", borderRadius: 8, border: 0, background: "#eef6f1", color: "var(--brand-green)", cursor: "pointer", font: "600 11.5px 'IBM Plex Sans'" }
-          }, "Receipts \xB7 " + ovhdReceiptsOf(x).length) : ovhdReceiptsOf(x).length ? h("a", {
-            href: ovhdReceiptsOf(x)[0], target: "_blank", rel: "noopener noreferrer", title: "View receipt",
-            style: { display: "inline-flex", alignItems: "center", gap: 5, marginRight: 6, padding: "6px 9px", borderRadius: 8, background: "#eef6f1", color: "var(--brand-green)", textDecoration: "none", font: "600 11.5px 'IBM Plex Sans'" }
-          }, "Receipt") : null,
-          _staff() ? null : (x.fromPayroll
-            // Payroll rows carry a worker, a labour type and a statutory burden
-            // this form knows nothing about — hand them to the payroll editor
-            // rather than half-editing them here.
-            ? h("button", { onClick: () => editPayrollRow(x.id), title: "Edit in Payroll", style: _rowBtn }, Ico.pencil)
-            : h("button", { onClick: () => openEdit(x), title: "Edit", style: _rowBtn }, Ico.pencil)),
-          (_staff() || x.fromPayroll) ? null : h("button", { onClick: () => delEntry(x.id), title: "Delete", style: { border: 0, background: "#fdecea", color: "#c0564a", borderRadius: 8, padding: "6px 9px", cursor: "pointer" } }, Ico.trash))))
-    : [h("tr", { key: "empty" }, h("td", { colSpan: 6, style: { padding: "28px 16px", textAlign: "center", color: "var(--text-light)" } }, count ? "No entries match the current search or dates." : "No overhead recorded for this project yet."))];
-
-  // Search box + date range, styled like the Materials list's toolbar.
-  const datesOn = !!(dateFrom || dateTo);
-  const dateInput = (value, onChange, label, bound) => h("input", { type: "date", value, ...bound, onChange: (e) => onChange(e.target.value), "aria-label": label,
-    style: { border: "none", outline: "none", background: "transparent", fontSize: 12.5, fontFamily: "inherit", color: "var(--ink-2)", padding: "4px 0", width: 122 } });
-  const recordsToolbar = h("div", { style: { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", padding: "0 20px 14px" } },
-    h("div", { style: { position: "relative", flex: "1 1 220px", minWidth: 200, maxWidth: 380 } },
-      h("input", { type: "text", value: searchQuery, onChange: (e) => setSearchQuery(e.target.value), "aria-label": "Search overhead expenses",
-        placeholder: _staff() ? "Search category, description or billing period…" : "Search category, description or amount…",
-        style: { width: "100%", padding: "8px 12px 8px 32px", border: "1.5px solid #e5e7eb", borderRadius: 8, fontSize: 13, outline: "none", boxSizing: "border-box", fontFamily: "inherit" } }),
-      h("svg", { width: "14", height: "14", viewBox: "0 0 24 24", fill: "none", stroke: "#9ca3af", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", style: { position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", pointerEvents: "none" } },
-        h("circle", { cx: "11", cy: "11", r: "8" }), h("path", { d: "m21 21-4.3-4.3" }))),
-    h("div", { title: "Show only entries dated in this range", style: { display: "inline-flex", alignItems: "center", gap: 6, padding: "3px 6px 3px 10px", border: "1.5px solid " + (datesOn ? "#1A5C3A" : "#e5e7eb"), borderRadius: 8, background: "#fff" } },
-      h("svg", { width: "13", height: "13", viewBox: "0 0 24 24", fill: "none", stroke: datesOn ? "#1A5C3A" : "#9ca3af", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": "true", style: { flex: "none" } },
-        h("rect", { x: "3", y: "4", width: "18", height: "18", rx: "2", ry: "2" }), h("line", { x1: "16", y1: "2", x2: "16", y2: "6" }), h("line", { x1: "8", y1: "2", x2: "8", y2: "6" }), h("line", { x1: "3", y1: "10", x2: "21", y2: "10" })),
-      dateInput(dateFrom, setDateFrom, "From date", { max: dateTo || undefined }),
-      h("span", { style: { fontSize: 12, color: "#9ca3af" } }, "to"),
-      dateInput(dateTo, setDateTo, "To date", { min: dateFrom || undefined }),
-      datesOn ? h("button", { type: "button", title: "Clear the date filter", "aria-label": "Clear the date filter", onClick: () => { setDateFrom(""); setDateTo(""); },
-        style: { border: "none", background: "#f3f4f6", color: "#6b7280", borderRadius: 99, width: 20, height: 20, lineHeight: "20px", padding: 0, fontSize: 13, cursor: "pointer", flex: "none" } }, "\xD7") : null),
-    h("span", { style: { marginLeft: "auto", fontSize: 11.5, color: "var(--ink-3)" } }, shownTx.length, " of ", count));
-
-  const recordsPanel = h("div", { style: { flex: 1, minWidth: 340, border: "1px solid #e7e6e2", borderRadius: 14, background: "#fff", overflow: "hidden" } },
-    h("div", { style: { font: "600 14px 'IBM Plex Sans'", padding: "16px 20px 12px" } }, "Expense Records"),
-    recordsToolbar,
-    h("table", { style: { width: "100%", borderCollapse: "collapse", font: "400 13px 'IBM Plex Sans'" } },
-      h("thead", null, headerRow), h("tbody", null, bodyRows)));
-
-  const body = h("div", { style: { display: "flex", gap: 24, alignItems: "flex-start", flexWrap: "wrap", marginTop: 8 } }, byCatPanel, recordsPanel);
+  // Where the columns do not fit side by side, a pressed tile takes the whole screen
+  // (.picked): bring the list to the top, or the tiles when going back to everything.
+  React.useEffect(() => {
+    if (kindSeen.current === kind) return;
+    kindSeen.current = kind;
+    const at = kind ? listRef.current : colsRef.current, now = document.activeElement;
+    if (titleRef.current && (!now || now === document.body || !now.offsetParent)) titleRef.current.focus({ preventScroll: true });
+    const top = at ? at.getBoundingClientRect().top : 0;
+    if (top < 0 || top > window.innerHeight * 0.7) at.scrollIntoView({ block: "start" });
+  }, [kind]);
 
   // ── Add / Edit form — the owner's "Overhead Expense Modal" design (Design canvas,
   // 26 Nov 2026): a fixed header and footer around a scrolling body, two fields to a
@@ -2842,17 +2885,48 @@ function OverheadDrill({ project, onBack, overheadTx, indirectTx, folderId, chil
           h("button", { type: "button", className: "ovx-btn", onClick: closeModal }, "Cancel"),
           h("button", { type: "button", className: "ovx-btn primary", onClick: saveEntry, disabled: saving }, saving ? "Saving…" : editingId ? "Save Changes" : "Save Expense"))))) : null;
 
-  const head = h("div", { className: "drill-head", style: { marginTop: 14 } },
-    h("div", { style: { minWidth: 0 } },
-      h("div", { className: "eyebrow", style: { marginBottom: 10 } }, "Overhead Cost \xB7 Project Operating Costs"),
-      h("h2", null, "Overhead Expenses"),
-      h("div", { className: "sub" }, esc(project && project.name), project && project.code ? " \xB7 " + project.code : "")),
-    !_staff() && h("button", { onClick: () => { if (_staff()) return; loadPcBuyers(); setEditingId(null); setReceiptFiles([]); setKeptReceipts([]); setForm({ category: "", amount: "", date: _ovhdLocalToday(), description: "", billingPeriodId: defaultPeriodId }); setPeriodOpen(false); setAdding(true); }, style: { display: "inline-flex", alignItems: "center", gap: 8, background: "var(--brand-green)", color: "#fff", border: 0, borderRadius: 10, padding: "11px 20px", font: "700 13px 'IBM Plex Sans'", cursor:"pointer", whiteSpace: "nowrap", flex: "none" } }, "+ Add Expense"));
-
-  return h("section", { className: "drill" },
-    h("button", { className: "back-btn", onClick: onBack, title: "Go back to Project Control" }, Ico.arrowL, " Back to Project Control"),
+  const openAdd = () => { if (_staff()) return; loadPcBuyers(); setEditingId(null); setReceiptFiles([]); setKeptReceipts([]); setForm({ category: "", amount: "", date: _ovhdLocalToday(), description: "", billingPeriodId: defaultPeriodId }); setPeriodOpen(false); setAdding(true); };
+  // "lbr": the Labor page's title, buttons and boxes (css/expenses-mvp.css), so the two pages look alike.
+  return h("section", { className: "drill lbr ovh" },
+    h("button", { type: "button", className: "lbr-back", onClick: onBack }, icon("M19 12H5M12 19l-7-7 7-7", 16, 2.4), "Back to Project Control"),
     h(ExpenseInboxMount, { folderId, label: project && project.name || "", kind: "overhead" }),
-    head, ocmPanel, kpis, body, modal);
+    h("div", { className: "lbr-head" },
+      h("div", { className: "lbr-title" }, h("h2", null, "Overhead"),
+        h("p", null, [project && project.name, "The cost of running the job, besides labor and materials."].filter(Boolean).join(". "))),
+      _staff() ? null : h("div", { className: "lbr-top" }, h("button", { type: "button", className: "lbr-btn go", onClick: openAdd }, icon("M12 5v14M5 12h14", 16, 2.4), "Add expense"))),
+    h("div", { className: "ovh-box", ref: colsRef },
+      h("div", { className: "ovh-cols" + (picked ? " picked" : "") },
+        h("div", { className: "ovh-side" }, totalCard, tiles.length ? h("div", { className: "ovh-tiles", role: "group", "aria-label": "What the overhead was for" }, tiles.map(tile)) : null, allowance),
+        listPanel)),
+    modal);
+}
+// The plain groups of the Overhead page (spec 2026-12-30). Icons: Lucide 1.96, as LBR_ICONS.
+const OVH_PAGE = 12;
+const OVH_KINDS = [
+  { id: "pay", name: "Office and supervision pay", icon: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M5 7a4 4 0 1 0 8 0a4 4 0 1 0-8 0M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" },
+  { id: "tax", name: "Loans, taxes and permits", icon: "M3 22h18M6 18v-7M10 18v-7M14 18v-7M18 18v-7M12 2l8 5H4z" },
+  { id: "bills", name: "Rent, power, water and phone", icon: "M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" },
+  { id: "move", name: "Delivery and hauling", icon: "M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2M15 18H9M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14M5 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0M15 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0" },
+  { id: "food", name: "Allowances and food", icon: "M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3zm0 0v7" },
+  { id: "ride", name: "Toll, gas and transport", icon: "M19 17h2c.6 0 1-.4 1-1v-3c0-.9-.7-1.7-1.5-1.9C18.7 10.6 16 10 16 10s-1.3-1.4-2.2-2.3c-.5-.4-1.1-.7-1.8-.7H5c-.6 0-1.1.4-1.4.9l-1.4 2.9A3.7 3.7 0 0 0 2 12v4c0 .6.4 1 1 1h2M5 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0M9 17h6M15 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0" },
+  { id: "items", name: "Supplies and tools", icon: "M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73zM12 22V12M3.3 7l8.7 5 8.7-5M7.5 4.27l9 5.15" },
+  { id: "else", name: "Everything else", icon: "M11 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M18 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0M4 12a1 1 0 1 0 2 0a1 1 0 1 0-2 0" }
+];
+// Which group a typed category name belongs to; the FIRST match wins, so the order matters
+// ("Gas Allowance" is transport, "Load Allowance" is phone). Never saved. "pay" is not here:
+// it is the Payroll rows and nothing else.
+const OVH_RULES = [
+  ["food", /food|\bmeals?\b|mer[iy]+enda|snack|pizza|lunch|dinner|breakfast|coffee|bihon|(drinking|mineral) water/],
+  ["move", /deliver|haul|hual|lalamove|mobili[sz]ation|trucking|courier|freight|\blbc\b|pull ?-?out/],
+  ["ride", /autosweep|easytrip|rfid|\btoll|\bgas\b|gasoline|diesel|\bfuel|petron|\bshell\b|caltex|transpo|\bfare\b|\bgrab\b|angkas|joyride|\btaxi|parking|\bcar\b|vehicle|nlex|slex|skyway|commut|site visit/],
+  ["tax", /\bloans?\b|\bbir\b|\btax|\bitr\b|pcab|permit|licen[sc]/],
+  ["items", /suppl(y|ies)|equipment|\btools?\b|machine|\bpaper|sako|tablet|\bmasks?\b|\bmaterials?\b/],
+  ["bills", /\brent|electricit|utilit|meralco|maynilad|\bwater\b|internet|wi-?fi|\bload\b|phone|postpaid|prepaid|globe|pldt|converge/],
+  ["food", /allowance|incentive/]
+];
+function _ovhKindId(category) {
+  const name = String(category || "").toLowerCase(), rule = OVH_RULES.find((r) => r[1].test(name));
+  return rule ? rule[0] : "else";
 }
 // Billing period a NEW project-overhead expense arrives pre-filled with, so the
 // form does not ask a question it can answer itself. Mirrors the direct-cost
@@ -4586,7 +4660,7 @@ function PortalApp() {
     React.createElement(BillingBudgets, { table: isOwner ? billingTable : null, onOpen: setView, isAdditionalWorks }),
     React.createElement(KPIStrip, { project }),
     React.createElement(OtherPages, { key: projectId, table: isOwner ? billingTable : null, billing, periodCount: childMonths.length, additionalWorksCount: childFolderStats.length, additionalWorksTotal, isAdditionalWorks, laborTx: laborOnlyTx, materialTx, onOpen: setView })
-  ), React.createElement(ExpenseInboxMount, { folderId: projectId, label: project && project.name || "" })), shownView === "labor" && /* @__PURE__ */ React.createElement(LaborDrill, { project, childMonths, onBack: () => setView("dashboard"), laborTx: laborOnlyTx, contracts: folderContracts, folderPayroll: contractPayroll, activeFolder, folderId: projectId, pmPaidByContractId }), shownView === "overhead" && /* @__PURE__ */ React.createElement(OverheadDrill, { key: projectId, project, childMonths, onBack: () => setView("dashboard"), overheadTx, indirectTx: overheadLaborTx, folderId: projectId, ocmPct: activeFolder ? Number(activeFolder.ocmPct) || 0 : 0, contractAmount: activeFolder ? Number(activeFolder.totalBudget) || 0 : 0, allTimeOverhead: allTimeOverheadSpent }), shownView === "additionalWorks" && /* @__PURE__ */ React.createElement(AdditionalWorksDrill, { project, onBack: () => setView("dashboard"), childFolders: childFolderStats, additionalWorksRaw, onOpenChild: (id) => { setProjectId(id); if (_ojt()) setRawView("material"); }, folderId: projectId, period }), shownView === "material" && /* @__PURE__ */ React.createElement(MaterialDrill, { project, childMonths, onBack: () => setView("dashboard"), materialTx, activeFolder, folderId: projectId }), shownView === "periods" && /* @__PURE__ */ React.createElement(BillingPeriodsDrill, { project, childMonths, ...allocationCosts, allocationMap: isOwner ? visibleAllocationMap : {}, allocationAdjustments: isOwner ? allocationAdjustments : [], period, finance, onBack: () => setView("dashboard") })));
+  ), React.createElement(ExpenseInboxMount, { folderId: projectId, label: project && project.name || "" })), shownView === "labor" && /* @__PURE__ */ React.createElement(LaborDrill, { project, childMonths, onBack: () => setView("dashboard"), laborTx: laborOnlyTx, contracts: folderContracts, folderPayroll: contractPayroll, activeFolder, folderId: projectId, pmPaidByContractId }), shownView === "overhead" && /* @__PURE__ */ React.createElement(OverheadDrill, { key: projectId, project, childMonths, onBack: () => setView("dashboard"), overheadTx, indirectTx: overheadLaborTx, folderId: projectId, ocmPct: activeFolder ? Number(activeFolder.ocmPct) || 0 : 0, contractAmount: activeFolder ? Number(activeFolder.totalBudget) || 0 : 0, allTimeOverhead: allTimeOverheadSpent, period }), shownView === "additionalWorks" && /* @__PURE__ */ React.createElement(AdditionalWorksDrill, { project, onBack: () => setView("dashboard"), childFolders: childFolderStats, additionalWorksRaw, onOpenChild: (id) => { setProjectId(id); if (_ojt()) setRawView("material"); }, folderId: projectId, period }), shownView === "material" && /* @__PURE__ */ React.createElement(MaterialDrill, { project, childMonths, onBack: () => setView("dashboard"), materialTx, activeFolder, folderId: projectId }), shownView === "periods" && /* @__PURE__ */ React.createElement(BillingPeriodsDrill, { project, childMonths, ...allocationCosts, allocationMap: isOwner ? visibleAllocationMap : {}, allocationAdjustments: isOwner ? allocationAdjustments : [], period, finance, onBack: () => setView("dashboard") })));
 }
 (function() {
   const mount = document.getElementById("dacsPortalRoot");

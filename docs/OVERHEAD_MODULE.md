@@ -82,14 +82,28 @@ worker's contract. That's the repair path for anything mis-recorded.
 
 A contract prices overhead in (OCM, typically 8–12% of a PH BOQ). `folders.ocm_pct`
 (migration 0030) stores that percentage per project; the Overhead drill shows
-**priced allowance vs actual overhead spend**, with an over-allowance warning. Set/edit it
-via the panel's button (owner only; staff never see the panel).
+**priced allowance vs actual overhead spend**, with an over-allowance warning. It is typed on
+the page itself (0 to 100; empty or 0 removes it) and saved as `folders.ocmPct` (owner only;
+staff never see the panel).
 
 Two rules baked into `_ocmStatus()`:
 
 - The spent side is **all-time**, never period-filtered — the allowance covers the whole job.
 - No configured percentage (or no contract) → `null`, and the panel shows a "set allowance"
   prompt. It never invents a comparison from missing data.
+
+## The Overhead page in Project Control (30 Dec 2026)
+
+`OverheadDrill` shows the total, a tile for each plain group and the entries day by day
+(spec: `docs/superpowers/specs/2026-12-30-overhead-screen-redesign-design.md`).
+
+- **The groups are display only.** `_ovhKindId()` reads the typed category name (`OVH_RULES`,
+  first match wins) and nothing is saved; support people's pay from Payroll is always its own
+  group. A name no rule knows goes to **Everything else**, so the tiles always add up to the total.
+- The group, name, search and dates change **what is listed**, never the total, the tiles or the
+  allowance.
+- Staff see shares **of the overhead** only: no peso, no share of the contract, no receipts and
+  no buttons, and a number typed in the search box finds nothing for them.
 
 ## Billing allocations — a plan for the period fund (migration 0073)
 

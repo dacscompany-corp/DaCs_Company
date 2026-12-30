@@ -271,7 +271,7 @@ const cost = (role, table, over, period) => {
   has(text(tiles), ['Billings 4 billings', '2 added', 'Ana']); hasNot(text(tiles), /₱|300,000|1,234/, 'staff');
   const overhead = text(h.render('OverheadDrill', { project: project(), folderId: 'f', childMonths: [], indirectTx: [], contractAmount: 100000, allTimeOverhead: 1234, ocmPct: 10,
     overheadTx: [{ id: 'o1', amount: 1234, date: '2026-10-12', category: 'Water' }] }));
-  has(overhead, ['Total Entries']); hasNot(overhead, /contract|1\.2%/i, 'staff Overhead');
+  has(overhead, ['1 entry']); hasNot(overhead, /contract|1\.2%/i, 'staff Overhead');
   // Any other role keeps what it had: pesos, never a budget.
   const other = text(cost('admin', null)); has(other, ['₱ 580,030', '27.6%']); hasNot(other, /budget|Reserve/);
 }

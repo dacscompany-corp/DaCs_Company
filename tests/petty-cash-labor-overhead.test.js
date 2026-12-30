@@ -323,7 +323,8 @@ test('Project Control: the Labor list and the Overhead tab show the tag', () => 
   ok(at > 0, 'SLICE NOT FOUND: payRow in LaborDrill');
   const payRows = APP.slice(at, at + 1600);
   ok(/p\.pettyCashBy \? rc\("span", \{ className: "lc2-mile lc2-petty", title: "Paid from a staff buyer's petty cash" \}, _pcTag\(p\.pettyCashBy\)\) : null/.test(payRows), 'labor');
-  ok(/x\.pettyCashBy \? h\("span", \{ className: "lc2-mile lc2-petty", title: "Paid from a staff buyer's petty cash", style: \{ marginLeft: 6 \} \}, _pcTag\(x\.pettyCashBy\)\) : null/.test(APP), 'overhead');
+  // The Overhead entry's own line of words (30 Dec 2026); drawn and read by overhead-drill-filter.test.js.
+  ok(/const tagsOf = \(x\) => \[[^\]]*x\.pettyCashBy \? _pcTag\(x\.pettyCashBy\) : ""/.test(APP), 'overhead');
 });
 
 test('the Overhead section shows the tag', () => {
